@@ -89,6 +89,22 @@ def confirm_draft(
         raise _to_http(exc) from exc
 
 
+@router.post(
+    "/api/plan-drafts/{draft_id}/reject",
+    response_model=PlanDraftOut,
+    summary="拒绝草案：只在用计划不变，草案置为 rejected",
+)
+def reject_draft(
+    draft_id: str,
+    if_match: int = Header(alias="If-Match", description="草案当前的 draftRevision"),
+    store: PlanStore = Depends(get_store),
+) -> PlanDraftOut:
+    try:
+        return store.reject(draft_id, if_match)
+    except PlanConflict as exc:
+        raise _to_http(exc) from exc
+
+
 @router.get(
     "/api/courses/{course_id}/active-plan",
     response_model=ActivePlanOut,

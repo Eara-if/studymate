@@ -86,6 +86,19 @@ export function confirmDraft(
   )
 }
 
+export function rejectDraft(
+  draftId: string,
+  draftRevision: number,
+): Promise<PlanDraft> {
+  return request<PlanDraft>(
+    `/api/plan-drafts/${encodeURIComponent(draftId)}/reject`,
+    {
+      method: 'POST',
+      headers: { 'If-Match': String(draftRevision) },
+    },
+  )
+}
+
 export function readActivePlan(courseId: string): Promise<ActivePlan> {
   return request<ActivePlan>(
     `/api/courses/${encodeURIComponent(courseId)}/active-plan`,

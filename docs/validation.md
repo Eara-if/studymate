@@ -23,7 +23,7 @@
 
 | 用例 | 状态 | 实测 | 证据 |
 | --- | --- | --- | --- |
-| P01 / SM-04 | 已执行，硬约束违规 0 | 2026-12-09，规则基线与分层贪心的 24 组边界时间表 × 216 组合 | [`backend/tests/test_planning.py`](../backend/tests/test_planning.py)、[交付记录](delivery/plan-confirmation.md) |
-| P04 / SM-08 | 部分执行 | 2026-12-09，重复提交、乱序重试、冲突（412/409）、版本替换与投影一致性通过；Worker 重启尚未通过（内存存储） | [`backend/tests/test_planning_e2e.py`](../backend/tests/test_planning_e2e.py)、[交付记录](delivery/plan-confirmation.md) |
+| P01 / SM-04 | 已执行，硬约束违规 0 | 2026-12-09，规则基线与分层贪心的 24 组边界时间表 × 216 组合，逐组容量、预留、已排入与未覆盖见交付记录 | [`backend/tests/test_planning.py`](../backend/tests/test_planning.py)、[`backend/scripts/p01_matrix.py`](../backend/scripts/p01_matrix.py)、[交付记录](delivery/plan-confirmation.md) |
+| P04 / SM-08 | 部分执行 | 2026-12-09，重复提交、乱序重试、拒绝草案、冲突（412/409）、版本替换、保存回滚与投影一致性通过；更正、跨周推迟与 Worker 重启未通过（依赖 SM-03/SM-05，且计划为内存存储） | [`backend/tests/test_planning_e2e.py`](../backend/tests/test_planning_e2e.py)、[交付记录](delivery/plan-confirmation.md) |
 
 基础闭环演示的第 1–3 步依赖 SM-02、SM-03、SM-05 的实现，对应 PR 合并后补跑；本轮已跑通第 4 步的计划草案编辑与确认。

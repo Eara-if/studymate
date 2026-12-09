@@ -14,8 +14,9 @@
   - `GET /api/plan-drafts/{draftId}` 读取草案；
   - `PATCH /api/plan-drafts/{draftId}` 带 `If-Match` 编辑草案，只提高 `draftRevision`；
   - `POST /api/plan-drafts/{draftId}/confirm` 带 `If-Match` 确认草案，成功返回 201 与版本回执；
+  - `POST /api/plan-drafts/{draftId}/reject` 带 `If-Match` 拒绝草案，返回 200 且草案 `status` 为 `rejected`，在用计划保持不变；
   - `GET /api/courses/{courseId}/active-plan` 读取在用版本及确认事件。
-- 错误体统一为 `{"detail": {"code", "message"}}`；草案 revision 过期 `E_DRAFT_REVISION_STALE`（412），生效版本不符 `E_PLAN_VERSION_CONFLICT` 或请求的 `planVersionId` 与草案依据不符 `E_PLAN_VERSION_MISMATCH`（409）。
+- 错误体统一为 `{"detail": {"code", "message"}}`；草案 revision 过期 `E_DRAFT_REVISION_STALE`（412），生效版本不符 `E_PLAN_VERSION_CONFLICT` 或请求的 `planVersionId` 与草案依据不符 `E_PLAN_VERSION_MISMATCH`（409），已处理草案再编辑、确认或拒绝为 `E_DRAFT_NOT_DRAFT`（409）。
 
 ## IF02 课程资料、解析与出题
 

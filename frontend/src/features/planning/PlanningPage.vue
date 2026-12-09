@@ -9,6 +9,7 @@ import {
   createDraft,
   readActivePlan,
   readDraft,
+  rejectDraft,
   updateDraft,
 } from './api'
 import {
@@ -171,6 +172,22 @@ async function confirmPlan() {
     setStatus(
       'success',
       result.replay ? '该提交此前已确认过，返回既有的计划版本。' : '计划已确认并生效。',
+    )
+  } catch (error) {
+    handleFailure(error)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function rejectPlan() {
+  if (!draft.value || busy.value) return
+  busy.value = true
+  try {
+    draft.value = await rejectDraft(draft.value.draftId, draft.value.draftRevision)
+    setStatus(
+      'info',
+      '草案已拒绝：在用计划保持不变。可以修改输入后重新生成草案。',
     )
   } catch (error) {
     handleFailure(error)
@@ -454,6 +471,14 @@ onMounted(loadActivePlan)
           v-if="draft && draft.status === 'draft'"
           type="button"
           class="button-secondary"
+          :disabled="busy"
+          @click="rejectPlan"
+        >
+          拒绝草案
+        </button>
+        <button
+          v-if="draft && draft.status === 'draft'"
+          type="button"
           :disabled="busy"
           @click="reloadDraft"
         >

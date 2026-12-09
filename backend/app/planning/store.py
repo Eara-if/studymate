@@ -150,7 +150,7 @@ class PlanStore:
     def confirm(
         self, draft_id: str, payload: ConfirmRequest, if_match: int
     ) -> tuple[ConfirmedPlanOut, bool]:
-        """返回（结果, 是否新建）。重复提交沿用首次结果。"""
+        """返回（结果, 是否新建）。重复提交沿用首次结果，写入失败时整体回滚。"""
 
         with self._lock:
             draft = self._require_draft(draft_id)
@@ -180,35 +180,88 @@ class PlanStore:
             if draft.status != "draft":
                 raise PlanConflict(409, "E_DRAFT_NOT_DRAFT", "该草案已处理，不能再次确认")
 
-            plan_version_id = self._next_version
-            self._next_version += 1
-            version = StoredVersion(
-                plan_version_id=plan_version_id,
-                course_id=draft.course_id,
-                draft_id=draft.draft_id,
-                week_start=draft.week_start,
-                data_revision=draft.data_revision,
-                policy_version=draft.policy_version,
-                tasks=list(draft.result.tasks),
-                uncovered=list(draft.result.uncovered),
-                confirmed_at=utc_now(),
-                submission_id=payload.submission_id,
-                expected_version=payload.expected_version,
-                superseded_plan_version_id=active_id,
-            )
-            if active_id is not None:
-                previous = self._versions[active_id]
-                previous.status = "superseded"
-                previous.superseded_by = plan_version_id
-            self._versions[plan_version_id] = version
-            self._active[draft.course_id] = plan_version_id
-            self._confirmations[(draft.course_id, payload.submission_id)] = Confirmation(
-                course_id=draft.course_id,
-                submission_id=payload.submission_id,
-                plan_version_id=plan_version_id,
-            )
-            draft.status = "confirmed"
+            snapshot = self._snapshot()
+            try:
+                version = self._commit_confirmation(draft, payload, active_id)
+            except BaseException:
+                self._restore(snapshot)
+                raise
             return self._confirmed_out(draft, version, replay=False), True
+
+    def reject(self, draft_id: str, if_match: int) -> PlanDraftOut:
+        """拒绝草案：草案置为 rejected，在用计划与既有版本保持不变。"""
+
+        with self._lock:
+            draft = self._require_draft(draft_id)
+            self._require_draft_state(draft, if_match)
+            draft.status = "rejected"
+            return self._draft_out(draft)
+
+    def _commit_confirmation(
+        self, draft: StoredDraft, payload: ConfirmRequest, active_id: int | None
+    ) -> StoredVersion:
+        """把「启用新版本 + 作废旧版本 + 写确认事件」当作一次提交。"""
+
+        plan_version_id = self._next_version
+        self._next_version += 1
+        version = StoredVersion(
+            plan_version_id=plan_version_id,
+            course_id=draft.course_id,
+            draft_id=draft.draft_id,
+            week_start=draft.week_start,
+            data_revision=draft.data_revision,
+            policy_version=draft.policy_version,
+            tasks=list(draft.result.tasks),
+            uncovered=list(draft.result.uncovered),
+            confirmed_at=utc_now(),
+            submission_id=payload.submission_id,
+            expected_version=payload.expected_version,
+            superseded_plan_version_id=active_id,
+        )
+        if active_id is not None:
+            previous = self._versions[active_id]
+            previous.status = "superseded"
+            previous.superseded_by = plan_version_id
+        self._versions[plan_version_id] = version
+        self._active[draft.course_id] = plan_version_id
+        self._confirmations[(draft.course_id, payload.submission_id)] = Confirmation(
+            course_id=draft.course_id,
+            submission_id=payload.submission_id,
+            plan_version_id=plan_version_id,
+        )
+        draft.status = "confirmed"
+        return version
+
+    # ------------------------------------------------------------------ 回滚
+    def _snapshot(self) -> tuple:
+        """写入前拍快照；换成 SQL 实现后由数据库事务取代。"""
+
+        return (
+            dict(self._versions),
+            {vid: (item.status, item.superseded_by) for vid, item in self._versions.items()},
+            dict(self._active),
+            dict(self._confirmations),
+            self._next_version,
+            {did: item.status for did, item in self._drafts.items()},
+        )
+
+    def _restore(self, snapshot: tuple) -> None:
+        versions, version_states, active, confirmations, next_version, draft_states = (
+            snapshot
+        )
+        self._versions = dict(versions)
+        for vid, (state, superseded_by) in version_states.items():
+            version = self._versions.get(vid)
+            if version is not None:
+                version.status = state
+                version.superseded_by = superseded_by
+        self._active = dict(active)
+        self._confirmations = dict(confirmations)
+        self._next_version = next_version
+        for draft_id, state in draft_states.items():
+            draft = self._drafts.get(draft_id)
+            if draft is not None:
+                draft.status = state
 
     # ------------------------------------------------------------------ 查询
     def get_active(self, course_id: str) -> ActivePlanOut:

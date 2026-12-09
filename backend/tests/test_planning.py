@@ -11,7 +11,9 @@ from app.main import app
 from app.planning import scheduler
 from app.planning.models import (
     AvailabilityWindow,
+    ConfirmRequest,
     ContentItem,
+    DraftCreateRequest,
     PlanGoal,
     PlanRuleViolation,
     ReviewDemand,
@@ -317,3 +319,114 @@ def test_overload_reports_uncovered(client: TestClient) -> None:
     assert body["uncovered"], "超载时应说明未覆盖的知识点"
     assert any(item["kind"] == "weak" for item in body["uncovered"])
     assert all(0 <= to_minutes(task["start"]) < to_minutes(task["end"]) for task in body["tasks"])
+
+
+def test_reject_keeps_active_plan(client: TestClient) -> None:
+    """拒绝草案：草案置为 rejected，在用计划不受影响，且不能再次编辑或确认。"""
+
+    goal = _goal([AvailabilityWindow(weekday=3, start="19:00", end="21:00")], hours=1.0)
+    draft = client.post("/api/courses/c1/plan-drafts", json=_payload(goal)).json()
+    draft_id = draft["draftId"]
+
+    stale = client.post(f"/api/plan-drafts/{draft_id}/reject", headers={"If-Match": "9"})
+    assert stale.status_code == 412, stale.text
+
+    rejected = client.post(f"/api/plan-drafts/{draft_id}/reject", headers={"If-Match": "1"})
+    assert rejected.status_code == 200, rejected.text
+    assert rejected.json()["status"] == "rejected"
+
+    again = client.post(f"/api/plan-drafts/{draft_id}/reject", headers={"If-Match": "1"})
+    assert again.status_code == 409, again.text
+    assert again.json()["detail"]["code"] == "E_DRAFT_NOT_DRAFT"
+
+    edit = client.patch(
+        f"/api/plan-drafts/{draft_id}",
+        json={"goal": goal.model_dump(by_alias=True, mode="json")},
+        headers={"If-Match": "1"},
+    )
+    assert edit.status_code == 409, edit.text
+
+    confirm = client.post(
+        f"/api/plan-drafts/{draft_id}/confirm",
+        json={"expectedVersion": None, "submissionId": "after-reject"},
+        headers={"If-Match": "1"},
+    )
+    assert confirm.status_code == 409, confirm.text
+
+    active = client.get("/api/courses/c1/active-plan").json()
+    assert active["hasActivePlan"] is False
+
+
+def test_reject_after_confirm_blocked(client: TestClient) -> None:
+    goal = _goal([AvailabilityWindow(weekday=4, start="19:00", end="21:00")], hours=1.0)
+    draft = client.post("/api/courses/c1/plan-drafts", json=_payload(goal)).json()
+    confirmed = client.post(
+        f"/api/plan-drafts/{draft['draftId']}/confirm",
+        json={"expectedVersion": None, "submissionId": "keep-it"},
+        headers={"If-Match": "1"},
+    )
+    assert confirmed.status_code == 201, confirmed.text
+
+    rejected = client.post(
+        f"/api/plan-drafts/{draft['draftId']}/reject",
+        headers={"If-Match": "1"},
+    )
+    assert rejected.status_code == 409, rejected.text
+    assert rejected.json()["detail"]["code"] == "E_DRAFT_NOT_DRAFT"
+
+    active = client.get("/api/courses/c1/active-plan").json()
+    assert active["planVersionId"] == confirmed.json()["planVersionId"]
+
+
+def test_failed_commit_rolls_back_previous_plan(monkeypatch: pytest.MonkeyPatch) -> None:
+    """P04 保存回滚：提交中途失败时，旧版本、活动指针与草案状态全部复原。"""
+
+    goal = _goal([AvailabilityWindow(weekday=5, start="09:00", end="12:00")], hours=2.0)
+    payload = DraftCreateRequest(
+        week_start=WEEK_START,
+        goal=goal,
+        review_demands=[],
+        content_items=[],
+    )
+    store = PlanStore()
+    first_draft = store.create_draft("c1", payload)
+    first, created = store.confirm(
+        first_draft.draft_id,
+        ConfirmRequest(expected_version=None, submission_id="s1"),
+        1,
+    )
+    assert created is True
+    assert store.get_active("c1").plan_version_id == first.plan_version_id
+
+    second_draft = store.create_draft("c1", payload)
+    assert second_draft.base_active_plan_version_id == first.plan_version_id
+
+    original = store._commit_confirmation
+
+    def broken_commit(*args, **kwargs):
+        original(*args, **kwargs)
+        raise RuntimeError("模拟写入确认事件失败")
+
+    monkeypatch.setattr(store, "_commit_confirmation", broken_commit)
+    with pytest.raises(RuntimeError):
+        store.confirm(
+            second_draft.draft_id,
+            ConfirmRequest(expected_version=first.plan_version_id, submission_id="s2"),
+            1,
+        )
+
+    active_after_failure = store.get_active("c1")
+    assert active_after_failure.plan_version_id == first.plan_version_id
+    assert active_after_failure.data_revision == first.data_revision
+    assert store.get_draft(second_draft.draft_id).status == "draft"
+
+    monkeypatch.undo()
+    retried, created = store.confirm(
+        second_draft.draft_id,
+        ConfirmRequest(expected_version=first.plan_version_id, submission_id="s2"),
+        1,
+    )
+    assert created is True
+    assert retried.plan_version_id == first.plan_version_id + 1
+    assert retried.superseded_plan_version_id == first.plan_version_id
+    assert store.get_active("c1").plan_version_id == retried.plan_version_id
