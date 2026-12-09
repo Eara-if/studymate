@@ -18,6 +18,8 @@
 | P04 / SM-08 | `backend/tests/test_planning_e2e.py` | 闭环、幂等重试、412、409、版本替换、投影一致性全部通过；重启场景记录为当前实现的已知限制 |
 | 拒绝流程 | `backend/tests/test_planning.py::test_reject_keeps_active_plan`、`test_reject_after_confirm_blocked` | 草案置为 `rejected`、在用计划不受影响、已处理草案不能再编辑或确认 |
 | 保存回滚 | `backend/tests/test_planning.py::test_failed_commit_rolls_back_previous_plan` | 提交中途抛错后，在用版本、活动指针与草案状态全部复原，重试仍可用同一 submissionId |
+| 前端类型检查 | `frontend/`（Node 24.24.0 + vue-tsc 3.x） | `vue-tsc --noEmit` 0 错误 |
+| 前端生产构建 | `frontend/`（Vite 7.3.8） | `vite build` 成功：`dist/index.html` 0.40 kB、CSS 5.25 kB、JS 87.57 kB（gzip 33.79 kB） |
 
 ## P01：24 组边界时间表
 
@@ -87,13 +89,15 @@
 | 版本、冲突与幂等（412 / 409） | `backend/app/planning/store.py`、`router.py` | `test_planning.py::test_draft_lifecycle_and_conflicts`、`test_planning_e2e.py` |
 | 草案拒绝与在用计划保持 | `backend/app/planning/store.py::reject`、`router.py` | `test_planning.py::test_reject_keeps_active_plan`、`test_reject_after_confirm_blocked` |
 | 保存回滚 | `backend/app/planning/store.py::_snapshot` / `_restore` | `test_planning.py::test_failed_commit_rolls_back_previous_plan` |
-| 界面：时段编辑、任务理由、未覆盖、拒绝与文字状态 | `frontend/src/features/planning/` | 未执行（本机无 Node.js） |
+| 界面：时段编辑、任务理由、未覆盖、拒绝与文字状态 | `frontend/src/features/planning/` | `vue-tsc --noEmit` 与 `vite build` 通过；浏览器内交互未手工走查 |
+| 统一外壳与主题：从课程工作区进入计划页、颜色改用 `theme.css` 变量 | `frontend/src/features/courses/CourseHub.vue`（`workspace-nav`）、`features/planning/` | 计划页作为课程工作区的一个分页，不再依赖 `?course=` 地址参数；规划组件内无硬编码颜色 |
 
 ## 未执行与阻塞
 
-- 基础闭环演示的第 1–3 步依赖 SM-02（资料上传与解析）、SM-03（作答评分回执）、SM-05（周报），这些模块尚未合入本分支，跨模块联调待对应 PR 合并后补跑。
+- 基础闭环演示的第 1–3 步依赖 SM-03（作答评分回执）、SM-05（周报），这些模块尚未合入本分支，跨模块联调待对应 PR 合并后补跑；SM-02（课程入口与资料导入）已合入 `main`，本分支已 rebase 到包含它的版本。
 - P04 的「更正」「跨周推迟」依赖 SM-03 的作答更正与 SM-05 的周报快照，暂无法在本分支复跑。
-- 前端未经构建验证：本机没有 Node.js，无法运行 `npm ci` / `npm run build`（含 `vue-tsc --noEmit`）。组件按 Vue 3 + TS 编写，需在 CI 或装有 Node 24 的环境确认。
+- 前端只验证到构建层：`vue-tsc --noEmit` 与 `vite build` 均通过，但浏览器内的点击流程（切换课程分页、编辑时段、生成、确认、拒绝）尚未手工走查，需要连后端做一次人工验收。
+- 本机（Windows）的 Application Control 策略曾拦截 rollup 的原生模块 `rollup.win32-x64-msvc.node`（`ERR_DLOPEN_FAILED`）；rebase 到含 SM-02 的 `main` 后，按当前锁文件 `vite build` 可直接通过。若再次被拦截，可临时用 `overrides: {"rollup": "npm:@rollup/wasm-node@4.70.1"}` 验证，验证后还原 `package.json` / `package-lock.json`，仓库依赖与 CI 仍使用标准 rollup。
 - 计划存储为进程内存实现；重启回放要求持久化事务存储，属于后续 SM-05 共享聚合与数据库接线的工作。
 - 团队 PR 汇总与讲解材料待各人 PR 建好后补充。
 
@@ -115,3 +119,13 @@ python -m venv .venv
 ```
 
 接口文档：启动后端后查看 `/docs`，本轮新增 6 个 IF01 端点（草案生成、读取、编辑、确认、拒绝、在用计划）。
+
+前端构建：
+
+```powershell
+cd frontend
+npm ci
+npm run build   # vue-tsc --noEmit && vite build
+```
+
+本机若被 Application Control 拦截 rollup 原生模块，按上文的 wasm 覆盖方式临时验证，或直接在 CI（Node 24）里确认。
