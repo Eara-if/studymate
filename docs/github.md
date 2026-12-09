@@ -20,6 +20,6 @@ python scripts/publish_issues.py --check
 python scripts/publish_issues.py --repo OWNER/studymate
 ```
 
-脚本为[开发任务](tasks.md)创建 11 条 Issue，已有相同编号时跳过。创建后，在仓库 **Settings → Collaborators** 按 GitHub 用户名邀请四位成员，让成员接受邀请后认领对应 Issue。Issue 正文已列出负责人和评审人。
+脚本为[开发任务](tasks.md)创建 11 条 Issue，已有相同编号时跳过。创建后，在仓库 **Settings → Collaborators** 按 GitHub 用户名邀请四位成员，让成员接受邀请后认领对应 Issue。Issue 正文列出负责人、评审人及可勾选的实施步骤与验收清单。
 
 团队可在 **Settings → Rules → Rulesets** 或 **Settings → Branches** 为 `main` 设置通过 PR 合并、1 人评审及 CI 检查。可用的规则取决于仓库所在账户或组织的 GitHub 套餐，团队约定见[协作指南](../CONTRIBUTING.md)。

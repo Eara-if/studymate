@@ -2,7 +2,7 @@
 
 ## 认领和提交
 
-1. 从 Issues 认领一项任务，注明计划完成的验收项。若依赖尚未完成，在关联 Issue 记录所需字段与可先完成的固定样例。
+1. 从 Issues 认领一项任务，按 Issue 正文的实施步骤逐项勾选，在 PR 记录对应的验收证据。若依赖尚未完成，在关联 Issue 记录所需字段与可先完成的固定样例。
 2. 从最新 `main` 新建分支，例如 `feat/sm-04-plan-confirmation`。提交信息说明变更，例如 `feat(plan): preserve draft on version conflict`。
 3. 本地跑相关验证。Push 后开 PR，填写任务编号和验收证据，使用 `Closes #实际Issue号` 关联。
 4. 按[任务清单](docs/tasks.md)请评审人检查。团队约定在评审通过且 CI 通过后合并到 `main`。跨模块 PR 请接口两端共同确认。

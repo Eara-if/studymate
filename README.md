@@ -6,7 +6,7 @@
 
 ## 加入后从这里开始
 
-1. 在 GitHub 的 Issues 搜索下方任务编号并认领。如果仓库刚发布，可先按[开发任务清单](docs/tasks.md)开工。
+1. 在[按负责人列出的任务](docs/tasks.md#按负责人查看)打开自己的 Issue，认领任务并逐项勾选实施步骤。
 2. 阅读本模块依赖的[接口交接](docs/interfaces.md)，按[本地启动](#本地启动)确认环境。
 3. 从 `main` 切出任务分支，完成验收后开 PR 并找对应评审人。详见[协作指南](CONTRIBUTING.md)。
 
@@ -47,6 +47,6 @@ npm run dev
 - [开发任务清单](docs/tasks.md)记录负责人、评审人、依赖和合并条件。
 - [接口交接](docs/interfaces.md)记录 IF01–IF04 的字段、事务与异常约定。
 - [验证和演示](docs/validation.md)给出闭环演示、风险实验与证据格式。
-- [设计资料索引](docs/README.md)包含原始需求规格、统一设计报告、界面模型、接口 JSON 和验证计划。
+- [设计资料索引](docs/README.md)提供可直接浏览的需求规格、统一设计报告、界面模型、接口 JSON 和验证计划。
 - [backend](backend/README.md)和 [frontend](frontend/README.md)记录各模块拟落地的位置。
 - [GitHub 初始化](docs/github.md)用于发布仓库和创建首批 Issues。

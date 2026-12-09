@@ -21,9 +21,14 @@ def load_tasks():
         if set(task["dependsOn"]) - seen:
             raise ValueError(f"{task_id} must reference earlier tasks")
         if not all(task[field] for field in (
-            "title", "phase", "owner", "reviewers", "paths", "references", "acceptance"
+            "title", "phase", "owner", "reviewers", "paths", "references", "steps", "acceptance"
         )):
             raise ValueError(f"{task_id} has incomplete assignment details")
+        steps = task["steps"]
+        if not isinstance(steps, list) or not all(
+            isinstance(step, str) and step.strip() and "\n" not in step for step in steps
+        ) or len(set(steps)) != len(steps):
+            raise ValueError(f"{task_id} has invalid or duplicate implementation steps")
         expected = [f"## {task_id} {task['title']}", *task["acceptance"]]
         if not all(line in task_file for line in expected):
             raise ValueError(f"{task_id} differs from docs/tasks.md")
@@ -43,6 +48,11 @@ def gh(*args, body=None):
     return result.stdout
 
 
+def implementation_checklist(task):
+    steps = "\n".join(f"- [ ] {item}" for item in task["steps"])
+    return f"## 实施步骤\n\n{steps}"
+
+
 def issue_body(task, links):
     dependencies = [
         f"{task_id} (#{links[task_id]})" for task_id in task["dependsOn"]
@@ -56,6 +66,7 @@ def issue_body(task, links):
         f"**依赖**　{dependency_text}\n\n"
         f"**工作位置**　{task['paths']}\n\n"
         f"**设计依据**　{task['references']}\n\n"
+        f"{implementation_checklist(task)}\n\n"
         f"## 验收\n\n{criteria}\n"
     )
 
