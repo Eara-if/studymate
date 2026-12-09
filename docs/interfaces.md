@@ -9,6 +9,13 @@
 - 草案记录考试日期、范围、每周预算、可用时段和安排理由，允许学生修改、接受或拒绝。
 - 确认请求含 `planVersionId`、`expectedVersion`（草案所依据的当前生效版本）和 `submissionId`。`If-Match` 校验草案 revision。
 - 草案变更返回 412，生效计划版本变更返回 409。启用新版本、替换旧版本和写确认事件在一个事务内完成。失败时前端保留草案输入，重试沿用提交 ID。
+- 已实现的 HTTP 端点（`backend/app/planning/router.py`，字段以 `/docs` 的 OpenAPI 为准）：
+  - `POST /api/courses/{courseId}/plan-drafts` 按目标、可用时段与到期复习生成草案；
+  - `GET /api/plan-drafts/{draftId}` 读取草案；
+  - `PATCH /api/plan-drafts/{draftId}` 带 `If-Match` 编辑草案，只提高 `draftRevision`；
+  - `POST /api/plan-drafts/{draftId}/confirm` 带 `If-Match` 确认草案，成功返回 201 与版本回执；
+  - `GET /api/courses/{courseId}/active-plan` 读取在用版本及确认事件。
+- 错误体统一为 `{"detail": {"code", "message"}}`；草案 revision 过期 `E_DRAFT_REVISION_STALE`（412），生效版本不符 `E_PLAN_VERSION_CONFLICT` 或请求的 `planVersionId` 与草案依据不符 `E_PLAN_VERSION_MISMATCH`（409）。
 
 ## IF02 课程资料、解析与出题
 

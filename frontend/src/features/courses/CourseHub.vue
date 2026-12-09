@@ -2,11 +2,14 @@
 import { nextTick, ref } from 'vue'
 import { courseNameLimit, presetCourse, readCoursePreview, saveCoursePreview } from './samples'
 import MaterialImporter from '../materials/MaterialImporter.vue'
+import PlanningPage from '../planning/PlanningPage.vue'
 
 type OpenCourse = { kind: 'preset' | 'personal'; name: string }
+type CourseSection = 'content' | 'planning'
 
 const preview = ref(readCoursePreview())
 const activeCourse = ref<OpenCourse | null>(null)
+const activeSection = ref<CourseSection>('content')
 const draft = ref('')
 const error = ref('')
 const pageTitle = ref<HTMLElement | null>(null)
@@ -14,8 +17,17 @@ const courseNameInput = ref<HTMLInputElement | null>(null)
 
 async function openCourse(course: OpenCourse | null) {
   activeCourse.value = course
+  activeSection.value = 'content'
   await nextTick()
   pageTitle.value?.focus()
+}
+
+async function openSection(section: CourseSection) {
+  activeSection.value = section
+  await nextTick()
+  const target =
+    section === 'content' ? pageTitle.value : document.getElementById('planning-title')
+  target?.focus()
 }
 
 function selectPresetCourse() {
@@ -58,7 +70,30 @@ function createPersonalCourse() {
         <h1 ref="pageTitle" tabindex="-1">{{ activeCourse.name }}</h1>
       </header>
 
-      <section class="workspace" aria-labelledby="workspace-title">
+      <nav class="workspace-nav" aria-label="课程工作区">
+        <button
+          type="button"
+          class="workspace-tab"
+          :class="{ 'workspace-tab--current': activeSection === 'content' }"
+          :aria-current="activeSection === 'content' ? 'page' : undefined"
+          @click="openSection('content')"
+        >
+          {{ activeCourse.kind === 'preset' ? '课程内容' : '课程资料' }}
+        </button>
+        <button
+          type="button"
+          class="workspace-tab"
+          :class="{ 'workspace-tab--current': activeSection === 'planning' }"
+          :aria-current="activeSection === 'planning' ? 'page' : undefined"
+          @click="openSection('planning')"
+        >
+          学习计划
+        </button>
+      </nav>
+
+      <PlanningPage v-if="activeSection === 'planning'" :course-id="activeCourse.name" />
+
+      <section v-else class="workspace" aria-labelledby="workspace-title">
         <template v-if="activeCourse.kind === 'preset'">
           <h2 id="workspace-title">课程内容</h2>
           <ul class="topic-list">
@@ -272,6 +307,33 @@ h3 {
 
 .back-link {
   margin-block-end: 1.2rem;
+}
+
+.workspace-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-block-start: 1.1rem;
+  border-block-end: 1px solid var(--color-rule);
+}
+
+.workspace-tab {
+  min-block-size: 2.25rem;
+  padding: 0.45rem 0.85rem;
+  border: 0;
+  border-block-end: 2px solid transparent;
+  border-radius: 0;
+  color: var(--color-muted);
+  font-weight: 600;
+}
+
+.workspace-tab:hover {
+  color: var(--color-accent);
+}
+
+.workspace-tab--current {
+  border-block-end-color: var(--color-accent);
+  color: var(--color-accent);
 }
 
 .workspace {

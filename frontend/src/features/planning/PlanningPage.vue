@@ -1,0 +1,722 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+
+import AvailabilityEditor from './AvailabilityEditor.vue'
+import PlanTaskList from './PlanTaskList.vue'
+import {
+  ApiFailure,
+  confirmDraft,
+  createDraft,
+  readActivePlan,
+  readDraft,
+  updateDraft,
+} from './api'
+import {
+  CONTENT_KIND_OPTIONS,
+  createSubmissionId,
+  mondayOf,
+  parseISODate,
+  toISODate,
+  toMinutes,
+  weekdayOf,
+} from './format'
+import type {
+  ActivePlan,
+  AvailabilityWindow,
+  ConfirmedPlan,
+  ContentItem,
+  ContentKind,
+  PlanDraft,
+  PlanGoal,
+  ReviewDemand,
+} from './types'
+
+const props = defineProps<{ courseId: string }>()
+
+const courseId = computed(() => props.courseId)
+
+const weekStart = ref(mondayOf(new Date()))
+const examDate = ref('')
+const scopeText = ref('')
+const budgetHours = ref<number | null>(5)
+const targetScoreText = ref('')
+const availability = ref<AvailabilityWindow[]>([])
+const reviewDemands = ref<ReviewDemand[]>([])
+const contentItems = ref<ContentItem[]>([])
+
+const draft = ref<PlanDraft | null>(null)
+const activePlan = ref<ActivePlan | null>(null)
+const confirmed = ref<ConfirmedPlan | null>(null)
+const submissionId = ref<string | null>(null)
+const busy = ref(false)
+const status = ref<{ tone: 'info' | 'success' | 'error'; message: string } | null>(null)
+
+const canConfirm = computed(
+  () => draft.value !== null && draft.value.status === 'draft' && !busy.value,
+)
+
+const scopeItems = computed(() =>
+  scopeText.value
+    .split(/[,，、;；\n]/)
+    .map((item) => item.trim())
+    .filter(Boolean),
+)
+
+function setStatus(tone: 'info' | 'success' | 'error', message: string) {
+  status.value = { tone, message }
+}
+
+function parsedTargetScore(): number | null {
+  const text = targetScoreText.value.trim()
+  if (text === '') return null
+  const value = Number(text)
+  return Number.isFinite(value) ? value : null
+}
+
+function buildGoal(): PlanGoal {
+  return {
+    examDate: examDate.value,
+    scope: scopeItems.value,
+    weeklyBudgetHours: Number(budgetHours.value),
+    targetScore: parsedTargetScore(),
+    availability: availability.value,
+  }
+}
+
+function validate(): string | null {
+  if (!weekStart.value) return '请选择计划周的周一。'
+  if (!examDate.value) return '请填写考核日期。'
+  if (examDate.value < toISODate(new Date())) return '考核日期不能早于今天。'
+  if (scopeItems.value.length === 0) return '请至少填写一项学习范围。'
+  const budget = Number(budgetHours.value)
+  if (!Number.isFinite(budget) || budget < 0.5 || budget > 40) {
+    return '每周学习预算需要介于 0.5 与 40 小时之间。'
+  }
+  const score = parsedTargetScore()
+  if (score !== null && (score < 0 || score > 100)) {
+    return '目标成绩需要介于 0 与 100 之间。'
+  }
+  for (const window of availability.value) {
+    if (toMinutes(window.end) <= toMinutes(window.start)) {
+      return `${weekdayOf(weekStart.value)} 的 ${window.start}-${window.end} 结束时间必须晚于开始时间。`
+    }
+  }
+  for (const demand of reviewDemands.value) {
+    if (!demand.topic.trim()) return '到期复习需要填写知识点名称。'
+    if (!demand.dueDate) return '到期复习需要填写原复习截止日。'
+  }
+  for (const item of contentItems.value) {
+    if (!item.topic.trim()) return '待补内容需要填写知识点名称。'
+  }
+  return null
+}
+
+async function submitDraft() {
+  if (busy.value) return
+  const problem = validate()
+  if (problem) {
+    setStatus('error', problem)
+    return
+  }
+  busy.value = true
+  try {
+    const goal = buildGoal()
+    if (draft.value && draft.value.status === 'draft') {
+      draft.value = await updateDraft(
+        draft.value.draftId,
+        {
+          goal,
+          reviewDemands: reviewDemands.value,
+          contentItems: contentItems.value,
+        },
+        draft.value.draftRevision,
+      )
+      setStatus('info', '已按新的输入重新生成草案；在用计划未被改动。')
+    } else {
+      draft.value = await createDraft(courseId.value, {
+        weekStart: weekStart.value,
+        goal,
+        reviewDemands: reviewDemands.value,
+        contentItems: contentItems.value,
+        dataRevision: draft.value?.dataRevision ?? 'data-1',
+        policyVersion: draft.value?.policyVersion ?? 'policy-greedy-1',
+      })
+      submissionId.value = createSubmissionId()
+      confirmed.value = null
+      setStatus('info', '草案已生成；确认后才会替换在用计划。')
+    }
+  } catch (error) {
+    handleFailure(error)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function confirmPlan() {
+  if (!draft.value || busy.value) return
+  busy.value = true
+  try {
+    const result = await confirmDraft(
+      draft.value.draftId,
+      {
+        expectedVersion: activePlan.value?.planVersionId ?? null,
+        submissionId: submissionId.value ?? createSubmissionId(),
+      },
+      draft.value.draftRevision,
+    )
+    submissionId.value = result.submissionId
+    confirmed.value = result
+    draft.value = { ...draft.value, status: 'confirmed' }
+    await loadActivePlan()
+    setStatus(
+      'success',
+      result.replay ? '该提交此前已确认过，返回既有的计划版本。' : '计划已确认并生效。',
+    )
+  } catch (error) {
+    handleFailure(error)
+  } finally {
+    busy.value = false
+  }
+}
+
+function handleFailure(error: unknown) {
+  if (!(error instanceof ApiFailure)) {
+    setStatus('error', '请求失败，请检查后端是否已启动后重试。')
+    return
+  }
+  if (error.status === 412) {
+    setStatus('error', `${error.message}（草案版本已变，请重新载入草案后再确认）`)
+  } else if (error.status === 409) {
+    setStatus('error', `${error.message}（在用计划已变，请刷新后再确认）`)
+  } else {
+    setStatus('error', error.message)
+  }
+}
+
+async function reloadDraft() {
+  if (!draft.value) return
+  busy.value = true
+  try {
+    draft.value = await readDraft(draft.value.draftId)
+    setStatus('info', '已重新载入草案。')
+  } catch (error) {
+    handleFailure(error)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function loadActivePlan() {
+  try {
+    activePlan.value = await readActivePlan(courseId.value)
+  } catch (error) {
+    handleFailure(error)
+  }
+}
+
+function addReviewDemand() {
+  reviewDemands.value = [
+    ...reviewDemands.value,
+    { taskId: `review-${Date.now()}`, topic: '', dueDate: '', estimatedMinutes: 30 },
+  ]
+}
+
+function removeReviewDemand(index: number) {
+  reviewDemands.value = reviewDemands.value.filter((_, current) => current !== index)
+}
+
+function patchReviewDemand(index: number, change: Partial<ReviewDemand>) {
+  reviewDemands.value = reviewDemands.value.map((item, current) =>
+    current === index ? { ...item, ...change } : item,
+  )
+}
+
+function addContentItem() {
+  contentItems.value = [
+    ...contentItems.value,
+    { topic: '', kind: 'weak', estimatedMinutes: 30 },
+  ]
+}
+
+function removeContentItem(index: number) {
+  contentItems.value = contentItems.value.filter((_, current) => current !== index)
+}
+
+function patchContentItem(index: number, change: Partial<ContentItem>) {
+  contentItems.value = contentItems.value.map((item, current) =>
+    current === index ? { ...item, ...change } : item,
+  )
+}
+
+onMounted(loadActivePlan)
+</script>
+
+<template>
+  <section class="planning" aria-labelledby="planning-title">
+    <header class="page-header">
+      <h2 id="planning-title" tabindex="-1">学习计划</h2>
+      <p class="subtitle">
+        填写考核日期、学习范围与每周可用时段，系统先排到期复习，再排前置、薄弱和未学内容，
+        并预留 20% 时间处理错题。草案确认后才会替换在用计划。
+      </p>
+    </header>
+
+    <p
+      v-if="status"
+      class="status"
+      :class="`status-${status.tone}`"
+      role="status"
+    >
+      <span class="status-tone">
+        {{ status.tone === 'success' ? '成功' : status.tone === 'error' ? '需要处理' : '提示' }}：
+      </span>
+      {{ status.message }}
+    </p>
+
+    <form class="goal-form" novalidate @submit.prevent="submitDraft">
+      <fieldset>
+        <legend>学习目标</legend>
+        <div class="grid">
+          <label class="field">
+            <span>计划周（周一）</span>
+            <input
+              v-model="weekStart"
+              type="date"
+              :disabled="busy"
+              @change="weekStart = mondayOf(parseISODate(weekStart))"
+            />
+          </label>
+
+          <label class="field">
+            <span>考核日期</span>
+            <input v-model="examDate" type="date" :disabled="busy" />
+          </label>
+
+          <label class="field">
+            <span>每周学习预算（小时）</span>
+            <input
+              v-model.number="budgetHours"
+              type="number"
+              min="0.5"
+              max="40"
+              step="0.5"
+              :disabled="busy"
+            />
+          </label>
+
+          <label class="field">
+            <span>目标成绩（可选，0–100）</span>
+            <input
+              v-model="targetScoreText"
+              type="number"
+              min="0"
+              max="100"
+              step="1"
+              :disabled="busy"
+            />
+          </label>
+        </div>
+
+        <label class="field wide">
+          <span>学习范围（用逗号分隔）</span>
+          <textarea
+            v-model="scopeText"
+            rows="2"
+            :disabled="busy"
+            placeholder="例如：函数与极限、导数与微分、积分"
+          />
+        </label>
+      </fieldset>
+
+      <AvailabilityEditor v-model="availability" :disabled="busy" />
+
+      <fieldset>
+        <legend>到期复习（来自复习策略）</legend>
+        <p v-if="reviewDemands.length === 0" class="hint">
+          没有到期复习时，本周会优先安排前置补充与薄弱知识点。
+        </p>
+        <ol v-else class="rows">
+          <li v-for="(demand, index) in reviewDemands" :key="demand.taskId" class="row">
+            <label class="field">
+              <span>知识点</span>
+              <input
+                :value="demand.topic"
+                :disabled="busy"
+                placeholder="例如：函数极限"
+                @input="patchReviewDemand(index, { topic: ($event.target as HTMLInputElement).value })"
+              />
+            </label>
+            <label class="field">
+              <span>原复习截止日</span>
+              <input
+                :value="demand.dueDate"
+                type="date"
+                :disabled="busy"
+                @input="patchReviewDemand(index, { dueDate: ($event.target as HTMLInputElement).value })"
+              />
+            </label>
+            <label class="field">
+              <span>预计分钟</span>
+              <input
+                :value="demand.estimatedMinutes"
+                type="number"
+                min="15"
+                max="180"
+                step="15"
+                :disabled="busy"
+                @input="patchReviewDemand(index, { estimatedMinutes: Number(($event.target as HTMLInputElement).value) })"
+              />
+            </label>
+            <button
+              type="button"
+              class="button-secondary button-remove"
+              :disabled="busy"
+              :aria-label="`删除复习 ${demand.topic || index + 1}`"
+              @click="removeReviewDemand(index)"
+            >
+              删除
+            </button>
+          </li>
+        </ol>
+        <button type="button" class="button-secondary button-add" :disabled="busy" @click="addReviewDemand">
+          添加到期复习
+        </button>
+      </fieldset>
+
+      <fieldset>
+        <legend>待补内容</legend>
+        <p v-if="contentItems.length === 0" class="hint">
+          可以补充前置知识、薄弱知识点或未学内容，系统会在复习之后装载。
+        </p>
+        <ol v-else class="rows">
+          <li v-for="(item, index) in contentItems" :key="`${item.topic}-${index}`" class="row">
+            <label class="field">
+              <span>知识点</span>
+              <input
+                :value="item.topic"
+                :disabled="busy"
+                placeholder="例如：洛必达法则"
+                @input="patchContentItem(index, { topic: ($event.target as HTMLInputElement).value })"
+              />
+            </label>
+            <label class="field">
+              <span>类型</span>
+              <select
+                :value="item.kind"
+                :disabled="busy"
+                @change="patchContentItem(index, { kind: ($event.target as HTMLSelectElement).value as ContentKind })"
+              >
+                <option
+                  v-for="option in CONTENT_KIND_OPTIONS"
+                  :key="option.value"
+                  :value="option.value"
+                >
+                  {{ option.label }}
+                </option>
+              </select>
+            </label>
+            <label class="field">
+              <span>预计分钟</span>
+              <input
+                :value="item.estimatedMinutes"
+                type="number"
+                min="15"
+                max="180"
+                step="15"
+                :disabled="busy"
+                @input="patchContentItem(index, { estimatedMinutes: Number(($event.target as HTMLInputElement).value) })"
+              />
+            </label>
+            <button
+              type="button"
+              class="button-secondary button-remove"
+              :disabled="busy"
+              :aria-label="`删除待补内容 ${item.topic || index + 1}`"
+              @click="removeContentItem(index)"
+            >
+              删除
+            </button>
+          </li>
+        </ol>
+        <button type="button" class="button-secondary button-add" :disabled="busy" @click="addContentItem">
+          添加待补内容
+        </button>
+      </fieldset>
+
+      <div class="actions">
+        <button type="submit" class="button-primary" :disabled="busy">
+          {{ draft && draft.status === 'draft' ? '重新生成草案' : '生成草案' }}
+        </button>
+        <button type="button" class="button-primary" :disabled="!canConfirm" @click="confirmPlan">
+          确认计划
+        </button>
+        <button
+          v-if="draft && draft.status === 'draft'"
+          type="button"
+          class="button-secondary"
+          :disabled="busy"
+          @click="reloadDraft"
+        >
+          重新载入草案
+        </button>
+      </div>
+    </form>
+
+    <section v-if="draft" class="draft" aria-labelledby="draft-title">
+      <h2 id="draft-title">
+        草案
+        <span class="badge">{{ draft.status === 'draft' ? '待确认' : '已确认' }}</span>
+      </h2>
+      <dl class="metrics">
+        <div>
+          <dt>计划周</dt>
+          <dd>{{ draft.weekStart }}</dd>
+        </div>
+        <div>
+          <dt>预算</dt>
+          <dd>{{ draft.capacityMinutes }} 分钟</dd>
+        </div>
+        <div>
+          <dt>错题预留</dt>
+          <dd>{{ draft.bufferMinutes }} 分钟</dd>
+        </div>
+        <div>
+          <dt>已排入</dt>
+          <dd>{{ draft.scheduledMinutes }} 分钟</dd>
+        </div>
+        <div>
+          <dt>草案版本</dt>
+          <dd>{{ draft.draftRevision }}</dd>
+        </div>
+      </dl>
+
+      <ul v-if="draft.warnings.length" class="warnings">
+        <li v-for="warning in draft.warnings" :key="warning">{{ warning }}</li>
+      </ul>
+
+      <PlanTaskList :tasks="draft.tasks" :uncovered="draft.uncovered" />
+    </section>
+
+    <section v-if="activePlan" class="active-plan" aria-labelledby="active-title">
+      <h2 id="active-title">在用计划</h2>
+      <p v-if="!activePlan.hasActivePlan" class="hint">
+        本学期还没有生效的计划。确认草案后就成为在用计划。
+      </p>
+      <template v-else>
+        <p class="hint">
+          版本 {{ activePlan.planVersionId }} · {{ activePlan.tasks.length }} 项任务 ·
+          数据版本 {{ activePlan.dataRevision }}
+        </p>
+        <PlanTaskList :tasks="activePlan.tasks" :uncovered="activePlan.uncovered" title="在用任务" />
+      </template>
+    </section>
+
+    <p v-if="confirmed" class="status status-success" role="status">
+      <span class="status-tone">成功：</span>
+      计划版本 {{ confirmed.planVersionId }} 已生效<template
+        v-if="confirmed.supersededPlanVersionId"
+      >
+        ，原版本 {{ confirmed.supersededPlanVersionId }} 已作废</template
+      >。
+    </p>
+  </section>
+</template>
+
+<style scoped>
+.planning {
+  display: grid;
+  gap: 1.5rem;
+  max-inline-size: 52rem;
+  margin-block-start: 1.75rem;
+}
+
+.page-header h2 {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-heading);
+  font-size: clamp(1.5rem, 3vw, 1.9rem);
+  line-height: 1.3;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--color-muted);
+  line-height: 1.6;
+}
+
+.goal-form {
+  display: grid;
+  gap: 1.25rem;
+}
+
+fieldset {
+  margin: 0;
+  padding: 1rem 1.25rem 1.25rem;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--control-radius);
+}
+
+legend {
+  padding: 0 0.35rem;
+  font-weight: 650;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.75rem;
+}
+
+.field {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.field.wide {
+  margin-top: 0.75rem;
+}
+
+.field span {
+  color: var(--color-muted);
+  font-size: 0.85rem;
+}
+
+input,
+select,
+textarea {
+  min-block-size: 2.5rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--color-field);
+  border-radius: var(--control-radius);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+}
+
+input[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+textarea {
+  resize: vertical;
+}
+
+.rows {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.hint {
+  margin: 0 0 0.75rem;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.button-add {
+  border-style: dashed;
+}
+
+.button-remove {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.status {
+  margin: 0;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--control-radius);
+  background: var(--color-surface);
+}
+
+.status-tone {
+  font-weight: 650;
+}
+
+.status-error {
+  border-color: var(--color-danger);
+}
+
+.status-error .status-tone {
+  color: var(--color-danger);
+}
+
+.status-success {
+  border-color: var(--color-accent);
+}
+
+.status-success .status-tone {
+  color: var(--color-accent);
+}
+
+.draft,
+.active-plan {
+  display: grid;
+  gap: 1rem;
+  padding: 1.25rem;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--control-radius);
+}
+
+.draft h2,
+.active-plan h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.badge {
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--color-field);
+  border-radius: 999px;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  margin: 0;
+}
+
+.metrics dt {
+  color: var(--color-muted);
+  font-size: 0.8rem;
+}
+
+.metrics dd {
+  margin: 0.15rem 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.warnings {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+</style>
