@@ -5,7 +5,6 @@
     "phase": "基础闭环",
     "owner": "王天宇",
     "reviewers": "李佳桐",
-    "dependsOn": [],
     "paths": "backend/app/、数据库迁移目录",
     "references": "NFR-SEC-01、NFR-REL-01；架构、部署和数据关系",
     "acceptance": [
@@ -20,7 +19,10 @@
       "实现从服务端会话取得当前用户的依赖，供课程、资料和练习接口共用。",
       "在课程和私有文件读取入口接入归属判断，测试本人的资源可访问、另一名用户的资源被拒绝。",
       "从新检出的目录按 README 启动数据库、后端和前端，把命令与运行结果贴到 PR。"
-    ]
+    ],
+    "integrationWith": [],
+    "standalone": "提交数据库启动、迁移、种子数据与会话模块，并提供可单独运行的启动和权限测试。",
+    "integration": "在 SM-08 验证一套数据库和会话能支持各模块的真实请求。"
   },
   {
     "id": "SM-02",
@@ -28,9 +30,6 @@
     "phase": "基础闭环",
     "owner": "王婧雯",
     "reviewers": "郑涵月、王天宇",
-    "dependsOn": [
-      "SM-01"
-    ],
     "paths": "frontend/src/features/courses/、materials/；backend/app/courses/、materials/",
     "references": "IF02、FR-CRS、FR-UPL-01/02、BR-01/02、CH-01",
     "acceptance": [
@@ -45,7 +44,13 @@
       "为资料生成版本与页或张来源。准备全成功、部分成功和无可用文字三种样例。",
       "补齐解析中、部分成功、失败和重新选择文件的页面状态，渲染 failedPages 与 availableSources。",
       "与郑涵月核对供出题使用的资料字段，实际验证已授权的来源可定位，未授权的来源被拒绝。"
-    ]
+    ],
+    "integrationWith": [
+      "SM-01",
+      "SM-06"
+    ],
+    "standalone": "提交双课程入口、资料状态界面、文件限制和解析样例测试。页面使用固定响应，解析逻辑用自建文件单独验证。",
+    "integration": "正式接入会话与私有文件权限，并用真实资料版本核对 IF02 字段。"
   },
   {
     "id": "SM-03",
@@ -53,9 +58,6 @@
     "phase": "基础闭环",
     "owner": "王天宇",
     "reviewers": "王婧雯、李佳桐",
-    "dependsOn": [
-      "SM-01"
-    ],
     "paths": "backend/app/practice/、review/；frontend/src/features/review/",
     "references": "IF03、FR-PRC-02、FR-GRD-01、FR-REV、BR-12–16、P04",
     "acceptance": [
@@ -70,7 +72,13 @@
       "把作答、评分、错题和复习任务更新放入同一事务，验证写入失败回滚及并发情况下任务唯一。",
       "实现固定间隔到期、完成、推迟和忽略操作，保存原定到期日供周报使用。",
       "与王婧雯联调提交恢复，与郑涵月核对供周报读取的评分和复习事实。"
-    ]
+    ],
+    "integrationWith": [
+      "SM-01",
+      "SM-07"
+    ],
+    "standalone": "提交评分规则、回执判断和固定间隔复习逻辑。使用固定题目、事件与仓储替身验证规则，并单独评审本模块数据模型。",
+    "integration": "接入共用会话和数据库，验证事务与并发，再与练习页面核对 IF03 回执。"
   },
   {
     "id": "SM-04",
@@ -78,9 +86,6 @@
     "phase": "基础闭环",
     "owner": "李佳桐",
     "reviewers": "王天宇、郑涵月",
-    "dependsOn": [
-      "SM-01"
-    ],
     "paths": "backend/app/planning/；frontend/src/features/planning/",
     "references": "IF01、FR-PLN-01/02、FR-TIME-01、CH-02、P01",
     "acceptance": [
@@ -95,7 +100,13 @@
       "实现确认请求的草案修订校验、现行版本比对与原子换版，写入确认回执。",
       "验证草案 412、现行计划 409、事务回滚和同提交重试，检查页面可保留草案输入。",
       "运行 P01 的 24 组样例，对照规则基线并记录可行窗口、硬约束违规数和结论。"
-    ]
+    ],
+    "integrationWith": [
+      "SM-01",
+      "SM-05"
+    ],
+    "standalone": "提交目标表单、规则排程、草案页面和 24 组固定数据测试。用固定的复习输入与版本冲突响应覆盖确认交互。",
+    "integration": "接入会话、计划事务与周聚合，验证真实换版、回滚和周报建议。"
   },
   {
     "id": "SM-05",
@@ -103,9 +114,6 @@
     "phase": "基础闭环",
     "owner": "郑涵月",
     "reviewers": "王天宇、李佳桐",
-    "dependsOn": [
-      "SM-03"
-    ],
     "paths": "backend/app/reports/；frontend/src/features/reports/",
     "references": "IF04、FR-RPT-01、BR-08/16/17、CH-08、V08–V10",
     "acceptance": [
@@ -120,7 +128,13 @@
       "对接王天宇提供的作答、评分修订和复习事实，使用版本化聚合生成周报快照。",
       "让计划和周报读取同一份聚合，测试评分更正后的新快照及旧快照追溯。",
       "联调周报页面，展示分项、日期窗口、样本状态和计划建议入口。"
-    ]
+    ],
+    "integrationWith": [
+      "SM-03",
+      "SM-04"
+    ],
+    "standalone": "提交周报统计函数、固定样例和展示页面。用自建作答、评分修订、复习事件计算并核对预期。",
+    "integration": "用真实作答与复习记录生成快照，核对计划与周报读取同一版聚合。"
   },
   {
     "id": "SM-06",
@@ -128,10 +142,6 @@
     "phase": "验证",
     "owner": "郑涵月",
     "reviewers": "王婧雯、王天宇",
-    "dependsOn": [
-      "SM-01",
-      "SM-02"
-    ],
     "paths": "backend/app/ai/、后台 Worker 入口",
     "references": "IF02、FR-AI/GEN、CH-05/09、P05、V01/V03–V07/V12",
     "acceptance": [
@@ -146,7 +156,13 @@
       "落实预算预留和结算，复现同一批次的并发用量竞争。",
       "验证 Worker 租约失效、超时及 outcomeUnknown 的恢复路径，检查未重复结算或发布。",
       "与王婧雯联调资料不足、预算用尽和超时提示，并演示可继续使用已有题目。"
-    ]
+    ],
+    "integrationWith": [
+      "SM-01",
+      "SM-02"
+    ],
+    "standalone": "用固定资料片段和模型替身提交出题状态、候选校验和预算规则的可重复测试。",
+    "integration": "通过真实资料版本、权限与数据库任务验证发送、发布和 Worker 恢复。"
   },
   {
     "id": "SM-07",
@@ -154,10 +170,6 @@
     "phase": "基础闭环",
     "owner": "王婧雯",
     "reviewers": "王天宇、郑涵月",
-    "dependsOn": [
-      "SM-02",
-      "SM-03"
-    ],
     "paths": "frontend/src/features/practice/",
     "references": "IF02、IF03、FR-PRC-01–05、FR-GRD-01、NFR-USE-02",
     "acceptance": [
@@ -172,7 +184,13 @@
       "模拟响应丢失，验证重新进入页面或重试时可沿用原提交标识并展示对应回执。",
       "展示已核对客观得分、AI 参考分和简答自评，核对题目来源页或张。",
       "用键盘从预览走到提交和结果页，记录焦点顺序、错误提示与可执行的下一步。"
-    ]
+    ],
+    "integrationWith": [
+      "SM-02",
+      "SM-03"
+    ],
+    "standalone": "提交练习预览、跳过、续做、重做、结果页和重试状态，用固定题目与提交回执验收。",
+    "integration": "接入真实题目和作答 API，验证实际题量、来源和同一 submissionId 的重试。"
   },
   {
     "id": "SM-08",
@@ -180,13 +198,6 @@
     "phase": "验证",
     "owner": "李佳桐",
     "reviewers": "王婧雯、王天宇、郑涵月",
-    "dependsOn": [
-      "SM-02",
-      "SM-03",
-      "SM-04",
-      "SM-05",
-      "SM-07"
-    ],
     "paths": "docs/validation.md、交付记录",
     "references": "IF01–IF04、NFR-STATE-01、P04",
     "acceptance": [
@@ -201,7 +212,17 @@
       "用重复提交、乱序、重启、回滚及评分更正场景复跑，核对事务、投影和周报。",
       "请对应模块评审人复核所负责的证据，记录未通过项的关联 Issue。",
       "汇总成员贡献、演示步骤、已验收功能和课程交付材料。"
-    ]
+    ],
+    "integrationWith": [
+      "SM-01",
+      "SM-02",
+      "SM-03",
+      "SM-04",
+      "SM-05",
+      "SM-07"
+    ],
+    "standalone": "先提交演示样例、需求到 PR 的追踪记录及端到端验收脚本。",
+    "integration": "四人按各自接口参与一次主流程联调。可先验证已接通的模块，最后复跑完整流程并记录证据。"
   },
   {
     "id": "SM-09",
@@ -209,9 +230,6 @@
     "phase": "验证",
     "owner": "郑涵月",
     "reviewers": "王天宇、王婧雯",
-    "dependsOn": [
-      "SM-06"
-    ],
     "paths": "docs/contracts/ai-validation-plan.json、验证记录",
     "references": "P05、NFR-AI-01、V02/V13/V14",
     "acceptance": [
@@ -226,7 +244,12 @@
       "准备 20 条中文查询，记录 Recall@6、输入 token 数和检索决策。",
       "用 10 名用户与 1,000 条作答案例记录 P95，复跑 Worker 崩溃恢复。",
       "汇总 AI 启用门槛的通过情况，在风险记录注明证据和下一步。"
-    ]
+    ],
+    "integrationWith": [
+      "SM-06"
+    ],
+    "standalone": "先准备可共享的质量与检索样例、参考答案、评分记录和负载数据。",
+    "integration": "候选和 Worker 可运行后执行质量、边界与性能测量。"
   },
   {
     "id": "SM-10",
@@ -234,10 +257,6 @@
     "phase": "扩展",
     "owner": "王天宇",
     "reviewers": "李佳桐、郑涵月",
-    "dependsOn": [
-      "SM-03",
-      "SM-08"
-    ],
     "paths": "独立实验代码与验证记录",
     "references": "CH-03/04、FR-KST-01、FR-GRAPH-01、FR-SEL-01、P02/P03",
     "acceptance": [
@@ -251,7 +270,13 @@
       "比较未见题表现与选题重复率，保留理由及回退条件。",
       "在两门课各抽 20 个知识点复核前置边，验证跨课程边、环和两层回溯边界。",
       "独立比较 FSRS 与固定间隔调度，保留复习基线，汇总实验结论。"
-    ]
+    ],
+    "integrationWith": [
+      "SM-03",
+      "SM-08"
+    ],
+    "standalone": "用合成作答观察离线评估知识诊断、前置关系与复习策略。",
+    "integration": "在核心复习闭环验收后评审是否接入真实观测或启用候选策略。"
   },
   {
     "id": "SM-11",
@@ -259,9 +284,6 @@
     "phase": "扩展",
     "owner": "王婧雯",
     "reviewers": "李佳桐、郑涵月",
-    "dependsOn": [
-      "SM-08"
-    ],
     "paths": "frontend/src/features/community/、独立验证记录",
     "references": "CH-06、FR-COM-01/02、P06",
     "acceptance": [
@@ -275,6 +297,11 @@
       "验证分享与退出及撤回后的访问，检查贡献记录可冲正且与成绩独立。",
       "让五名使用者先走基础流程，再测试分享范围、退出位置和可访问性。",
       "汇总试用中的理解偏差与修订项，根据结果记录是否推进排名。"
-    ]
+    ],
+    "integrationWith": [
+      "SM-08"
+    ],
+    "standalone": "可用教育场景样例独立探索授权与退出的交互原型。",
+    "integration": "核心学习闭环验收后再评审社群范围，并验证真实权限和退出操作。"
   }
 ]

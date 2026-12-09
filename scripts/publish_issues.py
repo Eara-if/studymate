@@ -18,10 +18,9 @@ def load_tasks():
         task_id = task["id"]
         if not re.fullmatch(r"SM-\d{2}", task_id) or task_id in seen:
             raise ValueError(f"Invalid or duplicate task ID: {task_id}")
-        if set(task["dependsOn"]) - seen:
-            raise ValueError(f"{task_id} must reference earlier tasks")
         if not all(task[field] for field in (
-            "title", "phase", "owner", "reviewers", "paths", "references", "steps", "acceptance"
+            "title", "phase", "owner", "reviewers", "paths", "references",
+            "steps", "acceptance", "standalone", "integration"
         )):
             raise ValueError(f"{task_id} has incomplete assignment details")
         steps = task["steps"]
@@ -36,6 +35,10 @@ def load_tasks():
 
     if not tasks:
         raise ValueError("No tasks found")
+    for task in tasks:
+        related = set(task["integrationWith"])
+        if task["id"] in related or related - seen:
+            raise ValueError(f"{task['id']} has invalid integration references")
     return tasks
 
 
@@ -53,17 +56,25 @@ def implementation_checklist(task):
     return f"## 实施步骤\n\n{steps}"
 
 
-def issue_body(task, links):
-    dependencies = [
-        f"{task_id} (#{links[task_id]})" for task_id in task["dependsOn"]
+def collaboration_details(task, links):
+    related = [
+        f"{task_id} (#{links[task_id]})" if task_id in links else task_id
+        for task_id in task["integrationWith"]
     ]
-    dependency_text = "、".join(dependencies) or "无"
+    references = f"\n\n**联调涉及**　{'、'.join(related)}" if related else ""
+    return (
+        f"**可独立提交**　{task['standalone']}\n\n"
+        f"**联调检查**　{task['integration']}{references}"
+    )
+
+
+def issue_body(task, links):
     criteria = "\n".join(f"- [ ] {item}" for item in task["acceptance"])
     return (
         f"**阶段**　{task['phase']}\n\n"
         f"**负责人**　{task['owner']}\n\n"
         f"**评审**　{task['reviewers']}\n\n"
-        f"**依赖**　{dependency_text}\n\n"
+        f"{collaboration_details(task, links)}\n\n"
         f"**工作位置**　{task['paths']}\n\n"
         f"**设计依据**　{task['references']}\n\n"
         f"{implementation_checklist(task)}\n\n"
