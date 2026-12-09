@@ -1,0 +1,21 @@
+name: 缺陷
+description: 记录实际结果和可复现步骤
+body:
+  - type: input
+    id: version
+    attributes:
+      label: 版本或 Commit
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 环境、数据与复现步骤
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 预期、实际结果和证据
+    validations:
+      required: true

@@ -1,0 +1,127 @@
+{
+  "version": "1.0",
+  "status": "design_only",
+  "identity": "The server takes owner_id from the authenticated session.",
+  "requests": {
+    "createJob": {
+      "courseId": "uuid",
+      "purpose": [
+        "questionGeneration",
+        "explanation",
+        "notes",
+        "comment"
+      ],
+      "materialVersionIds": [
+        "uuid"
+      ],
+      "knowledgePointIds": [
+        "uuid"
+      ],
+      "consentId": "uuid",
+      "expectedConsentVersion": 1,
+      "submissionId": "uuid",
+      "questionCount": 15,
+      "typeCounts": {
+        "single": 4,
+        "multiple": 3,
+        "fill": 3,
+        "trueFalse": 3,
+        "short": 2
+      }
+    },
+    "internalMapping": {
+      "courseId": "course_id",
+      "materialVersionIds": "material_version_ids",
+      "knowledgePointIds": "knowledge_point_ids",
+      "consentId": "consent_id",
+      "expectedConsentVersion": "expected_consent_version",
+      "submissionId": "idempotency_key",
+      "questionCount": "question_count",
+      "typeCounts": "type_counts"
+    },
+    "result": {
+      "jobId": "uuid",
+      "status": [
+        "queued",
+        "running",
+        "validating",
+        "succeeded",
+        "failed",
+        "blocked",
+        "outcomeUnknown",
+        "cancelled"
+      ],
+      "completionKind": [
+        "complete",
+        "partial"
+      ],
+      "reason": "enum or null",
+      "questionVersionIds": [
+        "uuid"
+      ],
+      "verificationStatus": "aiUnverified",
+      "actualComposition": {},
+      "usageStatus": [
+        "reserved",
+        "settled",
+        "unknown",
+        "released"
+      ],
+      "sourceRefs": [
+        {
+          "fragmentId": "uuid",
+          "materialVersionId": "uuid",
+          "location": "page or slide",
+          "contentHash": "sha256"
+        }
+      ],
+      "warnings": [
+        "string"
+      ],
+      "failedPages": [
+        "integer or slide identifier"
+      ],
+      "availableSources": "Source fragments successfully extracted from the material."
+    },
+    "internalResultMapping": {
+      "jobId": "job_id",
+      "questionVersionIds": "question_version_ids",
+      "verificationStatus": "verification_status",
+      "actualComposition": "actual_composition",
+      "usageStatus": "usage_status",
+      "sourceRefs": "source_refs",
+      "materialVersionId": "material_version_id",
+      "fragmentId": "fragment_id",
+      "contentHash": "content_hash"
+    }
+  },
+  "candidate_schema": {
+    "required": [
+      "type",
+      "stem",
+      "answer_or_points",
+      "knowledge_point_ids",
+      "source_refs"
+    ],
+    "type_enum": [
+      "single",
+      "multiple",
+      "fill",
+      "true_false",
+      "short"
+    ],
+    "additional_fields": "The versioned schema determines whether to reject or ignore extra fields. The application treats them as data.",
+    "verification": "Verification requires an explicit human record."
+  },
+  "invariants": [
+    "Return 409 when the same owner, operation, and key are reused with a different request_hash.",
+    "Store at most one result for each invocation_id and candidate_index.",
+    "Publish only when the lease_version, consent_version, and deletion_epoch are current.",
+    "The application owns writes to GradeRevision, PlanVersion, and Verification.",
+    "Retain the budget reservation while usage is unknown.",
+    "Check the owner, course, and source permissions for every read.",
+    "If extraction yields usable text, return completed, with warnings, failedPages, and availableSources when applicable. Return failed if no usable text is available.",
+    "Use the shared camelCase field names at module boundaries and document each mapping to internal fields."
+  ],
+  "external_contract": "External interfaces use the shared camelCase contract. Internal storage and worker fields use snake_case."
+}

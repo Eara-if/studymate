@@ -1,0 +1,22 @@
+name: 开发任务
+description: 实现需求、验证设计或补充交付物
+body:
+  - type: input
+    id: reference
+    attributes:
+      label: 任务、需求或接口编号
+      placeholder: SM-04 / IF01 / FR-PLN-02
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 工作范围、依赖与交付物
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收步骤及预期结果
+    validations:
+      required: true
