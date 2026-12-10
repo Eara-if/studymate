@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import studymateMark from './assets/studymate-mark.svg'
 import CourseHub from './features/courses/CourseHub.vue'
 
 const status = ref('正在检查后端连接…')
@@ -23,7 +24,10 @@ onMounted(checkHealth)
   <div class="app-shell">
     <header class="site-header">
       <div class="site-header-inner page-width">
-        <span class="wordmark">StudyMate</span>
+        <div class="wordmark">
+          <img :src="studymateMark" alt="" width="32" height="28" />
+          <span>StudyMate</span>
+        </div>
         <span class="preview-label">本地样例</span>
       </div>
     </header>
@@ -73,11 +77,22 @@ onMounted(checkHealth)
 }
 
 .wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
   color: var(--color-accent);
   font-family: var(--font-heading);
-  font-size: 1.9rem;
+  font-size: clamp(1.55rem, 4vw, 1.9rem);
   font-weight: 700;
+  line-height: 1;
   letter-spacing: -0.045em;
+}
+
+.wordmark img {
+  display: block;
+  flex: none;
+  width: clamp(1.65rem, 4vw, 2rem);
+  height: auto;
 }
 
 .preview-label,
