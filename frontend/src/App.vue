@@ -20,46 +20,28 @@ onMounted(checkHealth)
 
 <template>
   <a class="skip-link" href="#main-content">跳到课程</a>
-  <header class="site-header">
-    <div class="site-header-inner">
-      <span class="wordmark">StudyMate</span>
-      <span class="preview-label">本地样例</span>
-    </div>
-  </header>
+  <div class="app-shell">
+    <header class="site-header">
+      <div class="site-header-inner page-width">
+        <span class="wordmark">StudyMate</span>
+        <span class="preview-label">本地样例</span>
+      </div>
+    </header>
 
-  <CourseHub />
+    <CourseHub />
 
-  <footer class="site-footer">
-    <p role="status">{{ status }}</p>
-    <button class="health-button" type="button" @click="checkHealth">重新检查</button>
-  </footer>
+    <footer class="site-footer page-width">
+      <p role="status">{{ status }}</p>
+      <button class="text-action" type="button" @click="checkHealth">重新检查</button>
+    </footer>
+  </div>
 </template>
 
-<style>
-* {
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-  background: #f4f7fa;
-  color: #172f44;
-  font-family: Inter, system-ui, "Microsoft YaHei", sans-serif;
-  line-height: 1.55;
-}
-
-button {
-  padding: 0.65rem 0.95rem;
-  border: 1px solid transparent;
-  border-radius: 0.55rem;
-  font: inherit;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-:focus-visible {
-  outline: 2px solid #1a74b5;
-  outline-offset: 3px;
+<style scoped>
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 100vh;
 }
 
 .skip-link {
@@ -68,8 +50,8 @@ button {
   z-index: 1;
   padding: 0.4rem 0.6rem;
   transform: translateY(-175%);
-  background: #fff;
-  color: #132d45;
+  background: var(--color-surface);
+  color: var(--color-accent);
 }
 
 .skip-link:focus {
@@ -77,14 +59,9 @@ button {
 }
 
 .site-header {
-  background: #17364e;
-  color: #fff;
-}
-
-.site-header-inner,
-.site-footer {
-  width: min(68rem, calc(100% - 3rem));
-  margin-inline: auto;
+  border-block: 0.25rem solid var(--color-accent);
+  border-block-end: 1px solid var(--color-rule);
+  background: var(--color-surface);
 }
 
 .site-header-inner {
@@ -92,47 +69,34 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  min-height: 4rem;
+  min-block-size: 4.25rem;
 }
 
 .wordmark {
-  font-size: 1.35rem;
-  font-weight: 750;
-  letter-spacing: -0.025em;
+  color: var(--color-accent);
+  font-family: var(--font-heading);
+  font-size: 1.9rem;
+  font-weight: 700;
+  letter-spacing: -0.045em;
 }
 
-.preview-label {
-  color: #d0e1ec;
-  font-size: 0.9rem;
+.preview-label,
+.site-footer {
+  color: var(--color-muted);
+  font-size: 0.88rem;
 }
 
 .site-footer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.8rem;
-  padding: 0.45rem 0 1.5rem;
-  border-top: 1px solid #d9e2e9;
-  color: #496073;
-  font-size: 0.88rem;
+  gap: 0.9rem;
+  margin-block-start: auto;
+  padding-block: 0.5rem 1rem;
+  border-block-start: 1px solid var(--color-rule);
 }
 
 .site-footer p {
   margin: 0;
-}
-
-.health-button {
-  padding: 0.35rem 0.5rem;
-  background: transparent;
-  color: #234d6b;
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-
-@media (max-width: 43rem) {
-  .site-header-inner,
-  .site-footer {
-    width: calc(100% - 2rem);
-  }
 }
 </style>

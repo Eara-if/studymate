@@ -1,0 +1,5 @@
+interface:
+  display_name: "UI UX Pro Max · StudyMate"
+  default_prompt: "使用 $ui-ux-pro-max 评审 StudyMate 页面，并验证桌面及窄屏的关键操作。"
+policy:
+  allow_implicit_invocation: false

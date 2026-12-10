@@ -45,6 +45,7 @@ npm run dev
 ## 实现与资料
 
 - [开发任务清单](docs/tasks.md)记录负责人、评审人、依赖和合并条件。
+- [前端制作流程](docs/frontend-workflow.md)包含页面归属、共用样式、设计技能和浏览器验收。
 - [接口交接](docs/interfaces.md)记录 IF01–IF04 的字段、事务与异常约定。
 - [验证和演示](docs/validation.md)给出闭环演示、风险实验与证据格式。
 - [设计资料索引](docs/README.md)提供可直接浏览的需求规格、统一设计报告、界面模型、接口 JSON 和验证计划。

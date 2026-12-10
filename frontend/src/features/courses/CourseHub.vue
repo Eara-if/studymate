@@ -33,7 +33,7 @@ function createPersonalCourse() {
   } else if (name.length > courseNameLimit) {
     error.value = `课程名称最多 ${courseNameLimit} 个字符。`
   } else if (preview.value.personalCourses.some((course) => course.toLowerCase() === name.toLowerCase())) {
-    error.value = '已有同名的个人课程，可以从下方课程列表进入。'
+    error.value = '已有同名的个人课程，可以从课程目录进入。'
   }
 
   if (error.value) {
@@ -49,15 +49,15 @@ function createPersonalCourse() {
 </script>
 
 <template>
-  <main id="main-content" class="course-hub" tabindex="-1">
+  <main id="main-content" class="course-hub page-width" tabindex="-1">
     <template v-if="activeCourse">
-      <button class="back-link" type="button" @click="openCourse(null)">← 返回我的课程</button>
-      <header class="page-intro workspace-heading">
-        <p class="course-kind">{{ activeCourse.kind === 'preset' ? '预置课程 · 只读内容' : '个人课程' }}</p>
+      <button class="text-action back-link" type="button" @click="openCourse(null)">← 返回我的课程</button>
+      <header class="page-heading">
+        <p class="course-type">{{ activeCourse.kind === 'preset' ? '预置课程 · 只读内容' : '个人课程' }}</p>
         <h1 ref="pageTitle" tabindex="-1">{{ activeCourse.name }}</h1>
       </header>
 
-      <section class="panel workspace" aria-labelledby="workspace-title">
+      <section class="workspace" aria-labelledby="workspace-title">
         <template v-if="activeCourse.kind === 'preset'">
           <h2 id="workspace-title">课程内容</h2>
           <ul class="topic-list">
@@ -66,28 +66,54 @@ function createPersonalCourse() {
         </template>
         <template v-else>
           <h2 id="workspace-title">课程资料</h2>
-          <p>这门课程还没有资料。</p>
+          <p class="workspace-empty">这门课程还没有资料。</p>
         </template>
       </section>
     </template>
 
     <template v-else>
-      <header class="page-intro">
+      <header class="page-heading page-heading--catalog">
         <h1 ref="pageTitle" tabindex="-1">我的课程</h1>
-        <p>选用预置课程，或创建自己的课程。</p>
+        <p class="course-count">已选 {{ preview.personalCourses.length + Number(preview.selectedPreset) }} 门</p>
       </header>
 
-      <div class="course-options">
-        <section class="panel preset-panel" aria-labelledby="preset-title">
-          <h2 id="preset-title">预置课程</h2>
-          <p class="preset-name">{{ presetCourse.name }}</p>
-          <p class="preset-topics">{{ presetCourse.topics.join(' · ') }}</p>
-          <button class="primary-button" type="button" @click="selectPresetCourse">
-            {{ preview.selectedPreset ? "进入" + presetCourse.name : "选用并进入" + presetCourse.name }}
-          </button>
+      <div class="course-layout">
+        <section aria-labelledby="catalog-title">
+          <h2 id="catalog-title">课程目录</h2>
+          <ul class="catalog">
+            <li class="course-row">
+              <div>
+                <p class="course-type">预置课程</p>
+                <h3>{{ presetCourse.name }}</h3>
+                <p class="course-description">{{ presetCourse.topics.join(' · ') }}</p>
+              </div>
+              <button
+                class="button-secondary course-action"
+                type="button"
+                :aria-label="(preview.selectedPreset ? '进入' : '选用并进入') + presetCourse.name"
+                @click="selectPresetCourse"
+              >
+                {{ preview.selectedPreset ? '进入' : '选用并进入' }}
+              </button>
+            </li>
+            <li v-for="name in preview.personalCourses" :key="name" class="course-row">
+              <div>
+                <p class="course-type">个人课程</p>
+                <h3>{{ name }}</h3>
+              </div>
+              <button
+                class="button-secondary course-action"
+                type="button"
+                :aria-label="'进入' + name"
+                @click="openCourse({ kind: 'personal', name })"
+              >
+                进入
+              </button>
+            </li>
+          </ul>
         </section>
 
-        <section class="panel" aria-labelledby="create-title">
+        <section class="course-create" aria-labelledby="create-title">
           <h2 id="create-title">新建个人课程</h2>
           <form class="course-form" novalidate @submit.prevent="createPersonalCourse">
             <label for="course-name">课程名称</label>
@@ -104,46 +130,35 @@ function createPersonalCourse() {
               @input="error = ''"
             />
             <p v-if="error" id="name-error" class="error-text" role="alert">{{ error }}</p>
-            <button class="primary-button" type="submit">创建课程</button>
+            <button class="button-primary" type="submit">创建课程</button>
           </form>
         </section>
       </div>
-
-      <section class="panel saved-panel" aria-labelledby="saved-title">
-        <h2 id="saved-title">课程列表</h2>
-        <ul v-if="preview.selectedPreset || preview.personalCourses.length" class="saved-list">
-          <li v-if="preview.selectedPreset">
-            <span class="saved-name"><strong>{{ presetCourse.name }}</strong><small>预置课程</small></span>
-            <button class="secondary-button" type="button" @click="selectPresetCourse">
-              进入{{ presetCourse.name }}
-            </button>
-          </li>
-          <li v-for="name in preview.personalCourses" :key="name">
-            <span class="saved-name"><strong>{{ name }}</strong><small>个人课程</small></span>
-            <button class="secondary-button" type="button" @click="openCourse({ kind: 'personal', name })">
-              进入{{ name }}
-            </button>
-          </li>
-        </ul>
-        <p v-else class="empty-list">选用或创建的课程会显示在这里。</p>
-      </section>
     </template>
   </main>
 </template>
 
 <style scoped>
 .course-hub {
-  width: min(68rem, calc(100% - 3rem));
-  margin-inline: auto;
-  padding-block: clamp(2rem, 6vw, 4.5rem);
+  padding-block: clamp(2rem, 6vw, 4.75rem);
 }
 
-.page-intro {
-  margin-bottom: 2rem;
+.page-heading {
+  padding-block-end: 1.35rem;
+  border-block-end: 2px solid var(--color-accent);
+}
+
+.page-heading--catalog {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem 1rem;
 }
 
 h1,
 h2,
+h3,
 p {
   margin: 0;
 }
@@ -151,171 +166,148 @@ p {
 h1 {
   width: fit-content;
   max-width: 100%;
-  color: #132d45;
-  font-size: clamp(2rem, 4.5vw, 3.25rem);
+  font-family: var(--font-heading);
+  font-size: clamp(2.15rem, 5vw, 3.65rem);
   line-height: 1.15;
-  letter-spacing: -0.04em;
   overflow-wrap: anywhere;
 }
 
 h2 {
-  font-size: 1.2rem;
-  line-height: 1.4;
+  font-size: 1rem;
+  line-height: 1.5;
 }
 
-.page-intro p,
-.workspace p {
-  margin-top: 0.7rem;
-  color: #496073;
+h3 {
+  font-family: var(--font-heading);
+  font-size: clamp(1.3rem, 2.6vw, 1.8rem);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
-.course-options {
+.course-count,
+.course-type {
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+
+.course-type {
+  margin-block-end: 0.35rem;
+}
+
+.course-layout {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.25rem;
+  grid-template-columns: minmax(0, 2.2fr) minmax(15rem, 1fr);
+  gap: clamp(1.5rem, 4vw, 3.75rem);
+  margin-block-start: 2rem;
 }
 
-.panel {
-  min-width: 0;
-  padding: clamp(1.25rem, 3vw, 2rem);
-  border: 1px solid #d9e2e9;
-  border-radius: 1rem;
-  background: #fff;
+.catalog,
+.topic-list {
+  margin: 0.8rem 0 0;
+  padding: 0;
+  border-block-start: 1px solid var(--color-rule);
+  list-style: none;
 }
 
-.preset-panel {
-  border-color: #c7dde4;
-  background: #eaf5f7;
+.course-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem;
+  padding-block: 1.2rem;
+  border-block-end: 1px solid var(--color-rule);
 }
 
-.preset-panel h2 {
-  color: #235268;
+.course-description {
+  margin-block-start: 0.35rem;
+  color: var(--color-muted);
+  font-size: 0.935rem;
 }
 
-.preset-name {
-  margin-top: 1rem;
-  font-size: 1.75rem;
-  font-weight: 750;
+.course-action {
+  white-space: nowrap;
 }
 
-.preset-topics {
-  margin: 0.3rem 0 1.4rem;
-  color: #3c5c6b;
+.course-create {
+  padding-inline-start: clamp(1.5rem, 3vw, 2.5rem);
+  border-inline-start: 1px solid var(--color-rule);
 }
 
 .course-form {
   display: grid;
   gap: 0.5rem;
-  margin-top: 1rem;
+  margin-block-start: 1.2rem;
 }
 
 .course-form label {
+  font-size: 0.9rem;
   font-weight: 650;
 }
 
 .course-form input {
   width: 100%;
-  padding: 0.65rem 0.8rem;
-  border: 1px solid #9aabb7;
-  border-radius: 0.55rem;
-  color: #132d45;
+  min-height: 2.75rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--color-field);
+  border-radius: var(--control-radius);
+  background: var(--color-surface);
+  color: var(--color-ink);
   font: inherit;
 }
 
 .course-form input[aria-invalid='true'] {
-  border-color: #a72634;
+  border-color: var(--color-danger);
+}
+
+.course-form .button-primary {
+  justify-self: start;
+  margin-block-start: 0.3rem;
 }
 
 .error-text {
-  color: #a72634;
+  color: var(--color-danger);
   font-size: 0.9rem;
 }
 
-.primary-button {
-  justify-self: start;
-  margin-top: 0.5rem;
-  background: #136158;
-  color: #fff;
-}
-
-.primary-button:hover {
-  background: #104c46;
-}
-
-.saved-panel {
-  margin-top: 1.25rem;
-}
-
-.saved-list,
-.topic-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.saved-list li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding-block: 0.85rem;
-}
-
-.saved-list li + li,
-.topic-list li + li {
-  border-top: 1px solid #d9e2e9;
-}
-
-.saved-name,
-.secondary-button {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.saved-name small {
-  display: block;
-  margin-top: 0.15rem;
-  color: #496073;
-}
-
-.secondary-button,
 .back-link {
-  border-color: #bfd4d7;
-  background: #f4faf9;
-  color: #145f58;
+  margin-block-end: 1.2rem;
 }
 
-.secondary-button:hover,
-.back-link:hover {
-  background: #e1f1ee;
-}
-
-.back-link {
-  margin-bottom: 1.5rem;
-}
-
-.workspace-heading .course-kind {
-  margin: 0 0 0.55rem;
-  color: #26645e;
-  font-weight: 650;
+.workspace {
+  max-inline-size: 46rem;
+  margin-block-start: 2rem;
 }
 
 .topic-list li {
-  padding-block: 0.9rem;
+  padding-block: 0.85rem;
+  border-block-end: 1px solid var(--color-rule);
 }
 
-.empty-list {
-  margin-top: 0.75rem;
-  color: #496073;
+.workspace-empty {
+  margin-block-start: 0.75rem;
+  color: var(--color-muted);
 }
 
-@media (max-width: 43rem) {
-  .course-hub {
-    width: calc(100% - 2rem);
+@media (max-width: 45rem) {
+  .course-layout {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .course-options {
-    grid-template-columns: 1fr;
+  .course-create {
+    padding-block-start: 1.25rem;
+    padding-inline-start: 0;
+    border-block-start: 1px solid var(--color-rule);
+    border-inline-start: 0;
+  }
+}
+
+@media (max-width: 28rem) {
+  .course-row {
+    gap: 0.65rem;
+  }
+
+  .course-action {
+    padding-inline: 0.65rem;
   }
 }
 </style>
