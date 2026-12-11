@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, ref } from 'vue'
 import { courseNameLimit, presetCourse, readCoursePreview, saveCoursePreview } from './samples'
+import MaterialImporter from '../materials/MaterialImporter.vue'
 
 type OpenCourse = { kind: 'preset' | 'personal'; name: string }
 
@@ -66,7 +67,7 @@ function createPersonalCourse() {
         </template>
         <template v-else>
           <h2 id="workspace-title">课程资料</h2>
-          <p class="workspace-empty">这门课程还没有资料。</p>
+          <MaterialImporter />
         </template>
       </section>
     </template>
