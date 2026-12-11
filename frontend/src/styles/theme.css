@@ -1,0 +1,86 @@
+:root {
+  color-scheme: light;
+  --color-page: #faf9f5;
+  --color-surface: #fffefa;
+  --color-ink: #202b35;
+  --color-muted: #59616c;
+  --color-rule: #d9d9d0;
+  --color-field: #8e949a;
+  --color-accent: #233e5c;
+  --color-accent-hover: #142d48;
+  --color-accent-wash: #edf0f2;
+  --color-focus: #155a96;
+  --color-danger: #9d2432;
+  --font-body: Inter, "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  --font-heading: Georgia, "Noto Serif CJK SC", "Songti SC", SimSun, serif;
+  --page-width: 68rem;
+  --page-gutter: clamp(1rem, 3vw, 2rem);
+  --control-radius: 0.25rem;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-page);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  line-height: 1.6;
+}
+
+.page-width {
+  width: min(var(--page-width), calc(100% - 2 * var(--page-gutter)));
+  margin-inline: auto;
+}
+
+button {
+  min-block-size: 2.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--control-radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+.button-primary,
+.button-secondary {
+  padding: 0.55rem 0.9rem;
+}
+
+.button-primary {
+  background: var(--color-accent);
+  color: white;
+}
+
+.button-primary:hover {
+  background: var(--color-accent-hover);
+}
+
+.button-secondary {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.button-secondary:hover {
+  background: var(--color-accent-wash);
+}
+
+.text-action {
+  padding: 0.25rem 0;
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+
+.text-action:hover {
+  color: var(--color-accent-hover);
+}
