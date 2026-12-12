@@ -2,6 +2,7 @@
 import { nextTick, ref } from 'vue'
 import { courseNameLimit, presetCourse, readCoursePreview, saveCoursePreview } from './samples'
 import MaterialImporter from '../materials/MaterialImporter.vue'
+import PracticeRunner from '../practice/PracticeRunner.vue'
 import PlanningPage from '../planning/PlanningPage.vue'
 
 type OpenCourse = { kind: 'preset' | 'personal'; name: string }
@@ -104,6 +105,11 @@ function createPersonalCourse() {
           <h2 id="workspace-title">课程资料</h2>
           <MaterialImporter />
         </template>
+      </section>
+
+      <section v-if="activeSection === 'content'" class="practice" aria-labelledby="practice-title">
+        <h2 id="practice-title">练习</h2>
+        <PracticeRunner />
       </section>
     </template>
 
@@ -336,7 +342,8 @@ h3 {
   color: var(--color-accent);
 }
 
-.workspace {
+.workspace,
+.practice {
   max-inline-size: 46rem;
   margin-block-start: 2rem;
 }
