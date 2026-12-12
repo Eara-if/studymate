@@ -1,0 +1,116 @@
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, JSON, String, Text, text
+from sqlalchemy.orm import mapped_column
+
+from .db import Base
+
+
+class User(Base):
+    __tablename__ = "users"
+    id = mapped_column(String(64), primary_key=True)
+
+
+class LoginSession(Base):
+    __tablename__ = "sessions"
+    digest = mapped_column(String(64), primary_key=True)
+    user_id = mapped_column(ForeignKey("users.id"), nullable=False)
+    expires_at = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class Course(Base):
+    __tablename__ = "courses"
+    id = mapped_column(String(64), primary_key=True)
+    title = mapped_column(String(200), nullable=False)
+    owner_id = mapped_column(ForeignKey("users.id"))
+
+
+class Material(Base):
+    __tablename__ = "materials"
+    id = mapped_column(String(64), primary_key=True)
+    course_id = mapped_column(ForeignKey("courses.id"), nullable=False)
+    owner_id = mapped_column(ForeignKey("users.id"), nullable=False)
+    filename = mapped_column(String(200), nullable=False)
+    content = mapped_column(Text, nullable=False)
+
+
+class Practice(Base):
+    __tablename__ = "practices"
+    id = mapped_column(String(64), primary_key=True)
+    course_id = mapped_column(ForeignKey("courses.id"), nullable=False)
+    user_id = mapped_column(ForeignKey("users.id"), nullable=False)
+
+
+class QuestionVersion(Base):
+    __tablename__ = "question_versions"
+    id = mapped_column(String(64), primary_key=True)
+    course_id = mapped_column(ForeignKey("courses.id"), nullable=False)
+    knowledge_point = mapped_column(String(128), nullable=False)
+    kind = mapped_column(String(24), nullable=False)
+    verification = mapped_column(String(24), nullable=False)
+    answer = mapped_column(JSON, nullable=False)
+
+
+class PracticeItem(Base):
+    __tablename__ = "practice_items"
+    practice_id = mapped_column(ForeignKey("practices.id"), primary_key=True)
+    question_id = mapped_column(ForeignKey("question_versions.id"), primary_key=True)
+
+
+class Attempt(Base):
+    __tablename__ = "attempts"
+    id = mapped_column(String(64), primary_key=True)
+    practice_id = mapped_column(ForeignKey("practices.id"), nullable=False)
+    question_id = mapped_column(ForeignKey("question_versions.id"), nullable=False)
+    redo_of = mapped_column(ForeignKey("attempts.id"))
+    answer = mapped_column(JSON)
+    skipped = mapped_column(Boolean, nullable=False)
+    created_at = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class Grade(Base):
+    __tablename__ = "grades"
+    attempt_id = mapped_column(ForeignKey("attempts.id"), primary_key=True)
+    revision = mapped_column(Integer, primary_key=True)
+    category = mapped_column(String(24), nullable=False)
+    score = mapped_column(Integer)
+    maximum = mapped_column(Integer)
+
+
+class Receipt(Base):
+    __tablename__ = "receipts"
+    user_id = mapped_column(ForeignKey("users.id"), primary_key=True)
+    submission_id = mapped_column(String(128), primary_key=True)
+    digest = mapped_column(String(64), nullable=False)
+    result = mapped_column(JSON, nullable=False)
+
+
+class ReviewTask(Base):
+    __tablename__ = "review_tasks"
+    id = mapped_column(String(64), primary_key=True)
+    user_id = mapped_column(ForeignKey("users.id"), nullable=False)
+    course_id = mapped_column(ForeignKey("courses.id"), nullable=False)
+    knowledge_point = mapped_column(String(128), nullable=False)
+    original_due = mapped_column(Date, nullable=False)
+    due = mapped_column(Date, nullable=False)
+    status = mapped_column(String(24), nullable=False)
+    streak = mapped_column(Integer, nullable=False)
+    completion_attempt = mapped_column(ForeignKey('attempts.id'), unique=True)
+    __table_args__ = (
+        Index("one_open_review", "user_id", "course_id", "knowledge_point", unique=True,
+              postgresql_where=text("status = 'open'"), sqlite_where=text("status = 'open'")),
+    )
+
+
+class Mistake(Base):
+    __tablename__ = "mistakes"
+    attempt_id = mapped_column(ForeignKey("attempts.id"), primary_key=True)
+    review_id = mapped_column(ForeignKey("review_tasks.id"), nullable=False)
+
+
+class Event(Base):
+    __tablename__ = "learning_events"
+    id = mapped_column(Integer, primary_key=True)
+    user_id = mapped_column(ForeignKey("users.id"), nullable=False)
+    course_id = mapped_column(ForeignKey("courses.id"), nullable=False)
+    kind = mapped_column(String(32), nullable=False)
+    occurred_at = mapped_column(DateTime(timezone=True), nullable=False)
+    payload = mapped_column(JSON, nullable=False)
