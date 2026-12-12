@@ -2,7 +2,9 @@
 import { onMounted, ref } from 'vue'
 import studymateMark from './assets/studymate-mark.svg'
 import CourseHub from './features/courses/CourseHub.vue'
+import CommunityPanel from './features/community/CommunityPanel.vue'
 
+const view = ref<'courses' | 'community'>('courses')
 const status = ref('正在检查后端连接…')
 
 async function checkHealth() {
@@ -20,7 +22,7 @@ onMounted(checkHealth)
 </script>
 
 <template>
-  <a class="skip-link" href="#main-content">跳到课程</a>
+  <a class="skip-link" href="#main-content">跳到主要内容</a>
   <div class="app-shell">
     <header class="site-header">
       <div class="site-header-inner page-width">
@@ -28,11 +30,18 @@ onMounted(checkHealth)
           <img :src="studymateMark" alt="" width="32" height="28" />
           <span>StudyMate</span>
         </div>
+        <nav class="site-nav" aria-label="主导航">
+          <button type="button" :class="{ 'nav-active': view === 'courses' }" :aria-current="view === 'courses' ? 'page' : undefined" @click="view = 'courses'">课程</button>
+          <button type="button" :class="{ 'nav-active': view === 'community' }" :aria-current="view === 'community' ? 'page' : undefined" @click="view = 'community'">社群</button>
+        </nav>
         <span class="preview-label">本地样例</span>
       </div>
     </header>
 
-    <CourseHub />
+    <CourseHub v-if="view === 'courses'" />
+    <main v-else id="main-content" class="page-width community-view">
+      <CommunityPanel />
+    </main>
 
     <footer class="site-footer page-width">
       <p role="status">{{ status }}</p>
@@ -93,6 +102,26 @@ onMounted(checkHealth)
   flex: none;
   width: clamp(1.65rem, 4vw, 2rem);
   height: auto;
+}
+
+.site-nav {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.site-nav button {
+  padding: 0.4rem 0.7rem;
+  border-radius: var(--control-radius);
+  font-weight: 650;
+}
+
+.site-nav .nav-active {
+  background: var(--color-accent-wash);
+  color: var(--color-accent);
+}
+
+.community-view {
+  padding-block: clamp(2rem, 6vw, 4.75rem);
 }
 
 .preview-label,
