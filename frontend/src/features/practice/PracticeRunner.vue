@@ -3,11 +3,15 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { api, explain, RequestError } from '../../api'
 import QuestionInput from './QuestionInput.vue'
 import { cleanAnswer, displayAnswer, displayReference, emptyAnswer, hasAnswer } from './question'
-import type { Answer, Kind, Preview, Question, Reference } from './question'
+import { labels, localDate, type Answer, type Assessment, type Preview, type Reference } from './question'
+import PracticeSetup from './PracticeSetup.vue'
+import VerificationBadge from './VerificationBadge.vue'
+import QuestionActions from './QuestionActions.vue'
+import AssessmentEditor from './AssessmentEditor.vue'
 
 const props = defineProps<{ userId: string; courseId: string }>()
 defineEmits<{ review: []; back: [] }>()
-const labels = { single: '单选', multiple: '多选', fill: '填空', trueFalse: '判断', short: '简答' }
+
 interface Receipt {
   attemptId: string; category: 'verified' | 'reference' | 'selfAssessment' | 'skipped'
   score: number | null; reviewTaskId?: string
@@ -19,7 +23,19 @@ interface Entry {
 interface Progress { phase: 'answer' | 'pending' | 'result'; entries: Entry[]; index: number; round: number }
 const bank = ref<Preview>({ practiceId: null, questions: [] })
 const state = ref<Progress>()
-const topic = ref('')
+const history = ref<Assessment[]>([])
+const historyError = ref('')
+const records = computed(() => new Map(history.value.map(r => [r.attemptId, r])))
+async function loadAssessments() {
+  historyError.value = ''
+  try {
+    history.value = await api<Assessment[]>('/practice/assessments?' + new URLSearchParams({ courseId:props.courseId }))
+  } catch (cause) { historyError.value = explain(cause) }
+}
+function updateAssessment(saved:Assessment) {
+  history.value = history.value.map(r => r.attemptId === saved.attemptId ? saved : r)
+}
+
 const loading = ref(false)
 const sending = ref(false)
 const error = ref('')
@@ -27,19 +43,8 @@ const storageWarning = ref('')
 const heading = ref<HTMLElement>()
 const feedback = ref<Record<string,string>>({})
 const items = computed(() => bank.value.questions)
-const topics = computed(() => [...new Set(items.value.map(q => q.topic))])
+const paused = computed(() => items.value.filter(q => q.paused && q.reportAttemptId))
 const byId = computed(() => new Map(items.value.map(q => [q.questionVersionId,q])))
-const quota: Record<Kind,number> = { single: 4, multiple: 3, fill: 3, trueFalse: 3, short: 2 }
-const selected = computed(() => {
-  const counts = { ...quota }
-  const first: Question[] = [], extra: Question[] = []
-  for (const q of items.value) {
-    if (topic.value && q.topic !== topic.value) continue
-    if (counts[q.type]-- > 0) first.push(q)
-    else extra.push(q)
-  }
-  return first.concat(extra).slice(0, 15)
-})
 const entries = computed(() => state.value?.entries ?? [])
 const current = computed(() => entries.value[state.value?.index ?? 0])
 const question = computed(() => byId.value.get(current.value?.questionVersionId))
@@ -47,11 +52,10 @@ const confirmed = computed(() => entries.value.filter(e => e.receipt).length)
 const hasReview = computed(() => entries.value.some(e => e.receipt?.reviewTaskId))
 const key = computed(() => JSON.stringify(['practice-v2', props.userId, props.courseId, bank.value.practiceId]))
 const answered = (e: Entry) => hasAnswer(e.answer)
-const verified = (q: Question) => ['verified', 'teamVerified', 'selfVerified'].includes(q.verification)
-const verification = (q: Question) => verified(q) ? '已核对' : 'AI 待核对'
+const availableEntries = computed(() => entries.value.filter(e => !byId.value.get(e.questionVersionId)?.paused))
 function score(category: string) {
-  const group = entries.value.filter(e => e.receipt?.category === category)
-  return group.length ? group.reduce((n,e) => n + (e.receipt?.score ?? 0), 0) + ' / ' + group.length : '暂无'
+  const group = availableEntries.value.filter(e => e.receipt?.category === category)
+  return group.length ? Number(group.reduce((n,e) => n + (e.receipt?.score ?? 0), 0).toFixed(3)) + ' / ' + group.length : '暂无'
 }
 function save() {
   try {
@@ -64,6 +68,7 @@ async function load() {
   error.value = ''
   try {
     bank.value = await api<Preview>('/practice/preview?' + new URLSearchParams({courseId:props.courseId}))
+    await loadAssessments()
     try {
       const stored = JSON.parse(sessionStorage.getItem(key.value) || 'null') as Progress | null
       if (stored?.entries.length && stored.entries.every(e => byId.value.has(e.questionVersionId))) state.value = stored
@@ -74,9 +79,9 @@ async function load() {
 }
 onMounted(load)
 async function focus() { await nextTick(); heading.value?.focus() }
-function start(redo = false) {
-  const prior = entries.value
-  const ids = redo ? prior.map(e => e.questionVersionId) : selected.value.map(q => q.questionVersionId)
+function start(ids: string[], redo = false) {
+  if (!ids.length) return
+  const prior = availableEntries.value
   state.value = { phase: 'answer', index: 0, round: redo ? (state.value?.round ?? 1) + 1 : 1,
     entries: ids.map((id,i) => ({
       questionVersionId: id, answer: emptyAnswer(byId.value.get(id)),
@@ -132,8 +137,10 @@ async function send() {
     state.value.phase = 'result'
     save()
     focus()
+    await loadAssessments()
   } catch (e) {
-    error.value = e instanceof RequestError && e.status === 409 ? '提交内容冲突，已保留原答案与编号，请核对回执。' : explain(e)
+    if (e instanceof RequestError && e.status === 409 && e.message.includes('暂停')) await load()
+    error.value = e instanceof RequestError && e.status === 409 && !e.message.includes('暂停') ? '提交内容冲突，已保留原答案与编号，请核对回执。' : explain(e)
   } finally { sending.value = false }
 }
 async function showFeedback(entry: Entry) {
@@ -149,9 +156,7 @@ async function showFeedback(entry: Entry) {
 function reset() {
   try { sessionStorage.removeItem(key.value) } catch { storageWarning.value = '进度无法清除。' }
   state.value = undefined
-  topic.value = ''
-  load()
-  focus()
+  load().then(focus)
 }
 </script>
 
@@ -159,32 +164,28 @@ function reset() {
   <div class="runner">
     <p v-if="storageWarning" role="status">{{ storageWarning }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
+    <p v-if="historyError" role="alert">{{ historyError }} <button class="text-action" @click="loadAssessments">重新加载自评</button></p>
     <p v-if="loading" role="status">正在加载练习…</p>
     <template v-else-if="!state">
       <h3 ref="heading" tabindex="-1">练习准备</h3>
-      <template v-if="items.length">
-        <label>练习范围
-          <select v-model="topic"><option value="">全部知识点</option><option v-for="t in topics" :key="t">{{ t }}</option></select>
-        </label>
-        <p>本组 {{ selected.length }} 题 · 已核对 {{ selected.filter(verified).length }} 题 · AI 待核对 {{ selected.filter(q => !verified(q)).length }} 题</p>
-        <div class="counts">
-          <span v-for="(name,k) in labels" :key="k">{{ name }} <strong>{{ selected.filter(q => q.type === k).length }}</strong></span>
-        </div>
-        <p v-if="selected.length < 15">当前范围不足 15 题，可以按实际题量开始或更换范围。</p>
-        <p v-if="selected.some(q => q.recent)">题库有限，本组包含近 24 小时练过的题目。</p>
-        <details><summary>查看题目来源</summary>
-          <p v-for="(q,i) in selected" :key="q.questionVersionId">{{ i+1 }} · {{ q.topic }} · {{ q.source ? q.source.title + ' 第 ' + q.source.page + ' 页' : '暂无来源' }}</p>
-        </details>
-        <button class="button-primary" @click="start()">开始练习</button>
-      </template>
+      <PracticeSetup v-if="items.length" :questions="items" @start="ids => start(ids)"/>
       <template v-else>
         <p v-if="!error">这门课暂时没有可用题目。可切换至高等数学练习，或稍后刷新。</p>
         <div class="line"><button class="button-secondary" @click="load">重新加载练习</button>
         <button class="text-action" @click="$emit('back')">更换课程</button></div>
       </template>
+      <details v-if="history.length">
+        <summary>简答自评记录（{{ history.length }}）</summary>
+        <article v-for="r in history" :key="r.attemptId">
+          <strong>{{ r.stem }}</strong>
+          <small>{{ localDate(r.createdAt) }}（北京时间）</small>
+          <p>我的答案 · {{ displayAnswer(r.answer) }}</p>
+          <AssessmentEditor :record="r" @saved="updateAssessment" @reload="loadAssessments" @review="$emit('review')"/>
+        </article>
+      </details>
     </template>
     <template v-else-if="state.phase === 'answer' && question">
-      <h3 ref="heading" tabindex="-1">第 {{ state.index+1 }} / {{ entries.length }} 题 · {{ labels[question.type] }} · {{ verification(question) }}</h3>
+      <h3 ref="heading" tabindex="-1">第 {{ state.index+1 }} / {{ entries.length }} 题 · {{ labels[question.type] }} · <VerificationBadge :question="question"/></h3>
       <nav class="line" aria-label="答题卡">
         <button v-for="(e,i) in entries" :key="e.questionVersionId" :aria-current="i===state.index ? 'step' : undefined"
           :class="[i===state.index ? 'button-primary' : 'button-secondary',{done:answered(e),skipped:e.skipped}]" @click="go(i)">{{ i+1 }} {{ answered(e) ? '已答' : e.skipped ? '跳过' : '未答' }}</button>
@@ -211,38 +212,43 @@ function reset() {
     </template>
     <template v-else>
       <h3 ref="heading" tabindex="-1">练习结果 · 第 {{ state.round }} 次</h3>
-      <p>已核对得分 {{ score('verified') }} · AI 参考分 {{ score('reference') }} · 简答自评 {{ entries.filter(e => e.receipt?.category==='selfAssessment').length }} 题</p>
+      <p>已核对得分 {{ score('verified') }} · AI 参考分 {{ score('reference') }} · 简答自评 {{ availableEntries.filter(e => e.receipt?.category==='selfAssessment').length }} 题</p>
       <div class="line">
         <button v-if="hasReview" class="button-primary" @click="$emit('review')">查看错题复习</button>
-        <button class="button-secondary" @click="start(true)">重做本组</button>
+        <button class="button-secondary" :disabled="!availableEntries.length" @click="start(availableEntries.map(e=>e.questionVersionId),true)">重做本组</button>
         <button class="text-action" @click="reset">选择新练习</button>
       </div>
       <article v-for="(e,i) in entries" :key="e.questionVersionId">
-        <h4>{{ i+1 }}. {{ byId.get(e.questionVersionId)?.stem }}</h4>
+        <h4>{{ i+1 }}. {{ byId.get(e.questionVersionId)?.stem }} <VerificationBadge :question="byId.get(e.questionVersionId)!"/></h4>
         <p>{{ e.skipped ? '未答' : e.redoOf ? (e.correction ? '看答案后订正' : '重复练习') : '首次作答' }} · {{ e.skipped ? '不计错' : displayAnswer(e.answer) }}
           <span v-if="e.receipt?.score != null"> · {{ e.receipt.category==='reference' ? '参考分' : '得分' }} {{ e.receipt.score }}</span>
           <span v-if="e.receipt?.reviewTaskId"> · 已加入错题复习</span></p>
         <details v-if="byId.get(e.questionVersionId)?.source"><summary>来源第 {{ byId.get(e.questionVersionId)?.source?.page }} 页</summary>{{ byId.get(e.questionVersionId)?.source?.text }}</details>
         <template v-if="e.receipt && !e.skipped">
           <button class="text-action" @click="showFeedback(e)">查看参考答案</button>
-          <p v-if="feedback[e.receipt.attemptId]">{{ feedback[e.receipt.attemptId] }}</p>
-          <label v-if="e.receipt.category==='selfAssessment'">简答自评（本标签页）
-            <select v-model="e.assessment" @change="save"><option :value="undefined" disabled>请选择</option><option>掌握</option><option>部分掌握</option><option>需要复习</option></select>
-          </label>
+          <div v-if="feedback[e.receipt.attemptId]" class="reference">
+            <strong>参考答案</strong> {{ feedback[e.receipt.attemptId] }}
+            <p v-if="byId.get(e.questionVersionId)?.source">对照资料 · {{ byId.get(e.questionVersionId)?.source?.text }}</p>
+          </div>
+          <AssessmentEditor v-if="records.has(e.receipt.attemptId)" :record="records.get(e.receipt.attemptId)!"
+            @saved="updateAssessment" @reload="loadAssessments" @review="$emit('review')"/>
+          <p v-if="e.assessment && !records.get(e.receipt.attemptId)?.revision">本标签页旧自评 · {{ e.assessment }}，请重新选择以保存到账户。</p>
         </template>
+        <QuestionActions v-if="e.receipt" :question="byId.get(e.questionVersionId)!" :attempt-id="e.receipt.attemptId"
+          :can-check="!!feedback[e.receipt.attemptId]" @updated="data => Object.assign(byId.get(e.questionVersionId)!,data)"/>
       </article>
     </template>
+    <details v-if="paused.length && state?.phase !== 'result'">
+      <summary>已暂停的题目（{{ paused.length }}）</summary>
+      <article v-for="q in paused" :key="q.questionVersionId">
+        <strong>{{ q.stem }}</strong>
+        <QuestionActions :question="q" :attempt-id="q.reportAttemptId!" @updated="data=>Object.assign(q,data)"/>
+      </article>
+    </details>
   </div>
 </template>
 
 <style scoped>
-.counts { display:grid; grid-template-columns: repeat(auto-fit,minmax(95px,1fr)); gap:.65rem; }
-.counts span { border-radius:14px; padding:.8rem; display:flex; justify-content:space-between; align-items:center; background:#e7efff; color:#244ca9; font-size:.9rem; }
-.counts strong { font-size:1.3rem; }
-.counts span:nth-child(2) { background:#d8f7ec; color:#176753; }
-.counts span:nth-child(3) { background:#fff1cf; color:#875110; }
-.counts span:nth-child(4) { background:#f0e9ff; color:#6846af; }
-.counts span:nth-child(5) { background:#ffebec; color:#a04554; }
 .runner { display: grid; gap: 1rem; overflow-wrap: anywhere; }
 .runner > * { min-width: 0; margin: 0; }
 .runner > button { justify-self: start; }
@@ -250,5 +256,7 @@ function reset() {
 nav button { font-size: .85rem; padding: .25rem .6rem; }
 summary { color: var(--color-accent); font-weight: 650; }
 summary { cursor: pointer; padding-block: .5rem; }
-article { border-top: 1px solid var(--color-rule); }
+.reference { border-radius:var(--control-radius); background:var(--color-page); padding:.8rem; margin-bottom:.8rem; }
+.reference p { color:var(--color-muted); font-size:.92rem; margin:.4rem 0 0; }
+article { padding-block:1rem; border-top: 1px solid var(--color-rule); }
 </style>

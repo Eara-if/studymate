@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from ..access import CurrentUser, DB, accessible_course
 from ..models import Attempt, Event, Grade, Practice, QuestionVersion, ReviewTask, User
+from ..practice.flags import question_states
 from .progress import INTERVALS, SHANGHAI, can_advance
 
 router = APIRouter(prefix="/api/reviews", tags=["review"])
@@ -94,6 +95,8 @@ def act(task_id: str, body: ReviewAction, db: DB, user: CurrentUser):
             if (practice is None or question is None or practice.user_id != user or practice.course_id != task.course_id
                     or question.knowledge_point != task.knowledge_point):
                 raise HTTPException(404, "Review attempt not found")
+            if question_states(db, user, task.course_id, question.id).get(question.id, {}).get("paused"):
+                raise HTTPException(409, "暂停的题目不能用于复习。")
             grade = db.scalar(select(Grade).where(Grade.attempt_id == attempt.id).order_by(Grade.revision.desc()).limit(1))
             if grade is None:
                 raise HTTPException(404, "Review attempt not found")

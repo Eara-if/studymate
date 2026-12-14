@@ -7,6 +7,7 @@ from sqlalchemy import select
 from ..access import CurrentUser, DB, accessible_course
 from ..review.progress import recent_questions
 from .grading import VERIFIED
+from .flags import question_states
 from ..models import Attempt, Practice, PracticeItem, QuestionVersion, ReviewTask
 
 router = APIRouter(prefix="/api/practice", tags=["practice"])
@@ -45,12 +46,14 @@ def preview(courseId: str, db: DB, user: CurrentUser, reviewTaskId: str | None =
     candidates = db.scalars(select(QuestionVersion).join(PracticeItem).where(
         PracticeItem.practice_id == practice.id, QuestionVersion.course_id == courseId
     ).order_by(QuestionVersion.id))
+    states = question_states(db, user, courseId)
     questions = []
     for q in candidates:
-        if not q.prompt or (task and not eligible(q, task, answered)):
+        state = states.get(q.id, {})
+        if not q.prompt or (task and (state.get("paused") or not eligible(q, task, answered))):
             continue
         prompt = q.prompt
-        questions.append({"questionVersionId": q.id,
+        questions.append({"questionVersionId": q.id, **state,
                           "blankCount": len(q.answer) if q.kind == "fill" and isinstance(q.answer, list) else 1,
                           "type": q.kind, "stem": prompt["stem"],
                           "options": prompt.get("options", []), "topic": prompt["topic"],

@@ -2,6 +2,7 @@ export type Answer = string | string[]
 export type Kind = 'single' | 'multiple' | 'fill' | 'trueFalse' | 'short'
 export interface Question {
   questionVersionId: string; stem: string; type: Kind; options: string[]; topic: string
+  checkedAt?: string; checkedBy?: string; paused?: boolean; reportAttemptId?: string
   verification: string; recent: boolean; due: boolean; blankCount?: number
   source?: { title: string; page: number; text: string }
 }
@@ -37,4 +38,25 @@ export function displayReference(reference: Reference) {
     if (slot.value != null) choices.push(String(slot.value) + (slot.tolerance != null ? ' ± ' + slot.tolerance : ''))
     return choices.join(' 或 ')
   }).join('、')
+}
+
+
+export const labels: Record<Kind, string> = {
+  single: '单选', multiple: '多选', fill: '填空', trueFalse: '判断', short: '简答',
+}
+
+export function verification(q: Question) {
+  if (q.verification === 'teamVerified') return '团队已核对'
+  if (q.verification === 'selfVerified') return '本人已核对'
+  if (q.verification === 'verified') return '已核对'
+  return 'AI 生成待核对'
+}
+
+export function localDate(iso: string) {
+  return new Date(iso).toLocaleString('zh-CN', { timeZone:'Asia/Shanghai', dateStyle:'short', timeStyle:'short' })
+}
+
+export interface Assessment {
+  attemptId: string; questionVersionId: string; stem: string; answer: Answer; createdAt: string
+  revision: number; value?: string; reviewTaskId?: string; assessedAt?: string
 }

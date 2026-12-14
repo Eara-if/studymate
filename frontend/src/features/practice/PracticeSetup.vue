@@ -1,0 +1,119 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import Icon from '../../Icon.vue'
+import VerificationBadge from './VerificationBadge.vue'
+import { labels, verification, type Kind, type Question } from './question'
+
+const props = defineProps<{ questions: Question[] }>()
+defineEmits<{ start: [ids: string[]] }>()
+const kinds = Object.keys(labels) as Kind[]
+const topics = computed(() => [...new Set(props.questions.map(q => q.topic))])
+const chosenTopics = ref([...topics.value])
+const chosenKinds = ref([...kinds])
+const count = ref<number | string>(15)
+const valid = computed(() => Number.isSafeInteger(count.value) && Number(count.value) > 0)
+function reset() {
+  chosenTopics.value = [...topics.value]
+  chosenKinds.value = [...kinds]
+  count.value = 15
+}
+const selected = computed(() => {
+  if (!valid.value) return []
+  const pool = props.questions.filter(q => !q.paused && chosenTopics.value.includes(q.topic)
+    && chosenKinds.value.includes(q.type))
+  const quota = { single: 4, multiple: 3, fill: 3, trueFalse: 3, short: 2 }
+  const first: Question[] = [], extra: Question[] = []
+  for (const q of pool) (quota[q.type]-- > 0 ? first : extra).push(q)
+  return first.concat(extra).slice(0, Number(count.value))
+})
+const breakdown = computed(() => kinds.map(type => ({
+  type, total: selected.value.filter(q => q.type === type).length,
+})).filter(row => row.total))
+const statusCounts = computed(() => {
+  const counts = new Map<string, number>()
+  for (const q of selected.value) counts.set(verification(q), (counts.get(verification(q)) ?? 0) + 1)
+  return [...counts].map(([name,n]) => name + ' ' + n + ' 题').join(' · ')
+})
+</script>
+
+<template>
+  <div class="setup">
+    <div class="configuration">
+      <fieldset v-for="part in (['topic','kind'] as const)" :key="part">
+        <legend>{{ part === 'topic' ? '知识点' : '题型' }} <small>可多选</small></legend>
+        <div v-if="part === 'topic'" class="options">
+          <label v-for="t in topics" :key="t"><input type="checkbox" v-model="chosenTopics" :value="t"/>{{ t }}</label>
+        </div>
+        <div v-else class="options">
+          <label v-for="k in kinds" :key="k"><input type="checkbox" v-model="chosenKinds" :value="k"/>{{ labels[k] }}</label>
+        </div>
+      </fieldset>
+      <div class="amount">
+        <label>练习题量 <input type="number" min="1" step="1" v-model.number="count" :aria-invalid="!valid" /></label>
+        <button v-for="n in [5,10,15]" :key="n" :aria-pressed="n===count" @click="count=n">{{ n }} 题</button>
+      </div>
+    </div>
+    <div class="preview">
+      <div role="status">
+        <div class="total"><Icon name="book"/>本组 {{ selected.length }} 题</div>
+        <div class="bar" aria-hidden="true">
+          <span v-for="r in breakdown" :key="r.type" :class="r.type" :style="{ flex:r.total }"></span>
+        </div>
+        <div class="legend">
+          <span v-for="r in breakdown" :key="r.type"><i :class="r.type"></i>{{ labels[r.type] }} {{ r.total }}</span>
+        </div>
+        <small>{{ statusCounts }}</small>
+        <p v-if="!valid">请输入大于零的整数。</p>
+        <p v-else-if="!chosenTopics.length || !chosenKinds.length">请至少选择一个知识点和一种题型。</p>
+        <p v-else-if="!selected.length">当前组合没有可用题目，请调整选择。</p>
+        <p v-else-if="selected.length < Number(count)">不足 {{ count }} 题，可以按实际题量开始。</p>
+        <p v-if="selected.some(q => q.recent)">含近 24 小时练过的题目。</p>
+      </div>
+      <div class="actions">
+        <button class="button-primary" :disabled="!selected.length" @click="$emit('start',selected.map(q=>q.questionVersionId))">开始练习 <Icon name="go" :size="17"/></button>
+        <button class="text-action" @click="reset">恢复默认</button>
+      </div>
+    </div>
+  </div>
+  <details v-if="selected.length"><summary>查看题目来源</summary>
+    <p v-for="(q,i) in selected" :key="q.questionVersionId">{{ i+1 }} · {{ q.topic }} · {{ q.source ? q.source.title + ' 第 ' + q.source.page + ' 页' : '暂无来源' }}
+      <VerificationBadge :question="q"/></p>
+  </details>
+</template>
+
+<style scoped>
+.setup { display:grid; grid-template-columns: 1.6fr minmax(18rem,1fr); gap:1.25rem; }
+.configuration { display:grid; gap:1rem; }
+fieldset { border:0; padding:0; margin:0; }
+legend { padding:0; margin-bottom:.4rem; font-weight:650; }
+small { color:var(--color-muted); font-weight:400; }
+.options,.amount,.actions,.legend { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
+.options label { border:1px solid var(--color-rule); border-radius:12px; display:flex; gap:.4rem; align-items:center;
+  padding:.35rem .72rem; min-height:44px; cursor:pointer; font-size:.94rem; }
+.options label:has(:checked),.amount [aria-pressed=true] { background:var(--color-accent-wash); color:var(--color-accent); border-color:var(--color-field); }
+.options input { width:1rem; height:1rem; margin:0; }
+.amount input { width:5rem; }
+.amount label { font-weight:650; }
+.amount button { font-size:.9rem; padding-inline:.55rem; }
+.preview { display:flex; flex-direction:column; justify-content:space-between; gap:.8rem; background:var(--color-page);
+  border-radius:16px; padding:1.1rem; }
+.total { display:flex; align-items:center; gap:.55rem; font-size:1.18rem; font-weight:700; }
+.total svg { color:var(--color-accent); }
+.bar { display:flex; gap:3px; border-radius:8px; overflow:hidden; margin:.8rem 0; height:9px; }
+.legend { font-size:.89rem; margin-bottom:.6rem; column-gap:.85rem; }
+.legend i { display:inline-block; width:.55rem; height:.55rem; margin-right:.35rem; border-radius:50%; }
+.single { background:var(--color-accent); }
+.multiple { background:var(--practice-teal); }
+.fill { background:var(--practice-amber); }
+.trueFalse { background:var(--practice-purple); }
+.short { background:var(--practice-coral); }
+p { font-size:.9rem; margin:.35rem 0; }
+summary { cursor:pointer; color:var(--color-accent); font-weight:650; }
+@media(max-width:840px){ .setup { grid-template-columns:minmax(0,1fr); } }
+@media(max-width:480px){
+  .amount { display:grid; grid-template-columns:repeat(3,1fr); }
+  .amount label { grid-column:1 / -1; display:flex; justify-content:space-between; align-items:center; }
+  .amount input { width:55%; }
+  .amount button { border-color:var(--color-rule); }
+}
+</style>

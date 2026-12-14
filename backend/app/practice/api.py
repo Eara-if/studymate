@@ -12,6 +12,7 @@ from ..review.api import complete_review, schedule_mistake
 from ..review.progress import recent_questions
 from .preview import eligible, open_review
 from .grading import grade_question
+from .flags import question_states
 
 router = APIRouter(prefix="/api/practice", tags=["practice"])
 
@@ -56,6 +57,9 @@ def submit(body: Submission, db: DB, user: CurrentUser):
             or question is None or question.course_id != course.id
             or db.get(PracticeItem, (practice.id, question.id)) is None):
         raise HTTPException(404, "Practice item not found")
+
+    if question_states(db, user, course.id, question.id).get(question.id, {}).get("paused"):
+        raise HTTPException(409, "此题已暂停，撤回纠错后可以继续提交。")
 
     if body.redoOf:
         original = db.get(Attempt, body.redoOf)

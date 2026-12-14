@@ -32,11 +32,20 @@ def weekly_facts(
     if data_revision is not None and watermark != data_revision:
         raise ValueError("Unknown revision for this user and course")
     grades_by_attempt = {}
+    assessments = {}
+    paused = set()
     review_ids = set()
     review_actions = []
     for event in events:
-        if event.kind in ("attemptGraded", "gradeRevised"):
-            grades_by_attempt[event.payload["attemptId"]] = event.payload.get("revision", 1)
+        if event.kind == "questionReported":
+            paused.add(event.payload["questionVersionId"])
+        elif event.kind == "questionRestored":
+            paused.discard(event.payload["questionVersionId"])
+        elif event.kind in ("attemptGraded", "gradeRevised", "shortAssessed"):
+            if event.kind == "shortAssessed":
+                assessments[event.payload["attemptId"]] = event.payload["value"]
+            else:
+                grades_by_attempt[event.payload["attemptId"]] = event.payload.get("revision", 1)
             if "reviewTaskId" in event.payload:
                 review_ids.add(event.payload["reviewTaskId"])
             if "withdrawnReviewTaskId" in event.payload:
@@ -66,13 +75,15 @@ def weekly_facts(
         "weekStart": week_start.isoformat(),
         "weekEnd": (end_date - timedelta(days=1)).isoformat(),
         "dataRevision": watermark,
-        "ruleVersion": "if04-facts-v2",
+        "ruleVersion": "if04-facts-v3",
         "attempts": [
             {"attemptId": attempt.id, "questionVersionId": attempt.question_id,
+             "selfAssessment": assessments.get(attempt.id),
              "redoOf": attempt.redo_of, "category": grade.category, "revision": grade.revision,
              "score": grade.score / grade.maximum if grade.maximum is not None else None,
              "maximum": 1 if grade.maximum is not None else None}
             for attempt, grade in attempts if grade.revision == grades_by_attempt[attempt.id]
+            and attempt.question_id not in paused
         ],
         "reviews": [
             {"taskId": task.id, "originalDue": task.original_due.isoformat(),

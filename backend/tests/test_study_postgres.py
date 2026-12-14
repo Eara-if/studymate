@@ -10,7 +10,7 @@ from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app.db import Base, database
 from app.main import app
-from app.models import Attempt, ReviewTask
+from app.models import Attempt, Event, ReviewTask
 from app.seed import issue_session, seed
 
 
@@ -75,6 +75,22 @@ def test_concurrent_submissions_share_one_open_review():
         with Session(scoped) as db:
             assert db.scalar(select(func.count()).select_from(Attempt)) == 5
             assert db.scalar(select(func.count()).select_from(ReviewTask)) == 4
+        short = submit("short", "sample-v14", "sample answer")
+
+        def assess(_):
+            with TestClient(app, cookies={"session": token}) as client:
+                response = client.put(f"/api/practice/attempts/{short['attemptId']}/assessment",
+                                      json={"revision": 0, "value": "需要复习"})
+                assert response.status_code == 200, response.text
+                return response.json()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first_save, retry_save = pool.map(assess, range(2))
+        assert first_save == retry_save
+        assert first_save["reviewTaskId"] == one["nextReview"]["taskId"]
+        with Session(scoped) as db:
+            assert db.scalar(select(func.count()).select_from(Event).where(Event.kind == "shortAssessed")) == 1
+            assert db.get(ReviewTask, first_save["reviewTaskId"]).streak == 1
     finally:
         app.dependency_overrides.pop(database, None)
         with engine.begin() as connection:
