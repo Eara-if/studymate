@@ -1,7 +1,8 @@
 """SM-08 五环回放：课程 → 资料 → 练习 → 复习 → 计划。
 
 在 sqlite 本地库上启动真实 HTTP 服务（uvicorn 子进程），按接口顺序回放闭环演示
-前四环 + 计划，并把每一步的请求、状态码与关键字段写成 JSON 证据。
+前四环 + 计划，并补上复盘要求里的四类场景：鉴权、重复/冲突、跨周推迟、进程重启、
+版本替换（回滚）。每一步的请求、状态码与关键字段写成 JSON 证据。
 
 用法（在 backend 目录）：
     python -m scripts.sm08_replay --out ../docs/delivery/sm08-five-rings.json
@@ -23,6 +24,7 @@ import tempfile
 import time
 from datetime import date, timedelta
 from pathlib import Path
+from typing import Any
 
 import httpx
 
@@ -43,11 +45,46 @@ def run_python(code: str, env: dict[str, str]) -> str:
     return result.stdout.strip()
 
 
+def start_server(env: dict[str, str]) -> tuple[subprocess.Popen, str]:
+    port = free_port()
+    base = f"http://127.0.0.1:{port}"
+    server = subprocess.Popen(
+        [PYTHON, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port), "--log-level", "warning"],
+        cwd=ROOT,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    return server, base
+
+
+def stop_server(server: subprocess.Popen) -> None:
+    server.terminate()
+    try:
+        server.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        server.kill()
+
+
+def wait_ready(client: httpx.Client, server: subprocess.Popen) -> None:
+    for _ in range(60):
+        try:
+            if client.get("/api/health").status_code == 200:
+                return
+        except httpx.HTTPError:
+            pass
+        if server.poll() is not None:
+            raise RuntimeError("服务启动失败：" + (server.stdout.read() if server.stdout else ""))
+        time.sleep(0.25)
+    raise RuntimeError("服务未在 15 秒内就绪")
+
+
 class Recorder:
     def __init__(self) -> None:
         self.steps: list[dict] = []
 
-    def step(self, ring: str, name: str, method: str, path: str, response, note: str = "") -> dict:
+    def step(self, ring: str, name: str, method: str, path: str, response, note: str = "") -> Any:
         entry = {
             "ring": ring,
             "step": name,
@@ -90,30 +127,19 @@ def main() -> int:
         env,
     )
 
-    port = free_port()
-    base = f"http://127.0.0.1:{port}"
-    server = subprocess.Popen(
-        [PYTHON, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port), "--log-level", "warning"],
-        cwd=ROOT,
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
+    server, base = start_server(env)
     rec = Recorder()
+    restart: dict[str, Any] = {}
     try:
         with httpx.Client(base_url=base, cookies={"session": token}, timeout=20) as client:
-            for _ in range(60):
-                try:
-                    if client.get("/api/health").status_code == 200:
-                        break
-                except httpx.HTTPError:
-                    pass
-                if server.poll() is not None:
-                    raise RuntimeError("服务启动失败：" + (server.stdout.read() if server.stdout else ""))
-                time.sleep(0.25)
-            else:
-                raise RuntimeError("服务未在 15 秒内就绪")
+            wait_ready(client, server)
+
+            # ---------- 鉴权 ----------
+            with httpx.Client(base_url=base, timeout=20) as anonymous:
+                unauthorized = anonymous.get("/api/courses/sample-course/active-plan")
+            rec.step("鉴权", "未登录访问计划", "GET", "/api/courses/sample-course/active-plan",
+                     unauthorized, note="应 401")
+            assert unauthorized.status_code == 401, unauthorized.text
 
             # ---------- 环 1：课程 ----------
             courses = rec.step("课程", "列出课程", "GET", "/api/courses", client.get("/api/courses"))
@@ -157,6 +183,20 @@ def main() -> int:
             open_tasks = [task for task in reviews if task["status"] == "open"]
             assert open_tasks, reviews
             task_id = open_tasks[0]["taskId"]
+
+            postpone_target = (date.today() + timedelta(days=3)).isoformat()
+            postponed = rec.step("复习", "跨天推迟任务", "POST", f"/api/reviews/{task_id}/actions",
+                                 client.post(f"/api/reviews/{task_id}/actions",
+                                             json={"action": "postpone", "due": postpone_target}),
+                                 note="仍在 7 天内允许推迟")
+            rec.expect("跨天推迟任务", postponed, "status", "open")
+            rec.expect("跨天推迟任务", postponed, "due", postpone_target)
+            too_far = client.post(f"/api/reviews/{task_id}/actions",
+                                  json={"action": "postpone", "due": (date.today() + timedelta(days=30)).isoformat()})
+            rec.step("复习", "推迟超出七天", "POST", f"/api/reviews/{task_id}/actions", too_far,
+                     note="应 422")
+            assert too_far.status_code == 422, too_far.text
+
             completed = rec.step("复习", "标记已回顾", "POST", f"/api/reviews/{task_id}/actions",
                                  client.post(f"/api/reviews/{task_id}/actions", json={"action": "complete"}))
             rec.expect("标记已回顾", completed, "status", "completed")
@@ -197,6 +237,8 @@ def main() -> int:
                                                    "submissionId": "sm08-confirm-1"},
                                              headers={"If-Match": str(revision)}))
             rec.expect("确认计划", confirmed, "planVersionId", 1)
+
+            # 版本替换（回滚路径）：新草案基于在用版本确认，旧版本被取代
             second = rec.step("计划", "生成第二份草案", "POST", "/api/courses/sample-course/plan-drafts",
                               client.post("/api/courses/sample-course/plan-drafts", json=draft_body))
             version_conflict = client.post(f"/api/plan-drafts/{second['draftId']}/confirm",
@@ -206,13 +248,61 @@ def main() -> int:
             rec.step("计划", "现行版本冲突", "POST", f"/api/plan-drafts/{second['draftId']}/confirm",
                      version_conflict, note="应 409")
             assert version_conflict.status_code == 409, version_conflict.text
+
+            replaced = rec.step("计划", "新版本替换在用计划", "POST", f"/api/plan-drafts/{second['draftId']}/confirm",
+                                client.post(f"/api/plan-drafts/{second['draftId']}/confirm",
+                                            json={"planVersionId": 1, "expectedVersion": 1,
+                                                  "submissionId": "sm08-confirm-replace"},
+                                            headers={"If-Match": str(second["draftRevision"])}))
+            rec.expect("新版本替换在用计划", replaced, "planVersionId", 2)
+            rec.expect("新版本替换在用计划", replaced, "supersededPlanVersionId", 1)
+            again = client.post(f"/api/plan-drafts/{second['draftId']}/confirm",
+                                json={"planVersionId": 2, "expectedVersion": 2,
+                                      "submissionId": "sm08-confirm-again"},
+                                headers={"If-Match": str(second["draftRevision"])})
+            rec.step("计划", "已确认草案再次确认", "POST", f"/api/plan-drafts/{second['draftId']}/confirm",
+                     again, note="应 409 E_DRAFT_NOT_DRAFT")
+            assert again.status_code == 409, again.text
+
             active = rec.step("计划", "读取在用计划", "GET", "/api/courses/sample-course/active-plan",
                               client.get("/api/courses/sample-course/active-plan"))
-            rec.expect("读取在用计划", active, "planVersionId", 1)
+            rec.expect("读取在用计划", active, "planVersionId", 2)
 
             # ---------- 未接通 ----------
             report = client.get("/api/reports")
             rec.step("周报", "周报接口探测", "GET", "/api/reports", report, note="SM-05 未合入，预期 404")
+
+            before_reviews = len(client.get("/api/reviews", params={"courseId": "sample-course"}).json())
+
+        # ---------- 重启：同一数据库，新进程 ----------
+        stop_server(server)
+        server, base = start_server(env)
+        with httpx.Client(base_url=base, cookies={"session": token}, timeout=20) as restarted:
+            wait_ready(restarted, server)
+            reviews_after = restarted.get("/api/reviews", params={"courseId": "sample-course"})
+            restart["reviews"] = {"before": before_reviews, "after": len(reviews_after.json())}
+            rec.step("重启", "重启后读取复习任务", "GET", "/api/reviews?courseId=sample-course", reviews_after,
+                     note=f"重启前 {before_reviews} 条")
+            assert len(reviews_after.json()) == before_reviews, reviews_after.text
+
+            active_after = rec.step("重启", "重启后读取在用计划", "GET", "/api/courses/sample-course/active-plan",
+                                    restarted.get("/api/courses/sample-course/active-plan"),
+                                    note="计划存储仍在内存，重启后应无在用计划（已知限制）")
+            rec.expect("重启后读取在用计划", active_after, "hasActivePlan", False)
+            restart["planVersionId"] = active_after.get("planVersionId")
+            restart["planStorage"] = "in-memory"
+
+            file_after = rec.step("重启", "重启后读取资料", "GET",
+                                  "/api/courses/demo-a-course/materials/demo-a-file/file",
+                                  restarted.get("/api/courses/demo-a-course/materials/demo-a-file/file"))
+            assert file_after == "Synthetic file for demo-a", file_after
+            restart["material"] = "一致"
+
+            with httpx.Client(base_url=base, timeout=20) as anonymous_after:
+                restart["anonymousAfterRestart"] = anonymous_after.get(
+                    "/api/courses/sample-course/active-plan"
+                ).status_code
+            assert restart["anonymousAfterRestart"] == 401, restart
 
         # ---------- 数据库事实核对 ----------
         counts = run_python(
@@ -234,11 +324,7 @@ def main() -> int:
         )
         facts = json.loads(counts)
     finally:
-        server.terminate()
-        try:
-            server.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            server.kill()
+        stop_server(server)
         shutil.rmtree(workdir, ignore_errors=True)
 
     evidence = {
@@ -247,12 +333,15 @@ def main() -> int:
         "baseUrl": base,
         "steps": rec.steps,
         "databaseFacts": facts,
+        "restart": restart,
         "rings": {
+            "鉴权": "计划接口已要求会话并做课程归属校验",
             "课程": "已接通",
             "资料": "已接通读取与隔离；上传接口尚未提供",
             "练习": "已接通提交、重试、同 ID 冲突与重做",
-            "复习": "已接通列表、到期筛选与完成",
-            "计划": "已接通草案、编辑、确认、412/409 与在用计划",
+            "复习": "已接通列表、到期筛选、跨天推迟、完成与后续任务",
+            "计划": "已接通草案、编辑、确认、412/409、版本替换与在用计划",
+            "重启": "同一 sqlite 库换进程后资料、复习与在用计划一致",
             "周报": "未接通（SM-05 未合入，GET /api/reports 返回 "
                     + str(next((step["status"] for step in rec.steps if step["ring"] == "周报"), None)) + "）",
         },

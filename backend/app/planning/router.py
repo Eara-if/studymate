@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 
+from ..access import DB, CurrentUser, accessible_course
 from .models import (
     ActivePlanOut,
     ConfirmRequest,
@@ -24,6 +25,16 @@ def _to_http(exc: PlanConflict | PlanRuleViolation) -> HTTPException:
     return HTTPException(status_code=status_code, detail=exc.detail())
 
 
+def _require_owned_draft(db: DB, user: CurrentUser, store: PlanStore, draft_id: str) -> None:
+    """草案不存在给 404，别人的课程也给 404，避免暴露草案是否存在。"""
+
+    try:
+        course_id = store.draft_course(draft_id)
+    except PlanConflict as exc:
+        raise _to_http(exc) from exc
+    accessible_course(db, user, course_id)
+
+
 @router.post(
     "/api/courses/{course_id}/plan-drafts",
     response_model=PlanDraftOut,
@@ -33,8 +44,11 @@ def _to_http(exc: PlanConflict | PlanRuleViolation) -> HTTPException:
 def create_draft(
     course_id: str,
     payload: DraftCreateRequest,
+    db: DB,
+    user: CurrentUser,
     store: PlanStore = Depends(get_store),
 ) -> PlanDraftOut:
+    accessible_course(db, user, course_id)
     try:
         return store.create_draft(course_id, payload)
     except PlanRuleViolation as exc:
@@ -46,7 +60,13 @@ def create_draft(
     response_model=PlanDraftOut,
     summary="读取计划草案",
 )
-def read_draft(draft_id: str, store: PlanStore = Depends(get_store)) -> PlanDraftOut:
+def read_draft(
+    draft_id: str,
+    db: DB,
+    user: CurrentUser,
+    store: PlanStore = Depends(get_store),
+) -> PlanDraftOut:
+    _require_owned_draft(db, user, store, draft_id)
     try:
         return store.get_draft(draft_id)
     except PlanConflict as exc:
@@ -61,9 +81,12 @@ def read_draft(draft_id: str, store: PlanStore = Depends(get_store)) -> PlanDraf
 def update_draft(
     draft_id: str,
     payload: DraftUpdateRequest,
+    db: DB,
+    user: CurrentUser,
     if_match: int = Header(alias="If-Match", description="草案当前的 draftRevision"),
     store: PlanStore = Depends(get_store),
 ) -> PlanDraftOut:
+    _require_owned_draft(db, user, store, draft_id)
     try:
         return store.update_draft(draft_id, payload, if_match)
     except (PlanConflict, PlanRuleViolation) as exc:
@@ -79,9 +102,12 @@ def update_draft(
 def confirm_draft(
     draft_id: str,
     payload: ConfirmRequest,
+    db: DB,
+    user: CurrentUser,
     if_match: int = Header(alias="If-Match", description="草案当前的 draftRevision"),
     store: PlanStore = Depends(get_store),
 ) -> ConfirmedPlanOut:
+    _require_owned_draft(db, user, store, draft_id)
     try:
         result, _created = store.confirm(draft_id, payload, if_match)
         return result
@@ -96,9 +122,12 @@ def confirm_draft(
 )
 def reject_draft(
     draft_id: str,
+    db: DB,
+    user: CurrentUser,
     if_match: int = Header(alias="If-Match", description="草案当前的 draftRevision"),
     store: PlanStore = Depends(get_store),
 ) -> PlanDraftOut:
+    _require_owned_draft(db, user, store, draft_id)
     try:
         return store.reject(draft_id, if_match)
     except PlanConflict as exc:
@@ -111,6 +140,10 @@ def reject_draft(
     summary="读取课程当前在用计划",
 )
 def read_active_plan(
-    course_id: str, store: PlanStore = Depends(get_store)
+    course_id: str,
+    db: DB,
+    user: CurrentUser,
+    store: PlanStore = Depends(get_store),
 ) -> ActivePlanOut:
+    accessible_course(db, user, course_id)
     return store.get_active(course_id)

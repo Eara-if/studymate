@@ -264,6 +264,11 @@ class PlanStore:
                 draft.status = state
 
     # ------------------------------------------------------------------ 查询
+    def draft_course(self, draft_id: str) -> str:
+        """草案所属课程，供路由层做课程归属校验；未知草案按 404 处理。"""
+
+        return self._require_draft(draft_id).course_id
+
     def get_active(self, course_id: str) -> ActivePlanOut:
         with self._lock:
             active_id = self._active.get(course_id)

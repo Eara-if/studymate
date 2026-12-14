@@ -17,6 +17,7 @@
   - `POST /api/plan-drafts/{draftId}/reject` 带 `If-Match` 拒绝草案，返回 200 且草案 `status` 为 `rejected`，在用计划保持不变；
   - `GET /api/courses/{courseId}/active-plan` 读取在用版本及确认事件。
 - 错误体统一为 `{"detail": {"code", "message"}}`；草案 revision 过期 `E_DRAFT_REVISION_STALE`（412），生效版本不符 `E_PLAN_VERSION_CONFLICT` 或请求的 `planVersionId` 与草案依据不符 `E_PLAN_VERSION_MISMATCH`（409），已处理草案再编辑、确认或拒绝为 `E_DRAFT_NOT_DRAFT`（409）。
+- 鉴权：以上端点都要求会话（缺会话 401），并按课程归属校验——公共课程所有登录用户可用，私有课程只对所有者可见，越权访问统一 404，不暴露资源是否存在。草案跟随课程而不是跟随人：公共课程的草案同课成员都可见。
 
 ## IF02 课程资料、解析与出题
 

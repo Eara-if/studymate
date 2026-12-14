@@ -4,9 +4,10 @@ import { courseNameLimit, presetCourse, readCoursePreview, saveCoursePreview } f
 import MaterialImporter from '../materials/MaterialImporter.vue'
 import PracticeRunner from '../practice/PracticeRunner.vue'
 import PlanningPage from '../planning/PlanningPage.vue'
+import ReviewQueue from '../review/ReviewQueue.vue'
 
 type OpenCourse = { kind: 'preset' | 'personal'; name: string }
-type CourseSection = 'content' | 'planning'
+type CourseSection = 'content' | 'planning' | 'review'
 
 const preview = ref(readCoursePreview())
 const activeCourse = ref<OpenCourse | null>(null)
@@ -26,9 +27,11 @@ async function openCourse(course: OpenCourse | null) {
 async function openSection(section: CourseSection) {
   activeSection.value = section
   await nextTick()
-  const target =
-    section === 'content' ? pageTitle.value : document.getElementById('planning-title')
-  target?.focus()
+  const focusTarget =
+    section === 'content'
+      ? pageTitle.value
+      : document.getElementById(section === 'planning' ? 'planning-title' : 'review-title')
+  focusTarget?.focus()
 }
 
 function selectPresetCourse() {
@@ -90,9 +93,20 @@ function createPersonalCourse() {
         >
           学习计划
         </button>
+        <button
+          type="button"
+          class="workspace-tab"
+          :class="{ 'workspace-tab--current': activeSection === 'review' }"
+          :aria-current="activeSection === 'review' ? 'page' : undefined"
+          @click="openSection('review')"
+        >
+          错题复习
+        </button>
       </nav>
 
       <PlanningPage v-if="activeSection === 'planning'" :course-id="activeCourse.name" />
+
+      <ReviewQueue v-else-if="activeSection === 'review'" :course-id="activeCourse.name" />
 
       <section v-else class="workspace" aria-labelledby="workspace-title">
         <template v-if="activeCourse.kind === 'preset'">

@@ -6,8 +6,12 @@ from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
 
+from app.db import Base, database
 from app.main import app
+from app.models import Course
 from app.planning import scheduler
 from app.planning.models import (
     AvailabilityWindow,
@@ -21,18 +25,34 @@ from app.planning.models import (
 )
 from app.planning.rules import validate_goal
 from app.planning.store import PlanStore, get_store
+from app.seed import issue_session, seed
 
 WEEK_START = date(2026, 1, 5)  # 周一
 
 
 @pytest.fixture()
-def client() -> TestClient:
+def client(tmp_path) -> TestClient:
+    engine = create_engine("sqlite:///" + str(tmp_path / "planning.db"))
+    Base.metadata.create_all(engine)
+    with Session(engine) as db, db.begin():
+        seed(db)
+        db.add(Course(id="c1", title="测试课程", owner_id=None))
+        token = issue_session(db, "demo-a")
+
+    def use_test_db():
+        with Session(engine) as db:
+            yield db
+
     store = PlanStore()
     app.dependency_overrides[get_store] = lambda: store
+    app.dependency_overrides[database] = use_test_db
     try:
-        yield TestClient(app)
+        client = TestClient(app)
+        client.cookies.set("session", token)
+        yield client
     finally:
         app.dependency_overrides.clear()
+        engine.dispose()
 
 
 def _goal(
