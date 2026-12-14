@@ -1,698 +1,263 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
-import {
-  type AnswerValue,
-  type PracticeScenario,
-  type Question,
-  type SubmissionReceipt,
-  type Verdict,
-  countComposition,
-  evaluate,
-  practiceScenarios,
-  questionTypeLabels,
-  readSavedPractice,
-  savePractice,
-  verificationLabels,
-} from './samples'
+import { computed, nextTick, onMounted, ref } from 'vue'
+import { api, explain, RequestError } from '../../api'
 
-type Phase = 'prep' | 'answering' | 'result'
-
-const scenario = ref<PracticeScenario | null>(null)
-const phase = ref<Phase>('prep')
-const currentIndex = ref(0)
-const answers = ref<Record<string, AnswerValue>>({})
-const attempt = ref(1)
-const submission = ref<SubmissionReceipt | null>(null)
+const props = defineProps<{ userId: string; courseId: string }>()
+defineEmits<{ review: []; back: [] }>()
+const labels = { single: '单选', multiple: '多选', fill: '填空', trueFalse: '判断', short: '简答' }
+type Kind = keyof typeof labels
+type Answer = string | string[]
+interface Question {
+  questionVersionId: string; stem: string; type: Kind; options: string[]; topic: string
+  verification: string; recent: boolean; due: boolean
+  source?: { title: string; page: number; text: string }
+}
+interface Preview { practiceId: string | null; questions: Question[] }
+interface Receipt {
+  attemptId: string; category: 'verified' | 'reference' | 'selfAssessment' | 'skipped'
+  score: number | null; reviewTaskId?: string
+}
+interface Entry {
+  questionVersionId: string; answer: Answer; skipped: boolean
+  submissionId?: string; redoOf?: string; receipt?: Receipt; viewed?: boolean; correction?: boolean; assessment?: string
+}
+interface Progress { phase: 'answer' | 'pending' | 'result'; entries: Entry[]; index: number; round: number }
+const bank = ref<Preview>({ practiceId: null, questions: [] })
+const state = ref<Progress>()
+const topic = ref('')
+const loading = ref(false)
+const sending = ref(false)
 const error = ref('')
-const liveMessage = ref('')
-const questionHeading = ref<HTMLElement | null>(null)
-const saved = ref(readSavedPractice())
-
-const questions = computed(() => scenario.value?.questions ?? [])
-const currentQuestion = computed<Question | null>(() => questions.value[currentIndex.value] ?? null)
-const composition = computed(() => (scenario.value ? countComposition(scenario.value.questions) : null))
-
-const typeRows = computed(() => {
-  const byType = composition.value?.byType
-  return byType ? [...byType.entries()].map(([type, count]) => ({ type, count })) : []
-})
-
-const verificationSummary = computed(() => {
-  const byVerification = composition.value?.byVerification
-  if (!byVerification) return ''
-  return [...byVerification.entries()]
-    .map(([verification, count]) => `${verificationLabels[verification]} ${count}`)
-    .join(' · ')
-})
-
-const resumeAvailable = computed(() => saved.value?.practiceId === scenario.value?.id)
-
-const resumeCount = computed(() => {
-  if (!saved.value) return 0
-  return Object.values(saved.value.answers).filter((a) => a !== undefined && !(Array.isArray(a) && a.length === 0)).length
-})
-
-const answeredCount = computed(() =>
-  questions.value.filter((q) => {
-    const a = answers.value[q.questionVersionId]
-    return a !== undefined && !(Array.isArray(a) && a.length === 0)
-  }).length,
-)
-
-const currentAnswer = computed<AnswerValue>(() =>
-  currentQuestion.value ? answers.value[currentQuestion.value.questionVersionId] : undefined,
-)
-
-const currentText = computed({
-  get: () => (typeof currentAnswer.value === 'string' ? currentAnswer.value : ''),
-  set: (value: string) => setCurrentAnswer(value),
-})
-
-function announce(message: string) {
-  liveMessage.value = message
-}
-
-function persist() {
-  if (!scenario.value) return
-  savePractice({
-    practiceId: scenario.value.id,
-    currentIndex: currentIndex.value,
-    answers: answers.value,
-    attempt: attempt.value,
-    submission: submission.value,
-  })
-}
-
-function selectScenario(next: PracticeScenario) {
-  scenario.value = next
-  currentIndex.value = 0
-  answers.value = {}
-  attempt.value = 1
-  submission.value = null
-  error.value = ''
-}
-
-function startFresh() {
-  if (!scenario.value || scenario.value.questions.length === 0) return
-  currentIndex.value = 0
-  answers.value = {}
-  attempt.value = 1
-  submission.value = null
-  error.value = ''
-  saved.value = null
-  phase.value = 'answering'
-  persist()
-  focusQuestion()
-}
-
-function resume() {
-  if (!scenario.value || !saved.value) return
-  currentIndex.value = saved.value.currentIndex
-  answers.value = saved.value.answers
-  attempt.value = saved.value.attempt
-  submission.value = saved.value.submission ?? null
-  error.value = ''
-  phase.value = 'answering'
-  persist()
-  focusQuestion()
-}
-
-function focusQuestion() {
-  nextTick(() => questionHeading.value?.focus())
-}
-
-function goTo(index: number) {
-  const max = questions.value.length - 1
-  currentIndex.value = Math.max(0, Math.min(index, max))
-  error.value = ''
-  persist()
-  focusQuestion()
-}
-
-function setCurrentAnswer(value: AnswerValue) {
-  if (!currentQuestion.value) return
-  const qid = currentQuestion.value.questionVersionId
-  if (value === undefined || value === '' || (Array.isArray(value) && value.length === 0)) {
-    delete answers.value[qid]
-  } else {
-    answers.value[qid] = value
+const storageWarning = ref('')
+const heading = ref<HTMLElement>()
+const feedback = ref<Record<string,string>>({})
+const items = computed(() => bank.value.questions)
+const topics = computed(() => [...new Set(items.value.map(q => q.topic))])
+const byId = computed(() => new Map(items.value.map(q => [q.questionVersionId,q])))
+const quota: Record<Kind,number> = { single: 4, multiple: 3, fill: 3, trueFalse: 3, short: 2 }
+const selected = computed(() => {
+  const counts = { ...quota }
+  const first: Question[] = [], extra: Question[] = []
+  for (const q of items.value) {
+    if (topic.value && q.topic !== topic.value) continue
+    if (counts[q.type]-- > 0) first.push(q)
+    else extra.push(q)
   }
+  return first.concat(extra).slice(0, 15)
+})
+const entries = computed(() => state.value?.entries ?? [])
+const current = computed(() => entries.value[state.value?.index ?? 0])
+const question = computed(() => byId.value.get(current.value?.questionVersionId))
+const confirmed = computed(() => entries.value.filter(e => e.receipt).length)
+const hasReview = computed(() => entries.value.some(e => e.receipt?.reviewTaskId))
+const key = computed(() => JSON.stringify(['practice-v2', props.userId, props.courseId, bank.value.practiceId]))
+const answered = (e:Entry) => Array.isArray(e.answer) ? !!e.answer.length : !!e.answer.trim()
+const verification = (q: Question) => q.verification === 'verified' ? '已核对' : 'AI 待核对'
+const letter = (i:number) => String.fromCharCode(65 + i)
+function score(category: string) {
+  const group = entries.value.filter(e => e.receipt?.category === category)
+  return group.length ? group.reduce((n,e) => n + (e.receipt?.score ?? 0), 0) + ' / ' + group.length : '暂无'
+}
+function save() {
+  try {
+    sessionStorage.setItem(key.value, JSON.stringify(state.value))
+    storageWarning.value = ''
+  } catch { storageWarning.value = '当前浏览器无法保存进度，请保持页面打开。' }
+}
+async function load() {
+  loading.value = true
   error.value = ''
-  persist()
+  try {
+    bank.value = await api<Preview>('/practice/preview?' + new URLSearchParams({courseId:props.courseId}))
+    try {
+      const stored = JSON.parse(sessionStorage.getItem(key.value) || 'null') as Progress | null
+      if (stored?.entries.length && stored.entries.every(e => byId.value.has(e.questionVersionId))) state.value = stored
+      else if (stored) storageWarning.value = '题目版本已更新，旧进度无法继续。'
+    } catch { storageWarning.value = '无法恢复本标签页的练习进度。' }
+  } catch (e) { error.value = explain(e) }
+  finally { loading.value = false }
 }
-
-function onRadioChange(event: Event) {
-  setCurrentAnswer((event.target as HTMLInputElement).value)
+onMounted(load)
+async function focus() { await nextTick(); heading.value?.focus() }
+function start(redo = false) {
+  const prior = entries.value
+  const ids = redo ? prior.map(e => e.questionVersionId) : selected.value.map(q => q.questionVersionId)
+  state.value = { phase: 'answer', index: 0, round: redo ? (state.value?.round ?? 1) + 1 : 1,
+    entries: ids.map((id,i) => ({
+      questionVersionId: id, answer: byId.value.get(id)?.type === 'multiple' ? [] : '',
+      skipped: false, redoOf: redo ? prior[i].receipt?.attemptId : undefined, correction: redo && prior[i].viewed,
+    })) }
+  feedback.value = {}
+  error.value = ''
+  save()
+  focus()
 }
-
-function toggleMultiple(option: string) {
-  if (!currentQuestion.value) return
-  const qid = currentQuestion.value.questionVersionId
-  const current = Array.isArray(answers.value[qid]) ? [...answers.value[qid]] : []
-  const index = current.indexOf(option)
-  if (index >= 0) current.splice(index, 1)
-  else current.push(option)
-  setCurrentAnswer(current.length ? current : undefined)
+function change() {
+  current.value.skipped = false
+  save()
 }
-
-function skipCurrent() {
-  if (!currentQuestion.value) return
-  delete answers.value[currentQuestion.value.questionVersionId]
-  announce('已跳过本题。')
-  if (currentIndex.value < questions.value.length - 1) goTo(currentIndex.value + 1)
-  else phase.value = 'result'
-  persist()
+function go(i:number) {
+  if (!state.value) return
+  state.value.index = i
+  save()
+  focus()
 }
-
-function saveAndExit() {
-  persist()
-  phase.value = 'prep'
-  saved.value = readSavedPractice()
-  announce('已保存进度，可稍后继续。')
+function skip() {
+  const entry = current.value
+  entry.skipped = true
+  entry.answer = question.value?.type === 'multiple' ? [] : ''
+  go(Math.min(state.value!.index+1, entries.value.length-1))
 }
-
-function endEarly() {
-  persist()
-  phase.value = 'result'
+function finish() {
+  if (entries.value.some(e => !answered(e)) && !confirm('还有未答题目，按跳过提交且不计错。确定结束吗？')) return
+  for (const e of entries.value) {
+    e.skipped = !answered(e)
+    e.submissionId = crypto.randomUUID()
+  }
+  state.value!.phase = 'pending'
+  save()
+  focus()
+  send()
 }
-
-function submit() {
-  if (!scenario.value) return
-  const snapshot = JSON.stringify(answers.value)
-  if (submission.value && submission.value.status === 'pending') {
-    if (submission.value.answerSnapshot !== snapshot) {
-      error.value = '提交内容已变化，请重新提交（409）。'
-      return
+async function send() {
+  if (sending.value || !state.value || state.value.phase !== 'pending') return
+  sending.value = true
+  error.value = ''
+  try {
+    for (const entry of entries.value) {
+      if (entry.receipt) continue
+      const { submissionId, questionVersionId, skipped, redoOf } = entry
+      entry.receipt = await api<Receipt>('/practice/submissions', 'POST', {
+        courseId: props.courseId, practiceId: bank.value.practiceId,
+        questionVersionId, submissionId, skipped, redoOf,
+        answer: skipped ? undefined : typeof entry.answer === 'string' ? entry.answer.trim() : entry.answer,
+      })
+      save()
     }
-    submission.value.status = 'confirmed'
-    persist()
-    announce('提交已确认（幂等重试，返回同一结果）。')
-    return
-  }
-  submission.value = {
-    submissionId: `sub-${scenario.value.id}-${attempt.value}`,
-    status: 'pending',
-    submittedAt: new Date().toISOString(),
-    answerSnapshot: snapshot,
-  }
-  persist()
-  phase.value = 'result'
-  announce('已提交，等待确认。')
+    state.value.phase = 'result'
+    save()
+    focus()
+  } catch (e) {
+    error.value = e instanceof RequestError && e.status === 409 ? '提交内容冲突，已保留原答案与编号，请核对回执。' : explain(e)
+  } finally { sending.value = false }
 }
-
-function backToAnswer() {
+async function showFeedback(entry: Entry) {
   error.value = ''
-  phase.value = 'answering'
-  focusQuestion()
+  try {
+    const id = entry.receipt!.attemptId
+    const result = await api<{reference: Answer}>('/practice/attempts/' + id + '/feedback')
+    feedback.value[id] = String(result.reference)
+    entry.viewed = true
+    save()
+  } catch (e) { error.value = explain(e) }
 }
-
-function redo() {
-  if (!scenario.value) return
-  attempt.value += 1
-  answers.value = {}
-  currentIndex.value = 0
-  submission.value = null
-  error.value = ''
-  phase.value = 'answering'
-  persist()
-  focusQuestion()
-}
-
-function backToPrep() {
-  error.value = ''
-  phase.value = 'prep'
-}
-
-const resultSummary = computed(() => {
-  if (!scenario.value) return null
-  const verified = { correct: 0, answered: 0 }
-  const ai = { correct: 0, answered: 0 }
-  let shortCount = 0
-  for (const q of scenario.value.questions) {
-    if (q.type === 'short') {
-      shortCount += 1
-      continue
-    }
-    const verdict = evaluate(q, answers.value[q.questionVersionId])
-    if (verdict === 'skipped') continue
-    if (q.verification === 'aiUnverified') {
-      ai.answered += 1
-      if (verdict === 'correct') ai.correct += 1
-    } else {
-      verified.answered += 1
-      if (verdict === 'correct') verified.correct += 1
-    }
-  }
-  return { verified, ai, shortCount }
-})
-
-const resultRows = computed(() =>
-  questions.value.map((q) => ({
-    question: q,
-    verdict: evaluate(q, answers.value[q.questionVersionId]),
-    answer: answers.value[q.questionVersionId],
-  })),
-)
-
-function verdictLabel(verdict: Verdict): string {
-  switch (verdict) {
-    case 'correct':
-      return '正确'
-    case 'wrong':
-      return '错误'
-    case 'skipped':
-      return '未作答'
-    case 'selfAssess':
-      return '自评'
-  }
-}
-
-function verdictClass(verdict: Verdict): string {
-  return `verdict-${verdict}`
-}
-
-function answerText(answer: AnswerValue): string {
-  if (answer === undefined) return '—'
-  return Array.isArray(answer) ? answer.join('、') : answer
-}
-
-function correctText(q: Question): string {
-  if (q.type === 'multiple') return (q.correctMany ?? []).join('、')
-  if (q.type === 'fill') return (q.acceptedAnswers ?? [])[0] ?? ''
-  if (q.type === 'short') return (q.referencePoints ?? []).join('；')
-  return q.correct ?? ''
+function reset() {
+  try { sessionStorage.removeItem(key.value) } catch { storageWarning.value = '进度无法清除。' }
+  state.value = undefined
+  topic.value = ''
+  load()
+  focus()
 }
 </script>
 
 <template>
-  <div class="practice-runner">
-    <!-- 准备页 -->
-    <template v-if="phase === 'prep'">
-      <div class="scenario-picker" role="radiogroup" aria-label="选择练习样例">
-        <span class="field-label">练习样例：</span>
-        <button
-          v-for="s in practiceScenarios"
-          :key="s.id"
-          type="button"
-          class="button-secondary"
-          :class="{ 'is-active': scenario?.id === s.id }"
-          @click="selectScenario(s)"
-        >
-          {{ s.label }}
-        </button>
-      </div>
-
-      <template v-if="scenario">
-        <div class="composition" aria-live="polite">
-          <p v-if="composition && composition.total === 0" class="error-text">
-            没有可用题目。请更换学习范围或重新生成后再开始。
-          </p>
-          <template v-else-if="composition">
-            <p v-if="composition.total < 15" class="warning-text">
-              当前可用 {{ composition.total }} 题，不足默认 15 题，仍可开始。
-            </p>
-            <dl class="composition-grid">
-              <div><dt>总题量</dt><dd>{{ composition.total }}</dd></div>
-              <div v-for="row in typeRows" :key="row.type"><dt>{{ questionTypeLabels[row.type] }}</dt><dd>{{ row.count }}</dd></div>
-            </dl>
-            <p class="verify-line">核对状态：{{ verificationSummary }}</p>
-          </template>
-        </div>
-
-        <div class="prep-actions">
-          <button v-if="resumeAvailable" type="button" class="button-primary" @click="resume">
-            继续上次练习（已答 {{ resumeCount }} 题）
-          </button>
-          <button type="button" class="button-primary" :disabled="!composition || composition.total === 0" @click="startFresh">
-            开始练习
-          </button>
-        </div>
+  <div class="runner">
+    <p v-if="storageWarning" role="status">{{ storageWarning }}</p>
+    <p v-if="error" role="alert">{{ error }}</p>
+    <p v-if="loading" role="status">正在加载练习…</p>
+    <template v-else-if="!state">
+      <h3 ref="heading" tabindex="-1">练习准备</h3>
+      <template v-if="items.length">
+        <label>练习范围
+          <select v-model="topic"><option value="">全部知识点</option><option v-for="t in topics" :key="t">{{ t }}</option></select>
+        </label>
+        <p>本组 {{ selected.length }} 题 · 已核对 {{ selected.filter(q => q.verification === 'verified').length }} 题 · AI 待核对 {{ selected.filter(q => q.verification !== 'verified').length }} 题</p>
+        <div class="line"><span v-for="(name,k) in labels" :key="k">{{ name }} {{ selected.filter(q => q.type === k).length }}</span></div>
+        <p v-if="selected.length < 15">当前范围不足 15 题，可以按实际题量开始或更换范围。</p>
+        <p v-if="selected.some(q => q.recent)">题库有限，本组包含近 24 小时练过的题目。</p>
+        <details><summary>查看题目来源</summary>
+          <p v-for="(q,i) in selected" :key="q.questionVersionId">{{ i+1 }} · {{ q.topic }} · {{ q.source ? q.source.title + ' 第 ' + q.source.page + ' 页' : '暂无来源' }}</p>
+        </details>
+        <button class="button-primary" @click="start()">开始练习</button>
+      </template>
+      <template v-else>
+        <p v-if="!error">这门课暂时没有可用题目。可切换至高等数学练习，或稍后刷新。</p>
+        <div class="line"><button class="button-secondary" @click="load">重新加载练习</button>
+        <button class="text-action" @click="$emit('back')">更换课程</button></div>
       </template>
     </template>
-
-    <!-- 作答 -->
-    <template v-else-if="phase === 'answering' && currentQuestion">
-      <div class="practice-head">
-        <p class="progress">第 {{ currentIndex + 1 }} / {{ questions.length }} 题 · 已答 {{ answeredCount }} 题</p>
-        <h3 ref="questionHeading" class="question-heading" tabindex="-1">{{ currentQuestion.stem }}</h3>
-        <div class="badge-row">
-          <span class="badge">{{ questionTypeLabels[currentQuestion.type] }}</span>
-          <span class="badge" :class="`badge-${currentQuestion.verification}`">{{ verificationLabels[currentQuestion.verification] }}</span>
-          <span v-if="currentQuestion.sourcePage" class="badge badge-source">来源第 {{ currentQuestion.sourcePage }} 页</span>
-        </div>
-      </div>
-
-      <p v-if="submission?.status === 'pending'" class="warning-text">当前提交待确认，修改后重试将产生冲突提示。</p>
-
-      <fieldset v-if="currentQuestion.type === 'single' || currentQuestion.type === 'trueFalse'" class="answer-group">
-        <legend class="field-label">{{ currentQuestion.type === 'trueFalse' ? '判断' : '选择答案' }}</legend>
-        <label v-for="option in currentQuestion.options" :key="option" class="option">
-          <input
-            type="radio"
-            :name="currentQuestion.questionVersionId"
-            :value="option"
-            :checked="currentAnswer === option"
-            @change="onRadioChange"
-          />
-          <span>{{ option }}</span>
-        </label>
+    <template v-else-if="state.phase === 'answer' && question">
+      <h3 ref="heading" tabindex="-1">第 {{ state.index+1 }} / {{ entries.length }} 题 · {{ labels[question.type] }} · {{ verification(question) }}</h3>
+      <nav class="line" aria-label="答题卡">
+        <button v-for="(e,i) in entries" :key="e.questionVersionId" :aria-current="i===state.index ? 'step' : undefined"
+          :class="i===state.index ? 'button-primary' : 'button-secondary'" @click="go(i)">{{ i+1 }} {{ answered(e) ? '已答' : e.skipped ? '跳过' : '未答' }}</button>
+      </nav>
+      <fieldset :key="question.questionVersionId">
+        <legend>{{ question.stem }}</legend>
+        <template v-if="question.options.length">
+          <label v-for="(option,i) in question.options" :key="i" class="choice">
+            <input v-if="question.type==='multiple'" v-model="current.answer" type="checkbox" :value="letter(i)" @change="change"/>
+            <input v-else v-model="current.answer" type="radio" name="choice" :value="letter(i)" @change="change"/>
+            {{ letter(i) }} · {{ option }}
+          </label>
+        </template>
+        <textarea v-else-if="question.type==='short'" v-model="current.answer" aria-label="简答" rows="4" @input="change"></textarea>
+        <input v-else v-model="current.answer" aria-label="填空" @input="change"/>
       </fieldset>
-
-      <fieldset v-else-if="currentQuestion.type === 'multiple'" class="answer-group">
-        <legend class="field-label">选择答案（多选，需完全一致才得分）</legend>
-        <label v-for="option in currentQuestion.options" :key="option" class="option">
-          <input
-            type="checkbox"
-            :value="option"
-            :checked="Array.isArray(currentAnswer) && currentAnswer.includes(option)"
-            @change="toggleMultiple(option)"
-          />
-          <span>{{ option }}</span>
-        </label>
-      </fieldset>
-
-      <div v-else-if="currentQuestion.type === 'fill'" class="answer-group">
-        <label class="field-label" :for="'fill-' + currentQuestion.questionVersionId">填空答案</label>
-        <input :id="'fill-' + currentQuestion.questionVersionId" v-model="currentText" type="text" class="text-input" placeholder="输入答案" />
+      <details v-if="question.source" :key="question.questionVersionId"><summary>{{ question.source.title }} · 第 {{ question.source.page }} 页</summary>{{ question.source.text }}</details>
+      <div class="line">
+        <button class="button-secondary" :disabled="state.index===0" @click="go(state.index-1)">上一题</button>
+        <button class="button-secondary" :disabled="state.index===entries.length-1" @click="go(state.index+1)">下一题</button>
+        <button class="text-action" @click="skip">跳过本题</button>
+        <button class="text-action" @click="save(); $emit('back')">保存并退出</button>
+        <button class="button-primary" @click="finish">提交练习</button>
       </div>
-
-      <div v-else class="answer-group">
-        <label class="field-label" :for="'short-' + currentQuestion.questionVersionId">简答（提交后对照参考要点自评）</label>
-        <textarea :id="'short-' + currentQuestion.questionVersionId" v-model="currentText" class="text-input" rows="4" placeholder="写下你的答案"></textarea>
-      </div>
-
-      <div class="answer-actions">
-        <button type="button" class="button-secondary" :disabled="currentIndex === 0" @click="goTo(currentIndex - 1)">上一题</button>
-        <button type="button" class="button-secondary" :disabled="currentIndex === questions.length - 1" @click="goTo(currentIndex + 1)">下一题</button>
-        <button type="button" class="text-action" @click="skipCurrent">跳过本题</button>
-        <span class="spacer"></span>
-        <button type="button" class="text-action" @click="saveAndExit">保存并退出</button>
-        <button type="button" class="text-action" @click="endEarly">提前结束</button>
-        <button type="button" class="button-primary" @click="submit">提交练习</button>
-      </div>
+      <small>可提前提交，未答题不计错。进度在当前浏览器标签页保留。</small>
     </template>
-
-    <!-- 结果 -->
-    <template v-else-if="phase === 'result' && resultSummary">
-      <header class="result-head">
-        <h3>练习结果</h3>
-        <p class="submission-line">
-          提交 ID：{{ submission?.submissionId ?? '—' }} ·
-          <span :class="submission?.status === 'confirmed' ? 'status-confirmed' : 'status-pending'">
-            {{ submission?.status === 'confirmed' ? '已确认' : '结果待确认' }}
-          </span>
-        </p>
-        <p v-if="submission?.status === 'pending'" class="warning-text">结果待确认：你的答案与提交 ID 已保留，可重试原提交或返回修改。</p>
-      </header>
-
-      <p v-if="error" class="error-text" role="alert">{{ error }}</p>
-
-      <dl class="summary-grid">
-        <div><dt>已核对客观题</dt><dd>{{ resultSummary.verified.correct }} / {{ resultSummary.verified.answered }}</dd></div>
-        <div><dt>AI 待核对参考得分</dt><dd>{{ resultSummary.ai.correct }} / {{ resultSummary.ai.answered }}</dd></div>
-        <div><dt>简答自评</dt><dd>{{ resultSummary.shortCount }} 题</dd></div>
-      </dl>
-
-      <div class="result-actions">
-        <button v-if="submission?.status === 'pending'" type="button" class="button-primary" @click="submit">重试提交</button>
-        <button v-if="submission?.status === 'pending'" type="button" class="button-secondary" @click="backToAnswer">返回修改答案</button>
-        <button type="button" class="button-secondary" @click="redo">重做练习</button>
-        <button type="button" class="text-action" @click="backToPrep">返回准备页</button>
-      </div>
-
-      <ol class="result-list">
-        <li v-for="row in resultRows" :key="row.question.questionVersionId" class="result-item">
-          <div class="result-meta">
-            <span class="badge">{{ questionTypeLabels[row.question.type] }}</span>
-            <span class="badge" :class="`badge-${row.question.verification}`">{{ verificationLabels[row.question.verification] }}</span>
-            <span v-if="row.question.sourcePage" class="badge badge-source">来源第 {{ row.question.sourcePage }} 页</span>
-            <span class="verdict" :class="verdictClass(row.verdict)">{{ verdictLabel(row.verdict) }}</span>
-          </div>
-          <p class="result-stem">{{ row.question.stem }}</p>
-          <p class="result-answer">你的答案：{{ answerText(row.answer) }}</p>
-          <p v-if="row.verdict === 'wrong'" class="result-correct">正确答案：{{ correctText(row.question) }}</p>
-          <p v-if="row.question.type === 'short'" class="result-correct">参考要点：{{ row.question.referencePoints?.join('；') }}</p>
-        </li>
-      </ol>
+    <template v-else-if="state.phase==='pending'">
+      <h3 ref="heading" tabindex="-1">等待确认</h3>
+      <p role="status">已确认 {{ confirmed }} / {{ entries.length }} 题。重试只会发送未确认的原始提交。</p>
+      <details><summary>核对答案和提交编号</summary>
+        <p v-for="(e,i) in entries" :key="e.submissionId">{{ i+1 }} · {{ e.skipped ? '跳过' : e.answer }} · {{ e.submissionId }} · {{ e.receipt ? '已确认' : '待确认' }}</p>
+      </details>
+      <button class="button-primary" :disabled="sending" @click="send">{{ sending ? '提交中…' : '重试提交' }}</button>
     </template>
-
-    <p class="visually-hidden" role="status" aria-live="polite">{{ liveMessage }}</p>
+    <template v-else>
+      <h3 ref="heading" tabindex="-1">练习结果 · 第 {{ state.round }} 次</h3>
+      <p>已核对得分 {{ score('verified') }} · AI 参考分 {{ score('reference') }} · 简答自评 {{ entries.filter(e => e.receipt?.category==='selfAssessment').length }} 题</p>
+      <div class="line">
+        <button v-if="hasReview" class="button-primary" @click="$emit('review')">查看错题复习</button>
+        <button class="button-secondary" @click="start(true)">重做本组</button>
+        <button class="text-action" @click="reset">选择新练习</button>
+      </div>
+      <article v-for="(e,i) in entries" :key="e.questionVersionId">
+        <h4>{{ i+1 }}. {{ byId.get(e.questionVersionId)?.stem }}</h4>
+        <p>{{ e.skipped ? '未答' : e.redoOf ? (e.correction ? '看答案后订正' : '重复练习') : '首次作答' }} · {{ e.skipped ? '不计错' : String(e.answer) }}
+          <span v-if="e.receipt?.score != null"> · {{ e.receipt.category==='reference' ? '参考分' : '得分' }} {{ e.receipt.score }}</span>
+          <span v-if="e.receipt?.reviewTaskId"> · 已加入错题复习</span></p>
+        <details v-if="byId.get(e.questionVersionId)?.source"><summary>来源第 {{ byId.get(e.questionVersionId)?.source?.page }} 页</summary>{{ byId.get(e.questionVersionId)?.source?.text }}</details>
+        <template v-if="e.receipt && !e.skipped">
+          <button class="text-action" @click="showFeedback(e)">查看参考答案</button>
+          <p v-if="feedback[e.receipt.attemptId]">{{ feedback[e.receipt.attemptId] }}</p>
+          <label v-if="e.receipt.category==='selfAssessment'">简答自评（本标签页）
+            <select v-model="e.assessment" @change="save"><option :value="undefined" disabled>请选择</option><option>掌握</option><option>部分掌握</option><option>需要复习</option></select>
+          </label>
+        </template>
+      </article>
+    </template>
   </div>
 </template>
 
 <style scoped>
-.practice-runner {
-  display: grid;
-  gap: 1.25rem;
-}
-
-.field-label {
-  font-size: 0.9rem;
-  font-weight: 650;
-}
-
-.scenario-picker {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.scenario-picker .is-active {
-  background: var(--color-accent-wash);
-}
-
-.composition-grid,
-.summary-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem 1.5rem;
-  margin: 0.75rem 0 0;
-  padding: 0;
-}
-
-.composition-grid div,
-.summary-grid div {
-  display: flex;
-  gap: 0.4rem;
-}
-
-.composition-grid dt,
-.summary-grid dt {
-  color: var(--color-muted);
-  font-size: 0.9rem;
-}
-
-.composition-grid dd,
-.summary-grid dd {
-  margin: 0;
-  font-weight: 700;
-}
-
-.verify-line,
-.submission-line {
-  color: var(--color-muted);
-  font-size: 0.9rem;
-}
-
-.prep-actions,
-.result-actions,
-.answer-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.6rem;
-}
-
-.prep-actions {
-  margin-block-start: 0.25rem;
-}
-
-.practice-head {
-  display: grid;
-  gap: 0.5rem;
-}
-
-.progress {
-  color: var(--color-muted);
-  font-size: 0.9rem;
-}
-
-.question-heading {
-  font-family: var(--font-heading);
-  font-size: clamp(1.25rem, 2.6vw, 1.7rem);
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
-.badge-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-}
-
-.badge {
-  padding: 0.05rem 0.45rem;
-  border: 1px solid var(--color-rule);
-  border-radius: var(--control-radius);
-  background: var(--color-accent-wash);
-  color: var(--color-accent);
-  font-size: 0.78rem;
-  font-weight: 700;
-}
-
-.badge-aiUnverified {
-  background: #f3e9d2;
-  color: #7a5a1a;
-  border-color: #e3d2a8;
-}
-
-.badge-source {
-  background: transparent;
-  color: var(--color-muted);
-}
-
-.answer-group {
-  display: grid;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.option {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  padding: 0.45rem 0.6rem;
-  border: 1px solid var(--color-rule);
-  border-radius: var(--control-radius);
-}
-
-.option input {
-  margin: 0;
-}
-
-.text-input {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid var(--color-field);
-  border-radius: var(--control-radius);
-  background: var(--color-surface);
-  color: var(--color-ink);
-  font: inherit;
-}
-
-textarea.text-input {
-  resize: vertical;
-}
-
-.spacer {
-  flex: 1 1 auto;
-}
-
-.error-text {
-  color: var(--color-danger);
-  font-size: 0.9rem;
-}
-
-.warning-text {
-  color: #7a5a1a;
-  font-size: 0.9rem;
-}
-
-.status-confirmed {
-  color: #2f6b3f;
-  font-weight: 650;
-}
-
-.status-pending {
-  color: #7a5a1a;
-  font-weight: 650;
-}
-
-.result-head {
-  display: grid;
-  gap: 0.35rem;
-  padding-block-end: 0.75rem;
-  border-block-end: 1px solid var(--color-rule);
-}
-
-.result-head h3 {
-  margin: 0;
-  font-family: var(--font-heading);
-  font-size: 1.4rem;
-}
-
-.result-list {
-  margin: 0;
-  padding: 0;
-  border-block-start: 1px solid var(--color-rule);
-  list-style: none;
-}
-
-.result-item {
-  padding-block: 1rem;
-  border-block-end: 1px solid var(--color-rule);
-}
-
-.result-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.verdict {
-  margin-inline-start: auto;
-  font-weight: 700;
-}
-
-.verdict-correct {
-  color: #2f6b3f;
-}
-
-.verdict-wrong {
-  color: var(--color-danger);
-}
-
-.verdict-skipped,
-.verdict-selfAssess {
-  color: var(--color-muted);
-}
-
-.result-stem {
-  margin-block-start: 0.5rem;
-  font-weight: 650;
-}
-
-.result-answer,
-.result-correct {
-  margin-block-start: 0.3rem;
-  font-size: 0.92rem;
-}
-
-.result-correct {
-  color: var(--color-muted);
-}
-
-.visually-hidden {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-@media (max-width: 32rem) {
-  .verdict {
-    margin-inline-start: 0;
-    inline-size: 100%;
-  }
-}
+.runner { display: grid; gap: 1rem; overflow-wrap: anywhere; }
+.runner > * { min-width: 0; margin: 0; }
+.runner > button { justify-self: start; }
+.line { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+nav button { font-size: .85rem; padding: .25rem .6rem; }
+.choice { display: flex; gap: .75rem; align-items: center; min-height: 44px; }
+fieldset { border: 1px solid var(--color-rule); padding: 1rem; }
+legend, summary { color: var(--color-accent); font-weight: 650; }
+summary { cursor: pointer; padding-block: .5rem; }
+article { border-top: 1px solid var(--color-rule); }
+textarea { width: 100%; }
 </style>

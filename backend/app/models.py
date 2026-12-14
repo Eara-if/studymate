@@ -60,6 +60,7 @@ class Practice(Base):
 
 
 class QuestionVersion(Base):
+    prompt = mapped_column(JSON, nullable=True)
     __tablename__ = "question_versions"
     id = mapped_column(String(64), primary_key=True)
     course_id = mapped_column(ForeignKey("courses.id"), nullable=False)

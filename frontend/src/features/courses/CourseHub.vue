@@ -137,7 +137,8 @@ function remove(c: Course) {
 
       <section v-if="activeSection === 'content'" class="practice" aria-labelledby="practice-title">
         <h2 id="practice-title">练习</h2>
-        <PracticeRunner />
+        <PracticeRunner :key="activeCourse.courseId" :course-id="activeCourse.courseId" :user-id="userId"
+          @review="openSection('review')" @back="openCourse(null)" />
       </section>
     </template>
 
