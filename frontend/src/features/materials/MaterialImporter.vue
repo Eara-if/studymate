@@ -1,356 +1,118 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import {
-  type MaterialKind,
-  type MaterialRecord,
-  type ProcessingStatus,
-  classifyMaterial,
-  kindFromName,
-  readMaterials,
-  sampleFixtures,
-  saveMaterials,
-  validateUpload,
-} from './samples'
+import { computed, onMounted, ref } from 'vue'
+import { api, explain } from '../../api'
 
-const materials = ref<MaterialRecord[]>(readMaterials())
-const fileInput = ref<HTMLInputElement | null>(null)
+interface DocumentVersion {
+  materialId: string; materialVersionId: string; revision: number; name: string
+  kind: 'pdf' | 'pptx'; processingStatus: 'completed' | 'failed'
+  failedPages?: number[]; availableSources?: number[]; reason?: string; pageCount: number
+}
+const props = defineProps<{courseId: string}>()
+const root = '/courses/' + encodeURIComponent(props.courseId) + '/materials'
+const versions = ref<DocumentVersion[]>([])
+const groups = computed(() => {
+  const byId = new Map<string,DocumentVersion[]>()
+  for (const item of versions.value) {
+    const list = byId.get(item.materialId) || []
+    list.push(item)
+    byId.set(item.materialId, list)
+  }
+  return [...byId.values()].map(list => list.sort((a,b) => b.revision - a.revision))
+})
+const progress = ref('')
 const error = ref('')
-const liveMessage = ref('')
+const picker = ref<HTMLInputElement>()
+const replacing = ref('')
+const source = ref<{ materialVersionId: string; page: number; text: string }>()
+const path = (v:DocumentVersion) => root + '/' + v.materialId + '/versions/' + v.materialVersionId
 
-function persist() {
-  saveMaterials(materials.value)
-}
-
-function announce(message: string) {
-  liveMessage.value = message
-}
-
-function formatSize(bytes: number): string {
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-  return `${Math.max(1, Math.round(bytes / 1024))} KB`
-}
-
-function unitLabel(material: MaterialRecord): string {
-  return material.kind === 'pptx' ? '张' : '页'
-}
-
-function statusLabel(material: MaterialRecord): string {
-  switch (material.status) {
-    case 'uploading':
-      return '上传中'
-    case 'processing':
-      return '解析中'
-    case 'completed':
-      return material.failedPages.length ? '已完成（部分页面失败）' : '已完成'
-    case 'failed':
-      return '失败'
-  }
-}
-
-function statusClass(status: ProcessingStatus): string {
-  return `status-${status}`
-}
-
-function wait(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
-function addRecord(record: MaterialRecord) {
-  if (materials.value.some((m) => m.materialId === record.materialId)) {
-    error.value = '这个资料已经在课程里了。'
-    return
-  }
+async function load() {
   error.value = ''
-  materials.value.push(record)
-  persist()
-  announce(`${record.name} 已加入。`)
+  try { versions.value = await api<DocumentVersion[]>(root) }
+  catch (e) { error.value = explain(e) }
 }
-
-function addSample(fixture: MaterialRecord) {
-  addRecord({ ...fixture, input: fixture.input ? { ...fixture.input } : undefined })
+onMounted(load)
+function choose(id = '') {
+  replacing.value = id
+  picker.value?.click()
 }
-
-// 上传 → 解析 → 终态；用固定响应模拟真实解析（联调前）。
-async function resolveRecord(record: MaterialRecord) {
-  if (!record.input) return
-  record.status = 'uploading'
-  persist()
-  await wait(350)
-  record.status = 'processing'
-  persist()
-  await wait(450)
-
-  const result = classifyMaterial(record.input)
-  record.status = result.status
-  record.warnings = result.warnings
-  record.failedPages = result.failedPages
-  record.availableSources = result.availableSources
-  record.reason = result.reason
-  persist()
-  announce(`${record.name}：${result.status === 'completed' ? '解析完成' : '解析失败'}。`)
-}
-
-async function onFileChange(event: Event) {
+async function upload() {
+  const file = picker.value?.files?.[0]
+  if (!file || progress.value) return
+  picker.value!.value = ''
+  if (file.size > 20 * 1024 * 1024) { error.value = '请选择不超过 20 MB 的文件。'; return }
+  if (!/\.(pdf|pptx)$/i.test(file.name)) { error.value = '请选择 PDF 或 PPTX。'; return }
+  const params = new URLSearchParams({ filename: file.name })
+  if (replacing.value) params.set('materialId', replacing.value)
   error.value = ''
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
-
-  const kind = kindFromName(file.name)
-  const reject = validateUpload(file.name, file.size)
-  if (reject) {
-    error.value = reject
-    input.value = ''
-    fileInput.value?.focus()
-    return
-  }
-
-  // 预览阶段无法真实抽取文字，使用固定响应演示「部分成功」。
-  const pageCount = kind === 'pptx' ? 14 : 12
-  const textLocations = Array.from({ length: pageCount }, (_, i) => i + 1).filter((p) => p !== 9)
-  const record: MaterialRecord = {
-    materialId: `m-${Date.now()}`,
-    name: file.name,
-    kind: kind as MaterialKind,
-    sizeBytes: file.size,
-    pageCount,
-    status: 'uploading',
-    warnings: [],
-    failedPages: [],
-    availableSources: [],
-    input: { kind: kind as MaterialKind, sizeBytes: file.size, pageCount, textLocations },
-  }
-  addRecord(record)
-  input.value = ''
-  await resolveRecord(record)
+  progress.value = '上传中…'
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest()
+      xhr.open('POST', '/api' + root + '?' + params)
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream')
+      xhr.responseType = 'json'
+      xhr.upload.onload = () => { progress.value = '正在提取文字…' }
+      xhr.onerror = () => reject(new Error('上传中断，请核对资料列表后再试。'))
+      xhr.onload = () => xhr.status === 201 ? resolve() :
+        reject(new Error(xhr.status === 401 ? '请重新登录。' :
+          typeof xhr.response?.detail === 'string' ? xhr.response.detail : '上传失败，请重新选择文件。'))
+      xhr.send(file)
+    })
+    source.value = undefined
+    await load()
+  } catch (e) { error.value = (e as Error).message }
+  finally { progress.value = '' }
 }
-
-function retry(record: MaterialRecord) {
+async function view(v: DocumentVersion, page: number) {
   error.value = ''
-  return resolveRecord(record)
+  progress.value = '正在读取来源…'
+  try { source.value = await api(path(v) + '/pages/' + page) }
+  catch (e) { source.value = undefined; error.value = explain(e) }
+  finally { progress.value = '' }
 }
-
-function remove(record: MaterialRecord) {
-  materials.value = materials.value.filter((m) => m.materialId !== record.materialId)
-  persist()
-  announce(`${record.name} 已删除。`)
+async function remove(v: DocumentVersion) {
+  if (!window.confirm('删除「' + v.name + '」和所有历史版本？删除后不可恢复。')) return
+  progress.value = '正在删除…'
+  try {
+    await api(root + '/' + v.materialId, 'DELETE')
+    source.value = undefined
+    await load()
+  } catch (e) { error.value = explain(e) }
+  finally { progress.value = '' }
 }
 </script>
 
 <template>
-  <div class="material-importer">
-    <p class="hint">支持 PDF / PPTX，单个文件不超过 20 MB、200 页/张。</p>
-
-    <div class="upload-row">
-      <input
-        id="material-file"
-        ref="fileInput"
-        class="visually-hidden"
-        type="file"
-        accept=".pdf,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation"
-        @change="onFileChange"
-      />
-      <label for="material-file" class="button-primary file-label">选择文件并解析</label>
-      <span class="samples-label">或用样例演示：</span>
-      <button
-        v-for="fixture in sampleFixtures"
-        :key="fixture.materialId"
-        class="text-action sample-link"
-        type="button"
-        @click="addSample(fixture)"
-      >
-        {{ fixture.name }}
-      </button>
-    </div>
-
-    <p v-if="error" class="error-text" role="alert">{{ error }}</p>
-
-    <ul v-if="materials.length" class="material-list" aria-label="已上传资料">
-      <li v-for="material in materials" :key="material.materialId" class="material-row">
-        <div class="material-main">
-          <div class="material-title">
-            <span class="kind-badge">{{ material.kind.toUpperCase() }}</span>
-            <strong>{{ material.name }}</strong>
-          </div>
-          <p class="material-meta">{{ formatSize(material.sizeBytes) }} · {{ material.pageCount }} {{ unitLabel(material) }}</p>
-
-          <p class="status-line" :class="statusClass(material.status)">
-            <span class="status-dot" aria-hidden="true"></span>
-            {{ statusLabel(material) }}
-          </p>
-
-          <template v-if="material.status === 'completed'">
-            <p v-if="material.availableSources.length" class="sources">
-              可用来源：{{ material.availableSources.map((p) => `第 ${p} ${unitLabel(material)}`).join('、') }}
-            </p>
-            <p v-if="material.failedPages.length" class="failed-pages">
-              失败{{ unitLabel(material) }}：{{ material.failedPages.map((p) => `第 ${p} ${unitLabel(material)}`).join('、') }}
-            </p>
-            <p v-if="material.warnings.length" class="warning-text">{{ material.warnings.join('；') }}</p>
-          </template>
-          <p v-if="material.status === 'failed' && material.reason" class="error-text">{{ material.reason }}</p>
-        </div>
-
-        <div class="material-actions">
-          <button v-if="material.status === 'failed'" class="button-secondary" type="button" @click="retry(material)">重试</button>
-          <button class="text-action" type="button" @click="remove(material)">删除</button>
-        </div>
-      </li>
-    </ul>
-    <p v-else class="workspace-empty">还没有资料，选择文件或用一个样例开始。</p>
-
-    <p class="visually-hidden" role="status" aria-live="polite">{{ liveMessage }}</p>
-  </div>
+  <p>支持 PDF、PPTX，单个文件不超过 20 MB、200 页或张。仅提取可复制的文字。</p>
+  <input hidden ref="picker" type="file" accept=".pdf,.pptx" @change="upload" />
+  <button class="button-primary" :disabled="!!progress" @click="choose()">选择文件并解析</button>
+  <span role="status"> {{ progress }}</span>
+  <p v-if="error" role="alert">{{ error }} <button class="text-action" @click="load">刷新列表</button></p>
+  <p v-else-if="!groups.length && !progress">还没有上传资料。</p>
+  <article v-for="list in groups" :key="list[0].materialId">
+    <h3>{{ list[0].name }}</h3>
+    <details v-for="(v,i) in list" :key="v.materialVersionId" :open="i===0">
+      <summary>版本 {{ v.revision }} · {{ i ? v.name + ' · ' : '' }}{{ v.pageCount }} {{ v.kind === 'pdf' ? '页' : '张' }} ·
+        {{ v.processingStatus === 'failed' ? '解析失败' : v.failedPages?.length ? '部分成功' : '解析完成' }}</summary>
+      <p v-if="v.reason">{{ v.reason }} 请重新选择文件。</p>
+      <p v-if="v.failedPages">未提取到文字的位置：{{ v.failedPages.join('、') }}</p>
+      <div v-if="v.availableSources" class="pages" aria-label="可用来源">
+        <button v-for="n in v.availableSources" :key="n" class="button-secondary" :disabled="!!progress" @click="view(v,n)">第 {{ n }} {{ v.kind === 'pdf' ? '页' : '张' }}</button>
+      </div>
+      <p v-if="source?.materialVersionId === v.materialVersionId" class="excerpt" role="status">{{ source.page }} · {{ source.text }}</p>
+      <a :href="'/api' + path(v) + '/file' + (v.kind === 'pdf' && source?.materialVersionId === v.materialVersionId ? '#page=' + source.page : '')" target="_blank" rel="noopener">查看或下载原件</a>
+    </details>
+    <button class="text-action" :disabled="!!progress" @click="choose(list[0].materialId)">更换文件并重新解析</button>
+    <button class="text-action" :disabled="!!progress" @click="remove(list[0])">删除资料</button>
+  </article>
 </template>
 
 <style scoped>
-.material-importer {
-  display: grid;
-  gap: 1rem;
-  max-inline-size: 46rem;
-}
-
-.hint,
-.material-meta,
-.sources,
-.failed-pages,
-.warning-text,
-.workspace-empty,
-.samples-label {
-  color: var(--color-muted);
-  font-size: 0.9rem;
-}
-
-.hint {
-  margin-block-end: 0.25rem;
-}
-
-.upload-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.6rem 0.9rem;
-}
-
-.sample-link {
-  font-size: 0.9rem;
-}
-
-.visually-hidden {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-input.visually-hidden:focus-visible + label {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 3px;
-}
-
-.error-text {
-  color: var(--color-danger);
-  font-size: 0.9rem;
-}
-
-.material-list {
-  margin: 0;
-  padding: 0;
-  border-block-start: 1px solid var(--color-rule);
-  list-style: none;
-}
-
-.material-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 1rem;
-  padding-block: 1.1rem;
-  border-block-end: 1px solid var(--color-rule);
-}
-
-.material-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.kind-badge {
-  padding: 0.05rem 0.4rem;
-  border: 1px solid var(--color-rule);
-  border-radius: var(--control-radius);
-  background: var(--color-accent-wash);
-  color: var(--color-accent);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
-
-.material-meta {
-  margin-block-start: 0.25rem;
-}
-
-.status-line {
-  display: flex;
-  align-items: center;
-  margin-block-start: 0.5rem;
-  font-weight: 650;
-}
-
-.status-dot {
-  inline-size: 0.55rem;
-  block-size: 0.55rem;
-  border-radius: 50%;
-  margin-inline-end: 0.4rem;
-  background: currentColor;
-}
-
-.status-uploading,
-.status-processing {
-  color: var(--color-muted);
-}
-
-.status-completed {
-  color: #2f6b3f;
-}
-
-.status-failed {
-  color: var(--color-danger);
-}
-
-.sources,
-.failed-pages {
-  margin-block-start: 0.4rem;
-}
-
-.warning-text {
-  margin-block-start: 0.4rem;
-}
-
-.material-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0.35rem;
-}
-
-.workspace-empty {
-  margin-block-start: 0.5rem;
-}
-
-@media (max-width: 32rem) {
-  .material-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .material-actions {
-    flex-direction: row;
-  }
-}
+article { margin-top: 1rem; border-top: 1px solid var(--color-rule); overflow-wrap: anywhere; }
+summary { cursor: pointer; padding-block: .65rem; }
+.pages { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: .75rem; max-height: 14rem; overflow: auto; }
+.excerpt { white-space: pre-wrap; background: var(--color-accent-wash); padding: 1rem; max-height: 20rem; overflow: auto; }
+.text-action { margin-right: 1rem; }
+a { color: var(--color-accent); }
 </style>

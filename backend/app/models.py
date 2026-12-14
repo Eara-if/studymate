@@ -1,4 +1,4 @@
-from sqlalchemy import false, Boolean, Date, DateTime, ForeignKey, Index, Integer, JSON, String, Text, text
+from sqlalchemy import LargeBinary, UniqueConstraint, false, Boolean, Date, DateTime, ForeignKey, Index, Integer, JSON, String, Text, text
 from sqlalchemy.orm import mapped_column
 
 from .db import Base
@@ -37,6 +37,19 @@ class Material(Base):
     owner_id = mapped_column(ForeignKey("users.id"), nullable=False)
     filename = mapped_column(String(200), nullable=False)
     content = mapped_column(Text, nullable=False)
+
+
+class MaterialVersion(Base):
+    __tablename__ = "material_versions"
+    __table_args__ = (UniqueConstraint("material_id", "revision", name="uq_material_revision"),)
+    id = mapped_column(String(64), primary_key=True)
+    material_id = mapped_column(ForeignKey("materials.id"), nullable=False)
+    revision = mapped_column(Integer, nullable=False)
+    filename = mapped_column(String(200), nullable=False)
+    created_at = mapped_column(DateTime(timezone=True), nullable=False)
+    original = mapped_column(LargeBinary, nullable=False)
+    pages = mapped_column(JSON, nullable=False)
+    outcome = mapped_column(JSON, nullable=False)
 
 
 class Practice(Base):

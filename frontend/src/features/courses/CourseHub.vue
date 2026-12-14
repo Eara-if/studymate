@@ -131,7 +131,7 @@ function remove(c: Course) {
         </template>
         <template v-else>
           <h2 id="workspace-title">课程资料</h2>
-          <MaterialImporter />
+          <MaterialImporter :key="activeCourse.courseId" :course-id="activeCourse.courseId" />
         </template>
       </section>
 
