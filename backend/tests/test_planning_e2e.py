@@ -11,10 +11,15 @@ from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
 
+from app.db import Base, database
 from app.main import app
+from app.models import Course
 from app.planning.models import AvailabilityWindow
 from app.planning.store import PlanStore, get_store
+from app.seed import issue_session, seed
 
 WEEK_START = date(2026, 1, 5)
 
@@ -25,12 +30,27 @@ def store() -> PlanStore:
 
 
 @pytest.fixture()
-def client(store: PlanStore) -> TestClient:
+def client(store: PlanStore, tmp_path) -> TestClient:
+    engine = create_engine("sqlite:///" + str(tmp_path / "planning-e2e.db"))
+    Base.metadata.create_all(engine)
+    with Session(engine) as db, db.begin():
+        seed(db)
+        db.add(Course(id="c1", title="测试课程", owner_id=None))
+        token = issue_session(db, "demo-a")
+
+    def use_test_db():
+        with Session(engine) as db:
+            yield db
+
     app.dependency_overrides[get_store] = lambda: store
+    app.dependency_overrides[database] = use_test_db
     try:
-        yield TestClient(app)
+        client = TestClient(app)
+        client.cookies.set("session", token)
+        yield client
     finally:
         app.dependency_overrides.clear()
+        engine.dispose()
 
 
 def _payload(budget_hours: float = 4) -> dict:
@@ -161,35 +181,26 @@ def test_projection_matches_confirmed_snapshot(client: TestClient) -> None:
     assert active["uncovered"] == confirmed["uncovered"]
 
 
-def test_restart_drops_state_and_reports_no_active_plan(store: PlanStore) -> None:
+def test_restart_drops_state_and_reports_no_active_plan(client: TestClient) -> None:
     """当前内存实现：重启后计划与确认事件丢失，需改用持久化存储才可回放。"""
 
-    client = TestClient(app)
-    app.dependency_overrides[get_store] = lambda: store
-    try:
-        draft = client.post("/api/courses/c1/plan-drafts", json=_payload()).json()
-        client.post(
-            f"/api/plan-drafts/{draft['draftId']}/confirm",
-            json={"expectedVersion": None, "submissionId": "restart-1"},
-            headers={"If-Match": "1"},
-        )
-        assert client.get("/api/courses/c1/active-plan").json()["hasActivePlan"] is True
-    finally:
-        app.dependency_overrides.clear()
+    draft = client.post("/api/courses/c1/plan-drafts", json=_payload()).json()
+    client.post(
+        f"/api/plan-drafts/{draft['draftId']}/confirm",
+        json={"expectedVersion": None, "submissionId": "restart-1"},
+        headers={"If-Match": "1"},
+    )
+    assert client.get("/api/courses/c1/active-plan").json()["hasActivePlan"] is True
 
     restarted = PlanStore()
     app.dependency_overrides[get_store] = lambda: restarted
-    try:
-        fresh = TestClient(app)
-        assert fresh.get("/api/courses/c1/active-plan").json()["hasActivePlan"] is False
-        missing = fresh.post(
-            f"/api/plan-drafts/{draft['draftId']}/confirm",
-            json={"expectedVersion": None, "submissionId": "restart-1"},
-            headers={"If-Match": "1"},
-        )
-        assert missing.status_code == 404, missing.text
-    finally:
-        app.dependency_overrides.clear()
+    assert client.get("/api/courses/c1/active-plan").json()["hasActivePlan"] is False
+    missing = client.post(
+        f"/api/plan-drafts/{draft['draftId']}/confirm",
+        json={"expectedVersion": None, "submissionId": "restart-1"},
+        headers={"If-Match": "1"},
+    )
+    assert missing.status_code == 404, missing.text
 
 
 def test_openapi_documents_camel_case_fields() -> None:

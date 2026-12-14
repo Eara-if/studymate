@@ -55,7 +55,7 @@ watch(() => props.courseId, () => {
 
 <template>
   <section aria-label="错题复习" :aria-busy="busy">
-    <h2>错题复习</h2>
+    <h2 id="review-title" tabindex="-1">错题复习</h2>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-else-if="!busy && !reviews.length">暂无复习任务。</p>
     <button v-if="error" class="text-action" :disabled="busy" @click="load">重新加载</button>

@@ -1,0 +1,686 @@
+{
+  "scenario": "SM-08 五环回放（sqlite 本地库）",
+  "executedAt": "2026-12-14T13:39:07+0800",
+  "baseUrl": "http://127.0.0.1:51744",
+  "steps": [
+    {
+      "ring": "鉴权",
+      "step": "未登录访问计划",
+      "request": "GET /api/courses/sample-course/active-plan",
+      "status": 401,
+      "note": "应 401",
+      "body": {
+        "detail": "Session required"
+      }
+    },
+    {
+      "ring": "课程",
+      "step": "列出课程",
+      "request": "GET /api/courses",
+      "status": 200,
+      "note": "",
+      "body": [
+        {
+          "courseId": "demo-a-course",
+          "title": "Private demo-a",
+          "personal": true
+        },
+        {
+          "courseId": "sample-course",
+          "title": "Sample course",
+          "personal": false
+        }
+      ]
+    },
+    {
+      "ring": "课程",
+      "step": "读取课程",
+      "request": "GET /api/courses/sample-course",
+      "status": 200,
+      "note": "",
+      "body": {
+        "courseId": "sample-course",
+        "title": "Sample course",
+        "personal": false
+      }
+    },
+    {
+      "ring": "资料",
+      "step": "读取本人资料",
+      "request": "GET /api/courses/demo-a-course/materials/demo-a-file/file",
+      "status": 200,
+      "note": "",
+      "body": "Synthetic file for demo-a"
+    },
+    {
+      "ring": "资料",
+      "step": "跨用户资料隔离",
+      "request": "GET /api/courses/demo-b-course/materials/demo-b-file/file",
+      "status": 404,
+      "note": "demo-a 读 demo-b 的文件应 404",
+      "body": {
+        "detail": "Course not found"
+      }
+    },
+    {
+      "ring": "练习",
+      "step": "提交错误答案",
+      "request": "POST /api/practice/submissions",
+      "status": 200,
+      "note": "",
+      "body": {
+        "submissionId": "sm08-wrong-1",
+        "attemptId": "5ea6d7293b194a019543468e49af849d",
+        "questionVersionId": "sample-v1",
+        "category": "verified",
+        "score": 0,
+        "maximum": 1,
+        "redoOf": null,
+        "reviewTaskId": "b2a84c631f714fc1ad581130d76c5b2c"
+      }
+    },
+    {
+      "ring": "练习",
+      "step": "同一 submissionId 重试",
+      "request": "POST /api/practice/submissions",
+      "status": 200,
+      "note": "应返回同一回执",
+      "body": {
+        "submissionId": "sm08-wrong-1",
+        "attemptId": "5ea6d7293b194a019543468e49af849d",
+        "questionVersionId": "sample-v1",
+        "category": "verified",
+        "score": 0,
+        "maximum": 1,
+        "redoOf": null,
+        "reviewTaskId": "b2a84c631f714fc1ad581130d76c5b2c"
+      }
+    },
+    {
+      "ring": "练习",
+      "step": "同 ID 不同内容",
+      "request": "POST /api/practice/submissions",
+      "status": 409,
+      "note": "应 409",
+      "body": {
+        "detail": "Submission ID already used"
+      }
+    },
+    {
+      "ring": "练习",
+      "step": "提交正确答案",
+      "request": "POST /api/practice/submissions",
+      "status": 200,
+      "note": "",
+      "body": {
+        "submissionId": "sm08-correct-1",
+        "attemptId": "49fccc15b4e44b09a93998415a14103b",
+        "questionVersionId": "sample-v1",
+        "category": "verified",
+        "score": 1,
+        "maximum": 1,
+        "redoOf": null
+      }
+    },
+    {
+      "ring": "复习",
+      "step": "读取复习任务",
+      "request": "GET /api/reviews?courseId=sample-course",
+      "status": 200,
+      "note": "",
+      "body": [
+        {
+          "taskId": "b2a84c631f714fc1ad581130d76c5b2c",
+          "courseId": "sample-course",
+          "knowledgePoint": "sample-topic",
+          "originalDue": "2026-12-15",
+          "due": "2026-12-15",
+          "status": "open",
+          "streak": 0
+        }
+      ]
+    },
+    {
+      "ring": "复习",
+      "step": "跨天推迟任务",
+      "request": "POST /api/reviews/b2a84c631f714fc1ad581130d76c5b2c/actions",
+      "status": 200,
+      "note": "仍在 7 天内允许推迟",
+      "body": {
+        "taskId": "b2a84c631f714fc1ad581130d76c5b2c",
+        "courseId": "sample-course",
+        "knowledgePoint": "sample-topic",
+        "originalDue": "2026-12-15",
+        "due": "2026-12-17",
+        "status": "open",
+        "streak": 0
+      }
+    },
+    {
+      "ring": "复习",
+      "step": "推迟超出七天",
+      "request": "POST /api/reviews/b2a84c631f714fc1ad581130d76c5b2c/actions",
+      "status": 422,
+      "note": "应 422",
+      "body": {
+        "detail": "New date must be within the next seven days"
+      }
+    },
+    {
+      "ring": "复习",
+      "step": "标记已回顾",
+      "request": "POST /api/reviews/b2a84c631f714fc1ad581130d76c5b2c/actions",
+      "status": 200,
+      "note": "",
+      "body": {
+        "taskId": "b2a84c631f714fc1ad581130d76c5b2c",
+        "courseId": "sample-course",
+        "knowledgePoint": "sample-topic",
+        "originalDue": "2026-12-15",
+        "due": "2026-12-17",
+        "status": "completed",
+        "streak": 0
+      }
+    },
+    {
+      "ring": "复习",
+      "step": "复查任务列表",
+      "request": "GET /api/reviews?courseId=sample-course",
+      "status": 200,
+      "note": "",
+      "body": [
+        {
+          "taskId": "7651cc19138847779804769f27802866",
+          "courseId": "sample-course",
+          "knowledgePoint": "sample-topic",
+          "originalDue": "2026-12-15",
+          "due": "2026-12-15",
+          "status": "open",
+          "streak": 0
+        },
+        {
+          "taskId": "b2a84c631f714fc1ad581130d76c5b2c",
+          "courseId": "sample-course",
+          "knowledgePoint": "sample-topic",
+          "originalDue": "2026-12-15",
+          "due": "2026-12-17",
+          "status": "completed",
+          "streak": 0
+        }
+      ]
+    },
+    {
+      "ring": "复习",
+      "step": "只看到期任务",
+      "request": "GET /api/reviews?courseId=sample-course&dueOnly=true",
+      "status": 200,
+      "note": "",
+      "body": []
+    },
+    {
+      "ring": "计划",
+      "step": "生成草案",
+      "request": "POST /api/courses/sample-course/plan-drafts",
+      "status": 201,
+      "note": "",
+      "body": {
+        "draftId": "8ab7dd501f744b84b72d571d3ca5f721",
+        "courseId": "sample-course",
+        "status": "draft",
+        "draftRevision": 1,
+        "baseActivePlanVersionId": null,
+        "dataRevision": "data-1",
+        "policyVersion": "policy-greedy-1",
+        "weekStart": "2026-12-21",
+        "capacityMinutes": 300,
+        "bufferMinutes": 60,
+        "scheduledMinutes": 81,
+        "tasks": [
+          {
+            "taskId": "b2a84c631f714fc1ad581130d76c5b2c",
+            "date": "2026-12-21",
+            "start": "20:00",
+            "end": "20:15",
+            "kind": "review",
+            "topic": "sample-topic",
+            "estimatedMinutes": 15,
+            "reason": "到期复习，原定 2026-12-21",
+            "originalDueDate": "2026-12-21"
+          },
+          {
+            "taskId": "content-weak-sample-topic",
+            "date": "2026-12-21",
+            "start": "20:15",
+            "end": "20:45",
+            "kind": "weak",
+            "topic": "sample-topic",
+            "estimatedMinutes": 30,
+            "reason": "薄弱知识点",
+            "originalDueDate": null
+          },
+          {
+            "taskId": "practice-2026-12-21",
+            "date": "2026-12-21",
+            "start": "20:45",
+            "end": "21:21",
+            "kind": "practice",
+            "topic": "错题处理",
+            "estimatedMinutes": 36,
+            "reason": "错题处理练习组：15 题初始估时约 36 分钟，每天最多一组",
+            "originalDueDate": null
+          }
+        ],
+        "uncovered": [],
+        "warnings": [
+          "可用时段合计 90 分钟，少于每周预算 300 分钟；不足部分的任务会标为本周未覆盖"
+        ]
+      }
+    },
+    {
+      "ring": "计划",
+      "step": "编辑草案",
+      "request": "PATCH /api/plan-drafts/8ab7dd501f744b84b72d571d3ca5f721",
+      "status": 200,
+      "note": "",
+      "body": {
+        "draftId": "8ab7dd501f744b84b72d571d3ca5f721",
+        "courseId": "sample-course",
+        "status": "draft",
+        "draftRevision": 2,
+        "baseActivePlanVersionId": null,
+        "dataRevision": "data-1",
+        "policyVersion": "policy-greedy-1",
+        "weekStart": "2026-12-21",
+        "capacityMinutes": 300,
+        "bufferMinutes": 60,
+        "scheduledMinutes": 81,
+        "tasks": [
+          {
+            "taskId": "b2a84c631f714fc1ad581130d76c5b2c",
+            "date": "2026-12-21",
+            "start": "20:00",
+            "end": "20:15",
+            "kind": "review",
+            "topic": "sample-topic",
+            "estimatedMinutes": 15,
+            "reason": "到期复习，原定 2026-12-21",
+            "originalDueDate": "2026-12-21"
+          },
+          {
+            "taskId": "content-weak-sample-topic",
+            "date": "2026-12-21",
+            "start": "20:15",
+            "end": "20:45",
+            "kind": "weak",
+            "topic": "sample-topic",
+            "estimatedMinutes": 30,
+            "reason": "薄弱知识点",
+            "originalDueDate": null
+          },
+          {
+            "taskId": "practice-2026-12-21",
+            "date": "2026-12-21",
+            "start": "20:45",
+            "end": "21:21",
+            "kind": "practice",
+            "topic": "错题处理",
+            "estimatedMinutes": 36,
+            "reason": "错题处理练习组：15 题初始估时约 36 分钟，每天最多一组",
+            "originalDueDate": null
+          }
+        ],
+        "uncovered": [],
+        "warnings": [
+          "可用时段合计 90 分钟，少于每周预算 300 分钟；不足部分的任务会标为本周未覆盖"
+        ]
+      }
+    },
+    {
+      "ring": "计划",
+      "step": "旧草案版本再确认",
+      "request": "POST /api/plan-drafts/8ab7dd501f744b84b72d571d3ca5f721/confirm",
+      "status": 412,
+      "note": "应 412",
+      "body": {
+        "detail": {
+          "code": "E_DRAFT_REVISION_STALE",
+          "message": "草案已被其他操作修改，请刷新后再试"
+        }
+      }
+    },
+    {
+      "ring": "计划",
+      "step": "确认计划",
+      "request": "POST /api/plan-drafts/8ab7dd501f744b84b72d571d3ca5f721/confirm",
+      "status": 201,
+      "note": "",
+      "body": {
+        "planVersionId": 1,
+        "courseId": "sample-course",
+        "draftId": "8ab7dd501f744b84b72d571d3ca5f721",
+        "supersededPlanVersionId": null,
+        "expectedVersion": null,
+        "dataRevision": "data-1",
+        "policyVersion": "policy-greedy-1",
+        "tasks": [
+          {
+            "taskId": "b2a84c631f714fc1ad581130d76c5b2c",
+            "date": "2026-12-21",
+            "start": "20:00",
+            "end": "20:15",
+            "kind": "review",
+            "topic": "sample-topic",
+            "estimatedMinutes": 15,
+            "reason": "到期复习，原定 2026-12-21",
+            "originalDueDate": "2026-12-21"
+          },
+          {
+            "taskId": "content-weak-sample-topic",
+            "date": "2026-12-21",
+            "start": "20:15",
+            "end": "20:45",
+            "kind": "weak",
+            "topic": "sample-topic",
+            "estimatedMinutes": 30,
+            "reason": "薄弱知识点",
+            "originalDueDate": null
+          },
+          {
+            "taskId": "practice-2026-12-21",
+            "date": "2026-12-21",
+            "start": "20:45",
+            "end": "21:21",
+            "kind": "practice",
+            "topic": "错题处理",
+            "estimatedMinutes": 36,
+            "reason": "错题处理练习组：15 题初始估时约 36 分钟，每天最多一组",
+            "originalDueDate": null
+          }
+        ],
+        "uncovered": [],
+        "confirmedAt": "2026-12-14T05:39:06.207739Z",
+        "submissionId": "sm08-confirm-1",
+        "replay": false
+      }
+    },
+    {
+      "ring": "计划",
+      "step": "生成第二份草案",
+      "request": "POST /api/courses/sample-course/plan-drafts",
+      "status": 201,
+      "note": "",
+      "body": {
+        "draftId": "ebe33f06c61a4fc8a2275bfa05a0216d",
+        "courseId": "sample-course",
+        "status": "draft",
+        "draftRevision": 1,
+        "baseActivePlanVersionId": 1,
+        "dataRevision": "data-1",
+        "policyVersion": "policy-greedy-1",
+        "weekStart": "2026-12-21",
+        "capacityMinutes": 300,
+        "bufferMinutes": 60,
+        "scheduledMinutes": 81,
+        "tasks": [
+          {
+            "taskId": "b2a84c631f714fc1ad581130d76c5b2c",
+            "date": "2026-12-21",
+            "start": "20:00",
+            "end": "20:15",
+            "kind": "review",
+            "topic": "sample-topic",
+            "estimatedMinutes": 15,
+            "reason": "到期复习，原定 2026-12-21",
+            "originalDueDate": "2026-12-21"
+          },
+          {
+            "taskId": "content-weak-sample-topic",
+            "date": "2026-12-21",
+            "start": "20:15",
+            "end": "20:45",
+            "kind": "weak",
+            "topic": "sample-topic",
+            "estimatedMinutes": 30,
+            "reason": "薄弱知识点",
+            "originalDueDate": null
+          },
+          {
+            "taskId": "practice-2026-12-21",
+            "date": "2026-12-21",
+            "start": "20:45",
+            "end": "21:21",
+            "kind": "practice",
+            "topic": "错题处理",
+            "estimatedMinutes": 36,
+            "reason": "错题处理练习组：15 题初始估时约 36 分钟，每天最多一组",
+            "originalDueDate": null
+          }
+        ],
+        "uncovered": [],
+        "warnings": [
+          "可用时段合计 90 分钟，少于每周预算 300 分钟；不足部分的任务会标为本周未覆盖"
+        ]
+      }
+    },
+    {
+      "ring": "计划",
+      "step": "现行版本冲突",
+      "request": "POST /api/plan-drafts/ebe33f06c61a4fc8a2275bfa05a0216d/confirm",
+      "status": 409,
+      "note": "应 409",
+      "body": {
+        "detail": {
+          "code": "E_PLAN_VERSION_CONFLICT",
+          "message": "现行计划已被更新，请刷新后重新确认"
+        }
+      }
+    },
+    {
+      "ring": "计划",
+      "step": "新版本替换在用计划",
+      "request": "POST /api/plan-drafts/ebe33f06c61a4fc8a2275bfa05a0216d/confirm",
+      "status": 201,
+      "note": "",
+      "body": {
+        "planVersionId": 2,
+        "courseId": "sample-course",
+        "draftId": "ebe33f06c61a4fc8a2275bfa05a0216d",
+        "supersededPlanVersionId": 1,
+        "expectedVersion": 1,
+        "dataRevision": "data-1",
+        "policyVersion": "policy-greedy-1",
+        "tasks": [
+          {
+            "taskId": "b2a84c631f714fc1ad581130d76c5b2c",
+            "date": "2026-12-21",
+            "start": "20:00",
+            "end": "20:15",
+            "kind": "review",
+            "topic": "sample-topic",
+            "estimatedMinutes": 15,
+            "reason": "到期复习，原定 2026-12-21",
+            "originalDueDate": "2026-12-21"
+          },
+          {
+            "taskId": "content-weak-sample-topic",
+            "date": "2026-12-21",
+            "start": "20:15",
+            "end": "20:45",
+            "kind": "weak",
+            "topic": "sample-topic",
+            "estimatedMinutes": 30,
+            "reason": "薄弱知识点",
+            "originalDueDate": null
+          },
+          {
+            "taskId": "practice-2026-12-21",
+            "date": "2026-12-21",
+            "start": "20:45",
+            "end": "21:21",
+            "kind": "practice",
+            "topic": "错题处理",
+            "estimatedMinutes": 36,
+            "reason": "错题处理练习组：15 题初始估时约 36 分钟，每天最多一组",
+            "originalDueDate": null
+          }
+        ],
+        "uncovered": [],
+        "confirmedAt": "2026-12-14T05:39:06.247826Z",
+        "submissionId": "sm08-confirm-replace",
+        "replay": false
+      }
+    },
+    {
+      "ring": "计划",
+      "step": "已确认草案再次确认",
+      "request": "POST /api/plan-drafts/ebe33f06c61a4fc8a2275bfa05a0216d/confirm",
+      "status": 409,
+      "note": "应 409 E_DRAFT_NOT_DRAFT",
+      "body": {
+        "detail": {
+          "code": "E_DRAFT_NOT_DRAFT",
+          "message": "该草案已处理，不能再次编辑"
+        }
+      }
+    },
+    {
+      "ring": "计划",
+      "step": "读取在用计划",
+      "request": "GET /api/courses/sample-course/active-plan",
+      "status": 200,
+      "note": "",
+      "body": {
+        "courseId": "sample-course",
+        "hasActivePlan": true,
+        "planVersionId": 2,
+        "dataRevision": "data-1",
+        "policyVersion": "policy-greedy-1",
+        "tasks": [
+          {
+            "taskId": "b2a84c631f714fc1ad581130d76c5b2c",
+            "date": "2026-12-21",
+            "start": "20:00",
+            "end": "20:15",
+            "kind": "review",
+            "topic": "sample-topic",
+            "estimatedMinutes": 15,
+            "reason": "到期复习，原定 2026-12-21",
+            "originalDueDate": "2026-12-21"
+          },
+          {
+            "taskId": "content-weak-sample-topic",
+            "date": "2026-12-21",
+            "start": "20:15",
+            "end": "20:45",
+            "kind": "weak",
+            "topic": "sample-topic",
+            "estimatedMinutes": 30,
+            "reason": "薄弱知识点",
+            "originalDueDate": null
+          },
+          {
+            "taskId": "practice-2026-12-21",
+            "date": "2026-12-21",
+            "start": "20:45",
+            "end": "21:21",
+            "kind": "practice",
+            "topic": "错题处理",
+            "estimatedMinutes": 36,
+            "reason": "错题处理练习组：15 题初始估时约 36 分钟，每天最多一组",
+            "originalDueDate": null
+          }
+        ],
+        "uncovered": []
+      }
+    },
+    {
+      "ring": "周报",
+      "step": "周报接口探测",
+      "request": "GET /api/reports",
+      "status": 404,
+      "note": "SM-05 未合入，预期 404",
+      "body": {
+        "detail": "Not Found"
+      }
+    },
+    {
+      "ring": "重启",
+      "step": "重启后读取复习任务",
+      "request": "GET /api/reviews?courseId=sample-course",
+      "status": 200,
+      "note": "重启前 2 条",
+      "body": [
+        {
+          "taskId": "7651cc19138847779804769f27802866",
+          "courseId": "sample-course",
+          "knowledgePoint": "sample-topic",
+          "originalDue": "2026-12-15",
+          "due": "2026-12-15",
+          "status": "open",
+          "streak": 0
+        },
+        {
+          "taskId": "b2a84c631f714fc1ad581130d76c5b2c",
+          "courseId": "sample-course",
+          "knowledgePoint": "sample-topic",
+          "originalDue": "2026-12-15",
+          "due": "2026-12-17",
+          "status": "completed",
+          "streak": 0
+        }
+      ]
+    },
+    {
+      "ring": "重启",
+      "step": "重启后读取在用计划",
+      "request": "GET /api/courses/sample-course/active-plan",
+      "status": 200,
+      "note": "计划存储仍在内存，重启后应无在用计划（已知限制）",
+      "body": {
+        "courseId": "sample-course",
+        "hasActivePlan": false,
+        "planVersionId": null,
+        "dataRevision": null,
+        "policyVersion": null,
+        "tasks": [],
+        "uncovered": []
+      }
+    },
+    {
+      "ring": "重启",
+      "step": "重启后读取资料",
+      "request": "GET /api/courses/demo-a-course/materials/demo-a-file/file",
+      "status": 200,
+      "note": "",
+      "body": "Synthetic file for demo-a"
+    }
+  ],
+  "databaseFacts": {
+    "courses": 3,
+    "attempts": 2,
+    "grades": 2,
+    "receipts": 2,
+    "reviewTasks": 2,
+    "events": 4
+  },
+  "restart": {
+    "reviews": {
+      "before": 2,
+      "after": 2
+    },
+    "planVersionId": null,
+    "planStorage": "in-memory",
+    "material": "一致",
+    "anonymousAfterRestart": 401
+  },
+  "rings": {
+    "鉴权": "计划接口已要求会话并做课程归属校验",
+    "课程": "已接通",
+    "资料": "已接通读取与隔离；上传接口尚未提供",
+    "练习": "已接通提交、重试、同 ID 冲突与重做",
+    "复习": "已接通列表、到期筛选、跨天推迟、完成与后续任务",
+    "计划": "已接通草案、编辑、确认、412/409、版本替换与在用计划",
+    "重启": "同一 sqlite 库换进程后资料、复习与在用计划一致",
+    "周报": "未接通（SM-05 未合入，GET /api/reports 返回 404）"
+  }
+}
