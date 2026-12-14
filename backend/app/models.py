@@ -9,6 +9,21 @@ class User(Base):
     id = mapped_column(String(64), primary_key=True)
 
 
+class Account(Base):
+    __tablename__ = "accounts"
+    user_id = mapped_column(ForeignKey("users.id"), primary_key=True)
+    email = mapped_column(String(320), nullable=False, unique=True)
+    password_hash = mapped_column(String(255), nullable=False)
+
+
+class EmailLink(Base):
+    __tablename__ = "email_links"
+    digest = mapped_column(String(64), primary_key=True)
+    email = mapped_column(String(320), nullable=False)
+    purpose = mapped_column(String(16), nullable=False)
+    expires_at = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class LoginSession(Base):
     __tablename__ = "sessions"
     digest = mapped_column(String(64), primary_key=True)

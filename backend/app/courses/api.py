@@ -6,7 +6,7 @@ from typing import Annotated
 from sqlalchemy import select
 
 from ..access import CurrentUser, DB, accessible_course, course_summary, token_digest
-from ..models import Course, Enrollment, LoginSession, User
+from ..models import Account, Course, Enrollment, LoginSession, User
 
 router = APIRouter(prefix="/api", tags=["catalog"])
 
@@ -24,8 +24,9 @@ def sign_in(body: SessionInput, db: DB, response: Response):
 
 
 @router.get("/session")
-def identity(user: CurrentUser):
-    return {"userId": user}
+def identity(user: CurrentUser, db: DB):
+    account = db.get(Account, user)
+    return {"userId": user, "displayName": account.email.split("@")[0] if account else user}
 
 
 @router.delete("/session")

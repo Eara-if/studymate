@@ -42,6 +42,18 @@ def seed(db: Session):
             db.merge(PracticeItem(practice_id=user + "-practice", question_id=f"sample-v{i}"))
 
 
+def ensure_practice(db: Session, user_id: str):
+    """Reuse the seeded public question bank, never another student's attempts."""
+    if not db.get(Course, "sample-course"):
+        return
+    practice_id = user_id + "-practice"
+    db.add(Practice(id=practice_id, course_id="sample-course", user_id=user_id))
+    db.flush()
+    for i in range(1, len(ITEMS) + 1):
+        if db.get(QuestionVersion, f"sample-v{i}"):
+            db.add(PracticeItem(practice_id=practice_id, question_id=f"sample-v{i}"))
+
+
 def issue_session(db: Session, user_id: str) -> str:
     token = token_urlsafe(32)
     db.add(LoginSession(digest=token_digest(token), user_id=user_id,

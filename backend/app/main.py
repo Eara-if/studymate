@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 
+from .accounts import router as accounts_router
 from .community.api import router as community_router
 from .materials.api import router as materials_router
 from .courses.api import router as catalog_router
@@ -18,6 +19,7 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 app.include_router(access_router)
+app.include_router(accounts_router)
 app.include_router(catalog_router)
 app.include_router(materials_router)
 app.include_router(community_router)
