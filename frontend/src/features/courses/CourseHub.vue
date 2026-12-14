@@ -1,77 +1,91 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
-import { courseNameLimit, presetCourse, readCoursePreview, saveCoursePreview } from './samples'
+import { computed, nextTick, onMounted, ref } from 'vue'
+import { api, explain } from '../../api'
 import MaterialImporter from '../materials/MaterialImporter.vue'
 import PracticeRunner from '../practice/PracticeRunner.vue'
 import PlanningPage from '../planning/PlanningPage.vue'
 import ReviewQueue from '../review/ReviewQueue.vue'
 
-type OpenCourse = { kind: 'preset' | 'personal'; name: string }
-type CourseSection = 'content' | 'planning' | 'review'
-
-const preview = ref(readCoursePreview())
-const activeCourse = ref<OpenCourse | null>(null)
-const activeSection = ref<CourseSection>('content')
+type Course = { courseId: string; title: string; personal: boolean; selected: boolean }
+type Section = 'content' | 'planning' | 'review'
+defineProps<{ userId: string }>()
+const topics: Record<string, string[]> = {
+  'sample-course': ['函数与极限', '导数与微分', '不定积分'],
+  physics: ['运动学', '力与能量', '电磁学'],
+  'data-structures': ['线性表', '树与图', '排序与查找'],
+}
+const courses = ref<Course[]>([])
+const activeCourse = ref<Course | null>(null)
+const activeSection = ref<Section>('content')
+const pageTitle = ref<HTMLElement>()
 const draft = ref('')
 const error = ref('')
-const pageTitle = ref<HTMLElement | null>(null)
-const courseNameInput = ref<HTMLInputElement | null>(null)
+const busy = ref(false)
+const selected = computed(() => courses.value.filter(c => c.selected))
+const catalog = computed(() => courses.value.filter(c => !c.selected))
+const title = (c: Course) => c.courseId === 'sample-course' ? '高等数学' : c.title
 
-async function openCourse(course: OpenCourse | null) {
+async function openCourse(course: Course | null) {
   activeCourse.value = course
   activeSection.value = 'content'
   await nextTick()
   pageTitle.value?.focus()
 }
 
-async function openSection(section: CourseSection) {
+async function openSection(section: Section) {
   activeSection.value = section
   await nextTick()
-  const focusTarget =
-    section === 'content'
-      ? pageTitle.value
-      : document.getElementById(section === 'planning' ? 'planning-title' : 'review-title')
-  focusTarget?.focus()
+  if (section === 'content') pageTitle.value?.focus()
+  else document.getElementById(section + '-title')?.focus()
 }
 
-function selectPresetCourse() {
-  if (!preview.value.selectedPreset) {
-    preview.value.selectedPreset = true
-    saveCoursePreview(preview.value)
-  }
-  return openCourse({ kind: 'preset', name: presetCourse.name })
-}
-
-function createPersonalCourse() {
+async function update(action?: () => Promise<void>) {
+  if (busy.value) return
+  busy.value = true
   error.value = ''
-  const name = draft.value.trim()
-  if (!name) {
-    error.value = '请输入课程名称。'
-  } else if (name.length > courseNameLimit) {
-    error.value = `课程名称最多 ${courseNameLimit} 个字符。`
-  } else if (preview.value.personalCourses.some((course) => course.toLowerCase() === name.toLowerCase())) {
-    error.value = '已有同名的个人课程，可以从课程目录进入。'
-  }
+  try {
+    await action?.()
+    courses.value = await api<Course[]>('/courses')
+  } catch (e) { error.value = explain(e) }
+  finally { busy.value = false }
+}
+onMounted(() => update())
 
-  if (error.value) {
-    courseNameInput.value?.focus()
-    return
-  }
-
-  preview.value.personalCourses.push(name)
-  saveCoursePreview(preview.value)
-  draft.value = ''
-  return openCourse({ kind: 'personal', name })
+function create() {
+  if (!draft.value.trim()) { error.value = '请输入课程名称。'; return }
+  update(async () => {
+    const course = await api<Course>('/courses', 'POST', { title: draft.value.trim() })
+    draft.value = ''
+    await openCourse(course)
+  })
+}
+function rename(c: Course) {
+  const name = window.prompt('新的课程名称（最多 60 字）', c.title)
+  if (name === null || name.trim() === c.title) return
+  if (!name.trim() || name.trim().length > 60) { error.value = '请输入 1 至 60 字的课程名称。'; return }
+  update(async () => { await api('/courses/' + c.courseId, 'PATCH', { title: name.trim() }) })
+}
+function select(c: Course) {
+  if (c.selected && !window.confirm('确定移除「' + title(c) + '」？学习记录将保留。')) return
+  update(async () => {
+    await api('/courses/' + c.courseId + '/selection?selected=' + !c.selected, 'PUT')
+    if (!c.selected) await openCourse(c)
+  })
+}
+function remove(c: Course) {
+  if (window.confirm('确定删除「' + c.title + '」？课程与资料将无法访问，历史记录保留。'))
+    update(async () => { await api('/courses/' + c.courseId, 'DELETE') })
 }
 </script>
 
 <template>
   <main id="main-content" class="course-hub page-width" tabindex="-1">
+    <p v-if="error" role="alert" class="error-text">{{ error }} <button class="text-action" @click="update()">重新加载</button></p>
     <template v-if="activeCourse">
       <button class="text-action back-link" type="button" @click="openCourse(null)">← 返回我的课程</button>
       <header class="page-heading">
-        <p class="course-type">{{ activeCourse.kind === 'preset' ? '预置课程 · 只读内容' : '个人课程' }}</p>
-        <h1 ref="pageTitle" tabindex="-1">{{ activeCourse.name }}</h1>
+        <p class="course-type">{{ !activeCourse.personal ? '预置课程 · 只读内容' : '个人课程' }}</p>
+        <h1 ref="pageTitle" tabindex="-1">{{ title(activeCourse) }}</h1>
       </header>
 
       <nav class="workspace-nav" aria-label="课程工作区">
@@ -82,7 +96,7 @@ function createPersonalCourse() {
           :aria-current="activeSection === 'content' ? 'page' : undefined"
           @click="openSection('content')"
         >
-          {{ activeCourse.kind === 'preset' ? '课程内容' : '课程资料' }}
+          {{ !activeCourse.personal ? '课程内容' : '课程资料' }}
         </button>
         <button
           type="button"
@@ -104,15 +118,15 @@ function createPersonalCourse() {
         </button>
       </nav>
 
-      <PlanningPage v-if="activeSection === 'planning'" :course-id="activeCourse.name" />
+      <PlanningPage v-if="activeSection === 'planning'" :course-id="activeCourse.courseId" />
 
-      <ReviewQueue v-else-if="activeSection === 'review'" :course-id="activeCourse.name" />
+      <ReviewQueue v-else-if="activeSection === 'review'" :course-id="activeCourse.courseId" />
 
       <section v-else class="workspace" aria-labelledby="workspace-title">
-        <template v-if="activeCourse.kind === 'preset'">
+        <template v-if="!activeCourse.personal">
           <h2 id="workspace-title">课程内容</h2>
           <ul class="topic-list">
-            <li v-for="topic in presetCourse.topics" :key="topic">{{ topic }}</li>
+            <li v-for="topic in topics[activeCourse.courseId]" :key="topic">{{ topic }}</li>
           </ul>
         </template>
         <template v-else>
@@ -127,66 +141,43 @@ function createPersonalCourse() {
       </section>
     </template>
 
+
     <template v-else>
       <header class="page-heading page-heading--catalog">
         <h1 ref="pageTitle" tabindex="-1">我的课程</h1>
-        <p class="course-count">已选 {{ preview.personalCourses.length + Number(preview.selectedPreset) }} 门</p>
+        <span class="course-count" role="status">{{ busy ? '正在同步…' : '已选 ' + selected.length + ' 门' }}</span>
       </header>
-
       <div class="course-layout">
-        <section aria-labelledby="catalog-title">
-          <h2 id="catalog-title">课程目录</h2>
-          <ul class="catalog">
-            <li class="course-row">
-              <div>
-                <p class="course-type">预置课程</p>
-                <h3>{{ presetCourse.name }}</h3>
-                <p class="course-description">{{ presetCourse.topics.join(' · ') }}</p>
-              </div>
-              <button
-                class="button-secondary course-action"
-                type="button"
-                :aria-label="(preview.selectedPreset ? '进入' : '选用并进入') + presetCourse.name"
-                @click="selectPresetCourse"
-              >
-                {{ preview.selectedPreset ? '进入' : '选用并进入' }}
-              </button>
-            </li>
-            <li v-for="name in preview.personalCourses" :key="name" class="course-row">
-              <div>
-                <p class="course-type">个人课程</p>
-                <h3>{{ name }}</h3>
-              </div>
-              <button
-                class="button-secondary course-action"
-                type="button"
-                :aria-label="'进入' + name"
-                @click="openCourse({ kind: 'personal', name })"
-              >
-                进入
-              </button>
-            </li>
-          </ul>
-        </section>
-
-        <section class="course-create" aria-labelledby="create-title">
-          <h2 id="create-title">新建个人课程</h2>
-          <form class="course-form" novalidate @submit.prevent="createPersonalCourse">
+        <div>
+          <section v-for="(list, i) in [selected, catalog]" :key="i">
+            <h2>{{ i ? '可选课程' : '继续学习' }}</h2>
+            <p v-if="!list.length && !busy" class="workspace-empty">{{ i ? '已加入全部预置课程。' : '选择一门预置课程，或创建自己的课程。' }}</p>
+            <ul class="catalog">
+              <li v-for="c in list" :key="c.courseId" class="course-row">
+                <div>
+                  <p class="course-type">{{ c.personal ? '个人课程' : '预置课程' }}</p>
+                  <h3>{{ title(c) }}</h3>
+                  <p class="course-description">{{ topics[c.courseId]?.join(' · ') }}</p>
+                </div>
+                <div class="actions">
+                  <button v-if="c.selected" class="button-primary" :disabled="busy" @click="openCourse(c)">进入课程</button>
+                  <button v-if="!c.personal" :class="c.selected ? 'text-action' : 'button-secondary'" :disabled="busy" @click="select(c)">{{ c.selected ? '移除' : '加入课程' }}</button>
+                  <template v-else>
+                    <button class="text-action" :disabled="busy" @click="rename(c)">重命名</button>
+                    <button class="text-action" :disabled="busy" @click="remove(c)">删除</button>
+                  </template>
+                </div>
+              </li>
+            </ul>
+          </section>
+        </div>
+        <section class="course-create">
+          <h2>新建个人课程</h2>
+          <p class="course-description">上传自己的课件，按页整理学习资料。</p>
+          <form class="course-form" @submit.prevent="create">
             <label for="course-name">课程名称</label>
-            <input
-              id="course-name"
-              ref="courseNameInput"
-              v-model="draft"
-              type="text"
-              placeholder="例如 数据结构"
-              :maxlength="courseNameLimit"
-              :aria-invalid="!!error"
-              :aria-describedby="error ? 'name-error' : undefined"
-              required
-              @input="error = ''"
-            />
-            <p v-if="error" id="name-error" class="error-text" role="alert">{{ error }}</p>
-            <button class="button-primary" type="submit">创建课程</button>
+            <input id="course-name" v-model="draft" maxlength="60" required placeholder="例如，线性代数" />
+            <button class="button-primary" :disabled="busy">创建并进入</button>
           </form>
         </section>
       </div>
@@ -195,6 +186,9 @@ function createPersonalCourse() {
 </template>
 
 <style scoped>
+.actions { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; }
+section + section { margin-top: 2rem; }
+@media (max-width: 36rem) { .catalog .course-row { grid-template-columns: 1fr; } }
 .course-hub {
   padding-block: clamp(2rem, 6vw, 4.75rem);
 }

@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, JSON, String, Text, text
+from sqlalchemy import false, Boolean, Date, DateTime, ForeignKey, Index, Integer, JSON, String, Text, text
 from sqlalchemy.orm import mapped_column
 
 from .db import Base
@@ -16,7 +16,14 @@ class LoginSession(Base):
     expires_at = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class Enrollment(Base):
+    __tablename__ = "enrollments"
+    user_id = mapped_column(ForeignKey("users.id"), primary_key=True)
+    course_id = mapped_column(ForeignKey("courses.id"), primary_key=True)
+
+
 class Course(Base):
+    archived = mapped_column(Boolean, nullable=False, server_default=false())
     __tablename__ = "courses"
     id = mapped_column(String(64), primary_key=True)
     title = mapped_column(String(200), nullable=False)

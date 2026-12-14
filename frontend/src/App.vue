@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { api, explain, RequestError } from './api'
 import studymateMark from './assets/studymate-mark.svg'
 import CourseHub from './features/courses/CourseHub.vue'
 import CommunityPanel from './features/community/CommunityPanel.vue'
@@ -18,7 +19,29 @@ async function checkHealth() {
   }
 }
 
-onMounted(checkHealth)
+const user = ref('')
+const token = ref('')
+const busy = ref(false)
+const error = ref('')
+async function authenticate(action: 'check' | 'login' | 'logout') {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    if (action === 'logout') {
+      await api('/session', 'DELETE')
+      user.value = ''
+      view.value = 'courses'
+    } else {
+      const me = await api<{userId:string}>('/session', action === 'login' ? 'POST' : 'GET',
+        action === 'login' ? { token: token.value.trim() } : undefined)
+      user.value = me.userId
+    }
+  } catch (e) {
+    if (!(action === 'check' && e instanceof RequestError && e.status === 401)) error.value = explain(e)
+  } finally { busy.value = false; token.value = '' }
+}
+onMounted(() => { checkHealth(); authenticate('check') })
 </script>
 
 <template>
@@ -30,15 +53,25 @@ onMounted(checkHealth)
           <img :src="studymateMark" alt="" width="32" height="28" />
           <span>StudyMate</span>
         </div>
-        <nav class="site-nav" aria-label="主导航">
+        <nav v-if="user" class="site-nav" aria-label="主导航">
           <button type="button" :class="{ 'nav-active': view === 'courses' }" :aria-current="view === 'courses' ? 'page' : undefined" @click="view = 'courses'">课程</button>
           <button type="button" :class="{ 'nav-active': view === 'community' }" :aria-current="view === 'community' ? 'page' : undefined" @click="view = 'community'">社群</button>
         </nav>
-        <span class="preview-label">本地样例</span>
+        <button v-if="user" class="text-action" :disabled="busy" @click="authenticate('logout')">{{ user }} · 退出登录</button>
       </div>
     </header>
 
-    <CourseHub v-if="view === 'courses'" />
+    <p v-if="error" role="alert" class="page-width">{{ error }}</p>
+    <main v-if="!user" id="main-content" class="page-width login">
+      <h1>进入学习空间</h1>
+      <form @submit.prevent="authenticate('login')">
+        <label for="token">演示会话码</label>
+        <input id="token" v-model="token" type="password" autocomplete="off" required />
+        <button class="button-primary" :disabled="busy">进入课程</button>
+      </form>
+      <p>在后端目录运行 <code>python -m app.demo_session demo-a</code> 获取临时会话码，仅供本机演示。</p>
+    </main>
+    <CourseHub v-else-if="view === 'courses'" :user-id="user" />
     <main v-else id="main-content" class="page-width community-view">
       <CommunityPanel />
     </main>
@@ -51,6 +84,10 @@ onMounted(checkHealth)
 </template>
 
 <style scoped>
+.login { max-width: 32rem; padding-block: 4rem; }
+.login form { display: grid; gap: 0.7rem; }
+.login input { min-height: 2.75rem; min-width: 0; }
+.site-header-inner { flex-wrap: wrap; }
 .app-shell {
   display: flex;
   flex-direction: column;

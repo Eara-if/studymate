@@ -13,6 +13,8 @@ def seed(db: Session):
     for user in ("demo-a", "demo-b"):
         db.merge(User(id=user))
     db.flush()
+    for key, name in (("physics", "大学物理"), ("data-structures", "数据结构")):
+        db.merge(Course(id=key, title=name))
     db.merge(Course(id="sample-course", title="Sample course"))
     for user in ("demo-a", "demo-b"):
         db.merge(Course(id=user + "-course", title="Private " + user, owner_id=user))
