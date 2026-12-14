@@ -61,7 +61,7 @@ watch(() => props.courseId, () => {
     <button v-if="error" class="text-action" :disabled="busy" @click="load">重新加载</button>
     <ul>
       <li v-for="review in reviews" :key="review.taskId">
-        <strong>{{ review.knowledgePoint }}</strong>
+        <strong>{{ review.knowledgePoint === 'sample-topic' ? '导数与微分' : review.knowledgePoint }}</strong>
         <p>复习日期 {{ review.due }}，原定 {{ review.originalDue }}</p>
         <template v-if="review.status === 'open'">
           <button class="text-action" :disabled="busy" @click="act(review.taskId, 'complete')">标记已回顾</button>

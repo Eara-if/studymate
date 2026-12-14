@@ -7,7 +7,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from .db import database
-from .models import Course, LoginSession, Material
+from .models import Course, Enrollment, LoginSession, Material
 
 router = APIRouter(prefix="/api", tags=["access"])
 DB = Annotated[Session, Depends(database)]
@@ -33,7 +33,7 @@ CurrentUser = Annotated[str, Depends(current_user)]
 
 def accessible_course(db: Session, user: str, course_id: str) -> Course:
     course = db.get(Course, course_id)
-    if course is None or course.owner_id not in (None, user):
+    if course is None or course.archived or course.owner_id not in (None, user):
         raise HTTPException(404, "Course not found")
     return course
 
@@ -44,8 +44,10 @@ def course_summary(course: Course) -> dict:
 
 @router.get("/courses")
 def courses(db: DB, user: CurrentUser):
-    return [course_summary(course) for course in db.scalars(
-        select(Course).where(or_(Course.owner_id.is_(None), Course.owner_id == user)).order_by(Course.id)
+    selections = set(db.scalars(select(Enrollment.course_id).where(Enrollment.user_id == user)))
+    return [{**course_summary(course), "selected": bool(course.owner_id) or course.id in selections}
+            for course in db.scalars(
+        select(Course).where(Course.archived.is_(False), or_(Course.owner_id.is_(None), Course.owner_id == user)).order_by(Course.id)
     )]
 
 

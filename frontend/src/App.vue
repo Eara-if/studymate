@@ -1,146 +1,98 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import studymateMark from './assets/studymate-mark.svg'
+import { nextTick, onMounted, ref } from 'vue'
+import { api, explain, RequestError } from './api'
+import mark from './assets/studymate-mark.svg'
+import Icon from './Icon.vue'
+import SignIn from './SignIn.vue'
 import CourseHub from './features/courses/CourseHub.vue'
 import CommunityPanel from './features/community/CommunityPanel.vue'
 
 const view = ref<'courses' | 'community'>('courses')
-const status = ref('正在检查后端连接…')
-
-async function checkHealth() {
-  try {
-    const response = await fetch('/api/health')
-    if (!response.ok) throw new Error('Health request failed')
-    const health: { status: string } = await response.json()
-    status.value = health.status === 'ok' ? '后端已连接' : '后端状态异常'
-  } catch {
-    status.value = '后端未连接'
-  }
+const me = ref<{userId:string; displayName:string}>()
+const checking = ref(true)
+const error = ref('')
+const online = ref(false)
+async function navigate(to: 'courses' | 'community') {
+  view.value = to
+  await nextTick()
+  document.querySelector<HTMLElement>('main')?.focus()
 }
-
-onMounted(checkHealth)
+async function checkHealth() {
+  online.value = await fetch('/api/health').then(r => r.ok).catch(() => false)
+}
+async function identify() {
+  error.value = ''
+  try { me.value = await api('/session') }
+  catch (e) { if (!(e instanceof RequestError && e.status === 401)) error.value = explain(e) }
+  finally { checking.value = false }
+}
+async function logout() {
+  try {
+    await api('/session', 'DELETE')
+    me.value = undefined
+    error.value = ''
+    view.value = 'courses'
+  } catch (e) { error.value = explain(e) }
+}
+onMounted(() => {
+  checkHealth()
+  if (/^#(reset|register)=/.test(location.hash)) checking.value = false
+  else identify()
+})
 </script>
 
 <template>
-  <a class="skip-link" href="#main-content">跳到主要内容</a>
-  <div class="app-shell">
+  <div v-if="checking" class="splash" role="status"><img :src="mark" width="44" alt="">正在打开学习空间…</div>
+  <SignIn v-else-if="!me" :session-error="error" @entered="identify" />
+  <div v-else class="app-shell">
+    <a class="skip-link" href="#main-content">跳到主要内容</a>
     <header class="site-header">
       <div class="site-header-inner page-width">
-        <div class="wordmark">
-          <img :src="studymateMark" alt="" width="32" height="28" />
-          <span>StudyMate</span>
-        </div>
+        <div class="wordmark"><img :src="mark" alt="" />StudyMate</div>
         <nav class="site-nav" aria-label="主导航">
-          <button type="button" :class="{ 'nav-active': view === 'courses' }" :aria-current="view === 'courses' ? 'page' : undefined" @click="view = 'courses'">课程</button>
-          <button type="button" :class="{ 'nav-active': view === 'community' }" :aria-current="view === 'community' ? 'page' : undefined" @click="view = 'community'">社群</button>
+          <button :aria-current="view === 'courses' ? 'page' : undefined" @click="navigate('courses')"><Icon name="book"/>课程</button>
+          <button :aria-current="view === 'community' ? 'page' : undefined" @click="navigate('community')"><Icon name="people"/>社群</button>
         </nav>
-        <span class="preview-label">本地样例</span>
+        <div class="account">
+          <span class="avatar">{{ me.displayName.slice(0,1).toUpperCase() }}</span>
+          <span>{{ me.displayName }}</span>
+          <button :aria-label="me.displayName + ' · 退出登录'" title="退出登录" @click="logout"><Icon name="logout"/></button>
+        </div>
       </div>
     </header>
-
-    <CourseHub v-if="view === 'courses'" />
-    <main v-else id="main-content" class="page-width community-view">
+    <p v-if="error" role="alert" class="page-width">{{ error }}</p>
+    <KeepAlive><CourseHub v-if="view === 'courses'" :key="me.userId" :user-id="me.userId" /></KeepAlive>
+    <main v-if="view === 'community'" id="main-content" tabindex="-1" class="page-width community-view">
       <CommunityPanel />
     </main>
-
-    <footer class="site-footer page-width">
-      <p role="status">{{ status }}</p>
-      <button class="text-action" type="button" @click="checkHealth">重新检查</button>
+    <footer class="page-width"><span>StudyMate</span>
+      <button @click="checkHealth" title="重新检查连接"><i :class="{online}"></i>{{ online ? '服务已连接' : '连接中断，点击重试' }}</button>
     </footer>
   </div>
 </template>
 
 <style scoped>
-.app-shell {
-  display: flex;
-  flex-direction: column;
-  min-block-size: 100vh;
-}
-
-.skip-link {
-  position: absolute;
-  inset: 0.5rem auto auto 0.5rem;
-  z-index: 1;
-  padding: 0.4rem 0.6rem;
-  transform: translateY(-175%);
-  background: var(--color-surface);
-  color: var(--color-accent);
-}
-
-.skip-link:focus {
-  transform: none;
-}
-
-.site-header {
-  border-block: 0.25rem solid var(--color-accent);
-  border-block-end: 1px solid var(--color-rule);
-  background: var(--color-surface);
-}
-
-.site-header-inner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  min-block-size: 4.25rem;
-}
-
-.wordmark {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
-  color: var(--color-accent);
-  font-family: var(--font-heading);
-  font-size: clamp(1.55rem, 4vw, 1.9rem);
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: -0.045em;
-}
-
-.wordmark img {
-  display: block;
-  flex: none;
-  width: clamp(1.65rem, 4vw, 2rem);
-  height: auto;
-}
-
-.site-nav {
-  display: flex;
-  gap: 0.4rem;
-}
-
-.site-nav button {
-  padding: 0.4rem 0.7rem;
-  border-radius: var(--control-radius);
-  font-weight: 650;
-}
-
-.site-nav .nav-active {
-  background: var(--color-accent-wash);
-  color: var(--color-accent);
-}
-
-.community-view {
-  padding-block: clamp(2rem, 6vw, 4.75rem);
-}
-
-.preview-label,
-.site-footer {
-  color: var(--color-muted);
-  font-size: 0.88rem;
-}
-
-.site-footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.9rem;
-  margin-block-start: auto;
-  padding-block: 0.5rem 1rem;
-  border-block-start: 1px solid var(--color-rule);
-}
-
-.site-footer p {
-  margin: 0;
+.splash { display: grid; min-height: 100dvh; place-content: center; justify-items: center; gap: 1rem; }
+.app-shell { min-height: 100dvh; display: flex; flex-direction: column; }
+.site-header { background: white; border-bottom: 1px solid var(--color-rule); }
+.site-header-inner, .account, .site-nav, footer { display: flex; align-items: center; gap: .6rem; }
+.site-header-inner { min-height: 78px; gap: 4vw; }
+.site-nav button { padding: .5rem 1.1rem; color: var(--color-muted); }
+.site-nav [aria-current], .account button:hover { color: var(--color-accent); background: var(--color-accent-wash); }
+.account { margin-left: auto; font-weight: 650; font-size: .9rem; min-width: 0; }
+.account span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 12rem; }
+.avatar { border-radius: 50%; background: #ffe9b6; color: #7d491a; width: 36px; flex: none; line-height: 36px; text-align: center; }
+.account button { width: 42px; color: var(--color-muted); }
+footer { margin-top: auto; padding-block: 1rem; border-top: 1px solid var(--color-rule); color: var(--color-muted); font-size: .82rem; justify-content: space-between; }
+footer i { background: #df7656; width: 8px; height: 8px; border-radius: 50%; }
+footer .online { background: #26b289; }
+.community-view { padding-block: 2rem; }
+.skip-link { position: absolute; top: -5rem; background:white; }
+.skip-link:focus { top: 1rem; }
+@media(max-width:670px){
+  .site-header-inner { flex-wrap: wrap; gap: .4rem; padding-block: .6rem; }
+  .site-nav { order: 3; width: 100%; }
+  .site-nav button { flex: 1; }
+  .account { max-width: 46%; }
 }
 </style>
