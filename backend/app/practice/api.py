@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, model_validator
 from ..access import CurrentUser, DB, accessible_course
 from ..models import Attempt, Event, Grade, Mistake, Practice, PracticeItem, QuestionVersion, Receipt, User
 from ..review.api import schedule_mistake
+from .grading import grade_question
 
 router = APIRouter(prefix="/api/practice", tags=["practice"])
 
@@ -36,12 +37,12 @@ def submit(body: Submission, db: DB, user: CurrentUser):
     payload = json.dumps(body.model_dump(), sort_keys=True, ensure_ascii=False)
     digest = sha256(payload.encode()).hexdigest()
     previous = db.get(Receipt, (user, body.submissionId))
+    if previous and previous.digest != digest:
+        raise HTTPException(409, "Submission ID already used")
+    course = accessible_course(db, user, body.courseId)
     if previous:
-        if previous.digest != digest:
-            raise HTTPException(409, "Submission ID already used")
         return previous.result
 
-    course = accessible_course(db, user, body.courseId)
     practice = db.get(Practice, body.practiceId)
     question = db.get(QuestionVersion, body.questionVersionId)
     if (practice is None or practice.user_id != user or practice.course_id != course.id
@@ -56,17 +57,18 @@ def submit(body: Submission, db: DB, user: CurrentUser):
 
     now = datetime.now(timezone.utc)
     attempt_id = uuid4().hex
-    category, score, maximum = grade(question, body)
+    category, score, maximum = grade_question(question, body.answer, body.skipped)
     result = {
         "submissionId": body.submissionId, "attemptId": attempt_id,
         "questionVersionId": question.id, "category": category,
-        "score": score, "maximum": maximum, "redoOf": body.redoOf,
+        "score": score / maximum if maximum is not None else None,
+        "maximum": 1 if maximum is not None else None, "redoOf": body.redoOf,
     }
     db.add(Attempt(id=attempt_id, practice_id=practice.id, question_id=question.id,
                    redo_of=body.redoOf, answer=body.answer, skipped=body.skipped, created_at=now))
     db.flush()
     db.add(Grade(attempt_id=attempt_id, revision=1, category=category, score=score, maximum=maximum))
-    if category == "verified" and score == 0:
+    if category == "verified" and score < maximum:
         task = schedule_mistake(db, user, course.id, question.knowledge_point, now)
         db.add(Mistake(attempt_id=attempt_id, review_id=task.id))
         result["reviewTaskId"] = task.id
@@ -74,19 +76,3 @@ def submit(body: Submission, db: DB, user: CurrentUser):
     db.add(Event(user_id=user, course_id=course.id, kind="attemptGraded", occurred_at=now, payload=result))
     db.commit()
     return result
-
-
-def grade(question: QuestionVersion, body: Submission):
-    if body.skipped:
-        return "skipped", None, None
-    if question.kind == "short":
-        return "selfAssessment", None, None
-    answer = body.answer
-    expected = question.answer
-    if isinstance(expected, list) != isinstance(answer, list):
-        raise HTTPException(422, "Answer shape does not match question")
-    if question.kind == "multiple" and isinstance(answer, list):
-        correct = sorted(answer) == sorted(expected)
-    else:
-        correct = answer == expected
-    return ("verified" if question.verification == "verified" else "reference"), int(correct), 1

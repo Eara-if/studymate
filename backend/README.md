@@ -31,11 +31,13 @@ Copy-Item .env.example .env
 ## 作答和复习联调
 
 - POST /api/practice/submissions 接收 IF03 字段，跳过时发送 skipped，主动重做时以新 submissionId 和 redoOf 关联原作答。样例课程 sample-course，练习 demo-a-practice，题目 sample-v1 的正确答案为 A。
+- 填空题的答案键可以是单个字符串，或按空位排列的数组。每个空位支持标准答案字符串或包含 `accepted` 等价答案列表的对象，可用 `value` 和 `tolerance` 指定数值容差。作答按空位传入字符串列表，单空也接受单个字符串。数据库保存答对空数与总空数，回执和周报事实按每题满分 1 分换算。
 - GET /api/reviews?courseId=sample-course 返回当前用户的复习任务。可用 dueOnly=true 筛选已到期任务。
-- POST /api/reviews/{task_id}/actions 接受 complete、ignore 或 postpone。complete 可带已提交的同知识点 attemptId，postpone 可带北京时间日期 due。完成和后续安排在同一事务内持久化。
-- 周报可以对 attempts、grades、review_tasks 和 learning_events 读取事实。评分修订用增加 revision 的方式保留旧记录，周统计用 original_due，复习管理用 due。
+- POST /api/reviews/{task_id}/actions 接受 complete、ignore 或 postpone。complete 可带 task 建立后同知识点的独立作答 attemptId，完整答对已核对题才计入连续答对。完成结果含 reviewedOnly。postpone 可带北京时间日期 due，最多到今天之后第七天。省略日期时从当前到期日（逾期则从今天）顺延一天。客户端重试应沿用明确的 due。完成和后续安排在同一事务内持久化。
+- 周报和计划可调用 `app.review.facts.weekly_facts` 读取北京时间周窗口的事实。传入旧 dataRevision 可重读当时的评分与复习状态。周统计用 originalDue，复习管理用 due。
+- 已完成核对的答案键可在服务端事务中调用 `app.practice.revisions.revise_grade` 更正。调用方先核对新版本是同一道题，传入当前评分版本和原因。更正追加评分和事件，保留原作答、题目版本及提交回执。已完成的复习历史继续可查。
 - 运行 python -m pytest 验证权限、提交重试和回滚。设置 STUDYMATE_TEST_POSTGRES_URL 后同一命令也会验证并发重试及同知识点任务唯一性，测试使用独立临时 schema。
-- 前端 ReviewQueue.vue 接受 courseId，挂载位置由前端外壳负责人确认。
+- 前端 ReviewQueue.vue 接受 courseId，已挂在课程工作区的复习页签。
 
 ## 邮箱注册
 
