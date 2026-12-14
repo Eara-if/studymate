@@ -118,11 +118,13 @@ function remove(c: Course) {
         </button>
       </nav>
 
-      <PlanningPage v-if="activeSection === 'planning'" :course-id="activeCourse.courseId" />
+      <KeepAlive>
+        <PlanningPage v-if="activeSection === 'planning'" :key="activeCourse.courseId" :course-id="activeCourse.courseId" />
+      </KeepAlive>
 
-      <ReviewQueue v-else-if="activeSection === 'review'" :course-id="activeCourse.courseId" />
+      <ReviewQueue v-if="activeSection === 'review'" :course-id="activeCourse.courseId" />
 
-      <section v-else class="workspace" aria-labelledby="workspace-title">
+      <section v-if="activeSection === 'content'" class="workspace" aria-labelledby="workspace-title">
         <template v-if="!activeCourse.personal">
           <h2 id="workspace-title">课程内容</h2>
           <ul class="topic-list">

@@ -1,11 +1,16 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { nextTick, onMounted, ref } from 'vue'
 import { api, explain, RequestError } from './api'
 import studymateMark from './assets/studymate-mark.svg'
 import CourseHub from './features/courses/CourseHub.vue'
 import CommunityPanel from './features/community/CommunityPanel.vue'
 
 const view = ref<'courses' | 'community'>('courses')
+async function navigate(to: 'courses' | 'community') {
+  view.value = to
+  await nextTick()
+  document.querySelector<HTMLElement>('main')?.focus()
+}
 const status = ref('正在检查后端连接…')
 
 async function checkHealth() {
@@ -54,8 +59,8 @@ onMounted(() => { checkHealth(); authenticate('check') })
           <span>StudyMate</span>
         </div>
         <nav v-if="user" class="site-nav" aria-label="主导航">
-          <button type="button" :class="{ 'nav-active': view === 'courses' }" :aria-current="view === 'courses' ? 'page' : undefined" @click="view = 'courses'">课程</button>
-          <button type="button" :class="{ 'nav-active': view === 'community' }" :aria-current="view === 'community' ? 'page' : undefined" @click="view = 'community'">社群</button>
+          <button type="button" :class="{ 'nav-active': view === 'courses' }" :aria-current="view === 'courses' ? 'page' : undefined" @click="navigate('courses')">课程</button>
+          <button type="button" :class="{ 'nav-active': view === 'community' }" :aria-current="view === 'community' ? 'page' : undefined" @click="navigate('community')">社群</button>
         </nav>
         <button v-if="user" class="text-action" :disabled="busy" @click="authenticate('logout')">{{ user }} · 退出登录</button>
       </div>
@@ -71,10 +76,12 @@ onMounted(() => { checkHealth(); authenticate('check') })
       </form>
       <p>在后端目录运行 <code>python -m app.demo_session demo-a</code> 获取临时会话码，仅供本机演示。</p>
     </main>
-    <CourseHub v-else-if="view === 'courses'" :user-id="user" />
-    <main v-else id="main-content" class="page-width community-view">
-      <CommunityPanel />
-    </main>
+    <template v-else>
+      <KeepAlive><CourseHub v-if="view === 'courses'" :key="user" :user-id="user" /></KeepAlive>
+      <main v-if="view === 'community'" id="main-content" tabindex="-1" class="page-width community-view">
+        <CommunityPanel />
+      </main>
+    </template>
 
     <footer class="site-footer page-width">
       <p role="status">{{ status }}</p>
@@ -161,7 +168,6 @@ onMounted(() => { checkHealth(); authenticate('check') })
   padding-block: clamp(2rem, 6vw, 4.75rem);
 }
 
-.preview-label,
 .site-footer {
   color: var(--color-muted);
   font-size: 0.88rem;

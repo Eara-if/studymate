@@ -18,7 +18,8 @@ def seed(db: Session):
         db.merge(Course(id=key, title=name))
     db.merge(Course(id="sample-course", title="Sample course"))
     for user in ("demo-a", "demo-b"):
-        db.merge(Course(id=user + "-course", title="Private " + user, owner_id=user))
+        if db.get(Course, user + "-course") is None:
+            db.add(Course(id=user + "-course", title="个人学习示例", owner_id=user))
     db.flush()
     for user in ("demo-a", "demo-b"):
         db.merge(Material(id=user + "-file", course_id=user + "-course", owner_id=user,
