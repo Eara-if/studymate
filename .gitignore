@@ -10,6 +10,7 @@ dist/
 .env.*
 !.env.example
 uploads/
+backend/sm08-*/
 *.sqlite*
 .coverage
 .DS_Store

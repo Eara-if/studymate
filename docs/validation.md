@@ -27,5 +27,6 @@
 | P04 / SM-08 | 部分执行 | 2026-12-09，重复提交、乱序重试、拒绝草案、冲突（412/409）、版本替换、保存回滚与投影一致性通过；更正、跨周推迟与 Worker 重启未通过（依赖 SM-03/SM-05，且计划为内存存储） | [`backend/tests/test_planning_e2e.py`](../backend/tests/test_planning_e2e.py)、[交付记录](delivery/plan-confirmation.md) |
 
 | 前端构建 / SM-04 | 已执行 | 2026-12-09，`vue-tsc --noEmit` 0 错误、`vite build` 成功（产物 JS 87.57 kB / gzip 33.79 kB）；浏览器交互未走查 | `frontend/`、[交付记录](delivery/plan-confirmation.md) |
+| 五环回放 / SM-08 | 部分执行（接口层） | 2026-12-14，基线 `3eb30a0`，sqlite 本地库、真实 HTTP 回放 20 步 0 非预期失败：课程、资料（读取与隔离）、练习（错答/重试同回执/409/正确）、复习（完成并生成后续任务）、计划（201/200/412/409/在用计划）；查库 2 次作答 = 2 条回执；周报 404 未接通。Postgres 并发用例因驱动被本机应用程序控制策略拦截而跳过，后端测试 246 passed / 1 skipped | [`backend/scripts/sm08_replay.py`](../backend/scripts/sm08_replay.py)、[证据 JSON](delivery/sm08-five-rings.json)、[交付记录](delivery/sm08-five-rings.md) |
 
-基础闭环演示的第 1–3 步依赖 SM-02、SM-03、SM-05 的实现，对应 PR 合并后补跑；本轮已跑通第 4 步的计划草案编辑与确认。
+基础闭环演示的第 1–3 步中，课程与资料读取、练习提交与复习完成已在接口层跑通（见上表五环回放）；资料上传接口、复习前端入口与周报仍待补齐。第 4 步的计划草案编辑与确认已跑通。
