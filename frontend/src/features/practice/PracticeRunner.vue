@@ -172,7 +172,9 @@ function reset() {
           <select v-model="topic"><option value="">全部知识点</option><option v-for="t in topics" :key="t">{{ t }}</option></select>
         </label>
         <p>本组 {{ selected.length }} 题 · 已核对 {{ selected.filter(q => q.verification === 'verified').length }} 题 · AI 待核对 {{ selected.filter(q => q.verification !== 'verified').length }} 题</p>
-        <div class="line"><span v-for="(name,k) in labels" :key="k">{{ name }} {{ selected.filter(q => q.type === k).length }}</span></div>
+        <div class="counts">
+          <span v-for="(name,k) in labels" :key="k">{{ name }} <strong>{{ selected.filter(q => q.type === k).length }}</strong></span>
+        </div>
         <p v-if="selected.length < 15">当前范围不足 15 题，可以按实际题量开始或更换范围。</p>
         <p v-if="selected.some(q => q.recent)">题库有限，本组包含近 24 小时练过的题目。</p>
         <details><summary>查看题目来源</summary>
@@ -190,7 +192,7 @@ function reset() {
       <h3 ref="heading" tabindex="-1">第 {{ state.index+1 }} / {{ entries.length }} 题 · {{ labels[question.type] }} · {{ verification(question) }}</h3>
       <nav class="line" aria-label="答题卡">
         <button v-for="(e,i) in entries" :key="e.questionVersionId" :aria-current="i===state.index ? 'step' : undefined"
-          :class="i===state.index ? 'button-primary' : 'button-secondary'" @click="go(i)">{{ i+1 }} {{ answered(e) ? '已答' : e.skipped ? '跳过' : '未答' }}</button>
+          :class="[i===state.index ? 'button-primary' : 'button-secondary',{done:answered(e),skipped:e.skipped}]" @click="go(i)">{{ i+1 }} {{ answered(e) ? '已答' : e.skipped ? '跳过' : '未答' }}</button>
       </nav>
       <fieldset :key="question.questionVersionId">
         <legend>{{ question.stem }}</legend>
@@ -249,6 +251,13 @@ function reset() {
 </template>
 
 <style scoped>
+.counts { display:grid; grid-template-columns: repeat(auto-fit,minmax(95px,1fr)); gap:.65rem; }
+.counts span { border-radius:14px; padding:.8rem; display:flex; justify-content:space-between; align-items:center; background:#e7efff; color:#244ca9; font-size:.9rem; }
+.counts strong { font-size:1.3rem; }
+.counts span:nth-child(2) { background:#d8f7ec; color:#176753; }
+.counts span:nth-child(3) { background:#fff1cf; color:#875110; }
+.counts span:nth-child(4) { background:#f0e9ff; color:#6846af; }
+.counts span:nth-child(5) { background:#ffebec; color:#a04554; }
 .runner { display: grid; gap: 1rem; overflow-wrap: anywhere; }
 .runner > * { min-width: 0; margin: 0; }
 .runner > button { justify-self: start; }

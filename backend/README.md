@@ -36,3 +36,13 @@ Copy-Item .env.example .env
 - 周报可以对 attempts、grades、review_tasks 和 learning_events 读取事实。评分修订用增加 revision 的方式保留旧记录，周统计用 original_due，复习管理用 due。
 - 运行 python -m pytest 验证权限、提交重试和回滚。设置 STUDYMATE_TEST_POSTGRES_URL 后同一命令也会验证并发重试及同知识点任务唯一性，测试使用独立临时 schema。
 - 前端 ReviewQueue.vue 接受 courseId，挂载位置由前端外壳负责人确认。
+
+## 邮箱注册
+
+更新依赖后执行 `python -m alembic upgrade head` 和 `python -m app.seed`。迁移 0007 增加账号与一次性邮件链接表。原会话码登录继续可用。新账号验证成功后才会创建，拥有独立的学习记录。先初始化高数题库再注册可直接练习。
+
+- 本机演示设置 `STUDYMATE_LOCAL_MAIL=1`。模拟邮件仅写入后端用户的 `~/.studymate-mail`，可通过 STUDYMATE_MAIL_DIR 指定其他非公开路径。此模式不验证外部邮箱所有权，不能用于对外部署。
+- 实际发信时关闭本机模式，配置 STUDYMATE_WEB_URL（HTTPS 前端根地址）、STUDYMATE_SMTP_HOST、STUDYMATE_SMTP_FROM、STUDYMATE_SMTP_USER、STUDYMATE_SMTP_PASSWORD。使用 SMTP over TLS 465。仅在服务器私有配置中保存凭据。未配置时注册和找回会给出错误，已有账户仍能登录。
+- POST /api/accounts/links 接收 email、purpose（register 或 reset），POST /api/accounts/verify 接收 code、password，POST /api/accounts/login 接收 email、password。注册和找回链接单次有效，15 分钟过期。密码用 Argon2id 保存，重置撤销旧会话。频率限制适用于当前单进程演示环境，多进程部署前需在网关统一处理。会话列表、逐个撤销等账号设置尚未实现。
+
+验证可运行 `python -m pytest -q tests/test_accounts.py`。测试使用隔离的临时目录，不会触发外部邮件。

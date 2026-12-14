@@ -2,7 +2,7 @@
 
 同济大学《系统分析与设计》G12 课程项目。StudyMate 帮助大学生围绕一门课整理资料、制定计划、做题和复习。学生可以加入预置课程，也可以建立个人课程并上传教材或课件。
 
-**当前进度**　Part I 需求与 Part II 设计资料已归档。Part III 已接入课程、资料、练习评分、错题复习和可选社群。学习计划暂存内存，AI 出题、周报与五人试用仍待联调或验收。见[联调清单与证据](docs/delivery/wjw-checklist.md)。
+**当前进度**　Part I 需求与 Part II 设计资料已归档。Part III 已接入邮箱注册与登录、课程、资料、练习评分、错题复习和可选社群。学习计划暂存内存，AI 出题、周报与五人试用仍待联调或验收。见[联调清单与证据](docs/delivery/wjw-checklist.md)。
 
 ## 加入后从这里开始
 
@@ -26,6 +26,7 @@ cd backend
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 $env:DATABASE_URL = "sqlite:///./studymate-demo.sqlite"
+$env:STUDYMATE_LOCAL_MAIL = "1"
 .\.venv\Scripts\python.exe -m alembic upgrade head
 .\.venv\Scripts\python.exe -m app.seed
 .\.venv\Scripts\python.exe -m app.demo_session demo-a
@@ -34,7 +35,9 @@ $env:DATABASE_URL = "sqlite:///./studymate-demo.sqlite"
 
 macOS 或 Linux 将 `.\.venv\Scripts\python.exe` 换成 `./.venv/bin/python`。
 
-将终端输出的临时会话码填入本机页面。会话码有效期 8 小时，退出登录时失效。切换用户可在相同数据库环境运行 `python -m app.demo_session demo-b`。会话码仅供本机演示，请勿上传。
+未登录时首屏提供登录、注册和找回密码。课程与个人数据需要有效会话。正常注册时，选择「立即注册」并输入邮箱。以上本地模式将邮件写到后端用户主目录的 `.studymate-mail`，不会向外发信。打开最新文本文件中的链接，在 15 分钟内设置 15 至 256 个字符的密码。默认前端地址为 http://localhost:5173，请保持访问地址一致。测试信箱仅供本机演示，勿将验证文件分享或提交。真实发信配置见[后端](backend/README.md#邮箱注册)。
+
+也可点击「使用演示会话码」，将终端输出的临时会话码填入本机页面。会话码有效期 8 小时，退出登录时失效。切换用户可在相同数据库环境运行 `python -m app.demo_session demo-b`。会话码仅供本机演示，请勿上传。
 
 第二个终端启动前端。
 

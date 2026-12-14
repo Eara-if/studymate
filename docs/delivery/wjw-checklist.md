@@ -46,3 +46,11 @@
 | P03 | 待执行 | — | — | — | — |
 | P04 | 待执行 | — | — | — | — |
 | P05 | 待执行 | — | — | — | — |
+
+## 登录首屏与课程改版
+
+未登录时显示邮箱登录，保留独立的注册、找回密码和演示会话码入口。有效会话直接进入课程。没有游客访问个人数据的入口。页面使用蓝色主操作、按学科区分的 SVG 图形、带文字的导航图标；表单提交时显示等待状态。已有课程与资料、练习回执、社群授权继续走原接口。
+
+- [登录桌面](../evidence/wjw/login.png) · [登录手机](../evidence/wjw/login-mobile.png) · [注册手机](../evidence/wjw/register-mobile.png)
+- [课程目录](../evidence/wjw/catalog.png) · [手机目录](../evidence/wjw/catalog-mobile.png) · [高等数学工作区](../evidence/wjw/course.png)
+- 本轮新增账号测试，SQLite 环境 259 项通过、1 项 PostgreSQL 并发测试跳过。0007 已验证升级、检查及回退。此前 PostgreSQL 结果针对 0006，未覆盖新增账号迁移。邮件流程使用本地测试信箱，未发送外部邮件。

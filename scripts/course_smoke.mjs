@@ -2,7 +2,7 @@
 import { strict as assert } from 'node:assert'
 import { spawn, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createServer as tcpServer } from 'node:net'
@@ -13,7 +13,7 @@ const py = process.env.STUDY_TEST_PYTHON || 'python'
 const dir = mkdtempSync(join(tmpdir(), 'studymate-ui-'))
 const evidence = resolve('docs/evidence/wjw')
 mkdirSync(evidence, {recursive:true})
-const env = { ...process.env, DATABASE_URL: 'sqlite:///' + join(dir, 'test.sqlite'), PYTHONIOENCODING:'utf-8' }
+const env = { ...process.env, STUDYMATE_LOCAL_MAIL:'1', STUDYMATE_MAIL_DIR:dir, DATABASE_URL: 'sqlite:///' + join(dir, 'test.sqlite'), PYTHONIOENCODING:'utf-8' }
 const opts = { cwd: resolve('backend'), env, windowsHide:true }
 const run = (...args) => execFileSync(py, args, opts).toString().trim()
 const socket = tcpServer().listen(0, '127.0.0.1')
@@ -48,10 +48,37 @@ try {
     await page.screenshot({path:join(evidence,name+'.png'),fullPage:true})
   }
   await page.goto('http://127.0.0.1:' + server.httpServer.address().port)
+  await button('登录').waitFor()
+  await shot('login')
+  await page.setViewportSize({width:1366,height:768})
+  await shot('login-wide')
+  await page.setViewportSize({width:390,height:844})
+  await shot('login-mobile')
+  await button('立即注册').click()
+  await shot('register-mobile')
+  await page.getByPlaceholder('请输入邮箱地址').fill('ui@example.com')
+  await button('发送验证邮件').click()
+  await see('本机测试信箱')
+  const link = readFileSync(join(dir,readdirSync(dir).find(name=>name.endsWith('.txt'))),'utf8').trim().split('#')[1]
+  await page.goto(page.url().split('#')[0]+'#'+link)
+  await page.reload()
+  await page.locator('#password').fill('Private demo only 345')
+  await button('确认并登录').click()
+  await see('高等数学')
+  await shot('catalog-mobile')
+  await button('ui · 退出登录').click()
+  await page.getByPlaceholder('请输入邮箱地址').fill('ui@example.com')
+  await page.locator('#password').fill('Private demo only 345')
+  await button('登录').click()
+  await see('高等数学')
+  await button('ui · 退出登录').click()
+  await page.setViewportSize({width:1280,height:900})
+  await button('使用演示会话码').click()
   await page.locator('#token').fill(run('-m','app.demo_session','demo-a'))
   await page.locator('#token').press('Enter')
   await see('高等数学')
   await shot('catalog')
+  await button('新建个人课程').click()
   await page.locator('#course-name').fill('线性代数')
   await page.locator('#course-name').press('Enter')
   await button('选择文件并解析').waitFor()
@@ -60,9 +87,11 @@ try {
   await see('Calculus')
   await see('没有可用题目')
   await shot('source')
-  await button('← 返回我的课程').click()
+  await button('返回我的课程').click()
   const math = page.locator('li.course-row').filter({hasText:'高等数学'})
   await math.getByText('加入课程').click()
+  await see('本组 15 题')
+  await shot('course')
   await button('学习计划').click()
   await page.locator('#planning-title').waitFor()
   await button('课程内容').click()
@@ -121,6 +150,7 @@ try {
   await button('课程').click()
   await see('练习结果')
   await button('demo-a · 退出登录').click()
+  await button('使用演示会话码').click()
   await page.locator('#token').waitFor()
   await page.locator('#token').fill(run('-m','app.demo_session','demo-b'))
   await page.locator('#token').press('Enter')

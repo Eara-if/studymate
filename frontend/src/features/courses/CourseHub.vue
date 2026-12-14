@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
+import Icon from '../../Icon.vue'
+import SubjectArt from './SubjectArt.vue'
 import { api, explain } from '../../api'
 import MaterialImporter from '../materials/MaterialImporter.vue'
 import PracticeRunner from '../practice/PracticeRunner.vue'
@@ -18,6 +20,16 @@ const courses = ref<Course[]>([])
 const activeCourse = ref<Course | null>(null)
 const activeSection = ref<Section>('content')
 const pageTitle = ref<HTMLElement>()
+const modal = ref<HTMLDialogElement>()
+const input = ref<HTMLInputElement>()
+const editing = ref<Course>()
+function showForm(course?: Course) {
+  editing.value = course
+  draft.value = course?.title ?? ''
+  error.value = ''
+  modal.value?.showModal()
+  input.value?.focus()
+}
 const draft = ref('')
 const error = ref('')
 const busy = ref(false)
@@ -54,16 +66,12 @@ onMounted(() => update())
 function create() {
   if (!draft.value.trim()) { error.value = '请输入课程名称。'; return }
   update(async () => {
-    const course = await api<Course>('/courses', 'POST', { title: draft.value.trim() })
+    const c = editing.value
+    const course = await api<Course>(c ? '/courses/' + c.courseId : '/courses', c ? 'PATCH' : 'POST', { title: draft.value.trim() })
+    modal.value?.close()
     draft.value = ''
-    await openCourse(course)
+    if (!c) await openCourse(course)
   })
-}
-function rename(c: Course) {
-  const name = window.prompt('新的课程名称（最多 60 字）', c.title)
-  if (name === null || name.trim() === c.title) return
-  if (!name.trim() || name.trim().length > 60) { error.value = '请输入 1 至 60 字的课程名称。'; return }
-  update(async () => { await api('/courses/' + c.courseId, 'PATCH', { title: name.trim() }) })
 }
 function select(c: Course) {
   if (c.selected && !window.confirm('确定移除「' + title(c) + '」？学习记录将保留。')) return
@@ -80,13 +88,13 @@ function remove(c: Course) {
 
 <template>
   <main id="main-content" class="course-hub page-width" tabindex="-1">
-    <p v-if="error" role="alert" class="error-text">{{ error }} <button class="text-action" @click="update()">重新加载</button></p>
+    <p v-if="error && !modal?.open" role="alert" class="error-text">{{ error }} <button class="text-action" @click="update()">重新加载</button></p>
     <template v-if="activeCourse">
-      <button class="text-action back-link" type="button" @click="openCourse(null)">← 返回我的课程</button>
-      <header class="page-heading">
+      <button class="text-action back-link" type="button" @click="openCourse(null)"><Icon name="back" :size="17"/>返回我的课程</button>
+      <header class="page-heading" :data-id="activeCourse.courseId"><div>
         <p class="course-type">{{ !activeCourse.personal ? '预置课程 · 只读内容' : '个人课程' }}</p>
         <h1 ref="pageTitle" tabindex="-1">{{ title(activeCourse) }}</h1>
-      </header>
+      </div><SubjectArt :id="activeCourse.courseId"/></header>
 
       <nav class="workspace-nav" aria-label="课程工作区">
         <button
@@ -96,7 +104,7 @@ function remove(c: Course) {
           :aria-current="activeSection === 'content' ? 'page' : undefined"
           @click="openSection('content')"
         >
-          {{ !activeCourse.personal ? '课程内容' : '课程资料' }}
+          <Icon name="book"/>{{ !activeCourse.personal ? '课程内容' : '课程资料' }}
         </button>
         <button
           type="button"
@@ -105,7 +113,7 @@ function remove(c: Course) {
           :aria-current="activeSection === 'planning' ? 'page' : undefined"
           @click="openSection('planning')"
         >
-          学习计划
+          <Icon name="plan"/>学习计划
         </button>
         <button
           type="button"
@@ -114,7 +122,7 @@ function remove(c: Course) {
           :aria-current="activeSection === 'review' ? 'page' : undefined"
           @click="openSection('review')"
         >
-          错题复习
+          <Icon name="review"/>错题复习
         </button>
       </nav>
 
@@ -122,23 +130,23 @@ function remove(c: Course) {
         <PlanningPage v-if="activeSection === 'planning'" :key="activeCourse.courseId" :course-id="activeCourse.courseId" />
       </KeepAlive>
 
-      <ReviewQueue v-if="activeSection === 'review'" :course-id="activeCourse.courseId" />
+      <ReviewQueue class="surface" v-if="activeSection === 'review'" :course-id="activeCourse.courseId" />
 
-      <section v-if="activeSection === 'content'" class="workspace" aria-labelledby="workspace-title">
+      <section v-if="activeSection === 'content'" class="workspace surface" aria-labelledby="workspace-title">
         <template v-if="!activeCourse.personal">
-          <h2 id="workspace-title">课程内容</h2>
+          <h2 id="workspace-title"><Icon name="book"/>课程内容</h2>
           <ul class="topic-list">
-            <li v-for="topic in topics[activeCourse.courseId]" :key="topic">{{ topic }}</li>
+            <li v-for="(topic,i) in topics[activeCourse.courseId]" :key="topic"><b>0{{ i+1 }}</b>{{ topic }}</li>
           </ul>
         </template>
         <template v-else>
-          <h2 id="workspace-title">课程资料</h2>
+          <h2 id="workspace-title"><Icon name="folder"/>课程资料</h2>
           <MaterialImporter :key="activeCourse.courseId" :course-id="activeCourse.courseId" />
         </template>
       </section>
 
-      <section v-if="activeSection === 'content'" class="practice" aria-labelledby="practice-title">
-        <h2 id="practice-title">练习</h2>
+      <section v-if="activeSection === 'content'" class="practice surface" aria-labelledby="practice-title">
+        <h2 id="practice-title"><Icon name="pencil"/>练习</h2>
         <PracticeRunner :key="activeCourse.courseId" :course-id="activeCourse.courseId" :user-id="userId"
           @review="openSection('review')" @back="openCourse(null)" />
       </section>
@@ -146,249 +154,117 @@ function remove(c: Course) {
 
 
     <template v-else>
-      <header class="page-heading page-heading--catalog">
-        <h1 ref="pageTitle" tabindex="-1">我的课程</h1>
-        <span class="course-count" role="status">{{ busy ? '正在同步…' : '已选 ' + selected.length + ' 门' }}</span>
-      </header>
-      <div class="course-layout">
+      <header class="hero">
         <div>
-          <section v-for="(list, i) in [selected, catalog]" :key="i">
-            <h2>{{ i ? '可选课程' : '继续学习' }}</h2>
-            <p v-if="!list.length && !busy" class="workspace-empty">{{ i ? '已加入全部预置课程。' : '选择一门预置课程，或创建自己的课程。' }}</p>
-            <ul class="catalog">
-              <li v-for="c in list" :key="c.courseId" class="course-row">
-                <div>
-                  <p class="course-type">{{ c.personal ? '个人课程' : '预置课程' }}</p>
-                  <h3>{{ title(c) }}</h3>
-                  <p class="course-description">{{ topics[c.courseId]?.join(' · ') }}</p>
-                </div>
-                <div class="actions">
-                  <button v-if="c.selected" class="button-primary" :disabled="busy" @click="openCourse(c)">进入课程</button>
-                  <button v-if="!c.personal" :class="c.selected ? 'text-action' : 'button-secondary'" :disabled="busy" @click="select(c)">{{ c.selected ? '移除' : '加入课程' }}</button>
-                  <template v-else>
-                    <button class="text-action" :disabled="busy" @click="rename(c)">重命名</button>
-                    <button class="text-action" :disabled="busy" @click="remove(c)">删除</button>
-                  </template>
-                </div>
-              </li>
-            </ul>
-          </section>
+          <h1 ref="pageTitle" tabindex="-1">我的课程</h1>
+          <p role="status">{{ busy ? '正在同步课程…' : selected.length ? '已加入 ' + selected.length + ' 门课程，今天从哪一门开始？' : '选一门感兴趣的课，或上传自己的课件。' }}</p>
+          <button class="button-primary" :disabled="busy" @click="showForm()"><Icon name="plus"/>新建个人课程</button>
         </div>
-        <section class="course-create">
-          <h2>新建个人课程</h2>
-          <p class="course-description">上传自己的课件，按页整理学习资料。</p>
-          <form class="course-form" @submit.prevent="create">
-            <label for="course-name">课程名称</label>
-            <input id="course-name" v-model="draft" maxlength="60" required placeholder="例如，线性代数" />
-            <button class="button-primary" :disabled="busy">创建并进入</button>
-          </form>
-        </section>
-      </div>
+      </header>
+      <section class="shelf" v-for="(list,i) in [selected,catalog]" :key="i">
+        <h2><Icon :name="i?'grid':'book'"/>{{ i ? '可选课程' : '继续学习' }} <small>{{ list.length }}</small></h2>
+        <p v-if="!list.length && !busy" class="workspace-empty">{{ i ? '已加入全部预置课程。' : '还没有课程，从下方选一门开始吧。' }}</p>
+        <ul class="catalog">
+          <li v-for="c in list" :key="c.courseId" class="course-row" :data-id="c.courseId">
+            <div class="cover">
+              <span>{{ c.personal ? '个人课程' : '预置课程' }}</span>
+              <SubjectArt :id="c.courseId"/>
+            </div>
+            <div class="card-body">
+              <h3>{{ title(c) }}</h3>
+              <p>{{ topics[c.courseId]?.join(' · ') || '个人课件与学习计划' }}</p>
+              <div class="actions">
+                <button v-if="c.selected" class="button-secondary" :disabled="busy" @click="openCourse(c)">进入课程 <Icon name="go" :size="16"/></button>
+                <button v-if="!c.personal" :class="c.selected ? 'subtle' : 'button-secondary'" :disabled="busy" @click="select(c)"><Icon :name="c.selected?'close':'plus'" :size="17"/>{{ c.selected ? '移除' : '加入课程' }}</button>
+                <template v-else>
+                  <button class="subtle" aria-label="重命名" title="重命名" :disabled="busy" @click="showForm(c)"><Icon name="pencil" :size="18"/></button>
+                  <button class="subtle" aria-label="删除" title="删除" :disabled="busy" @click="remove(c)"><Icon name="trash" :size="18"/></button>
+                </template>
+              </div>
+            </div>
+          </li>
+        </ul>
+      </section>
+      <dialog ref="modal" aria-labelledby="form-title" @close="error=''">
+        <form @submit.prevent="create">
+          <h2 id="form-title"><Icon name="folder"/>{{ editing ? '重命名课程' : '新建个人课程' }}</h2>
+          <p v-if="!editing">创建后可上传 PDF 或 PPTX，按页整理课程资料。</p>
+          <label for="course-name">课程名称</label>
+          <input id="course-name" ref="input" v-model="draft" maxlength="60" required placeholder="例如，线性代数"/>
+          <p v-if="error" role="alert">{{ error }}</p>
+          <div class="actions">
+            <button type="button" class="subtle" :disabled="busy" @click="modal?.close()">取消</button>
+            <button class="button-primary" :disabled="busy">{{ editing ? '保存名称' : '创建并进入' }}</button>
+          </div>
+        </form>
+      </dialog>
     </template>
   </main>
 </template>
 
 <style scoped>
-.actions { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; }
-section + section { margin-top: 2rem; }
-@media (max-width: 36rem) { .catalog .course-row { grid-template-columns: 1fr; } }
-.course-hub {
-  padding-block: clamp(2rem, 6vw, 4.75rem);
+.course-hub { padding-block:clamp(1.4rem,3vw,2.5rem) 3.75rem; }
+.hero,.page-heading { overflow:hidden; display:flex; align-items:center; justify-content:space-between; border-radius:24px; }
+.hero { background:linear-gradient(90deg,#e0ecff 56%,transparent 73%),url('../../assets/campus.svg') right 11% / 46% auto no-repeat,#e0ecff; padding:clamp(1.6rem,3vw,2.65rem); }
+.hero p { margin:.3rem 0 1.35rem; color:#3f5d83; }
+.shelf { margin-top:2.1rem; }
+h2 { display:flex; align-items:center; gap:.6rem; margin-bottom:1rem; }
+h2 svg { color:var(--color-accent); }
+h2 small { font-size:.8rem; background:#e2eaff; padding:.1rem .58rem; border-radius:50px; color:var(--color-accent); }
+.catalog,.topic-list { margin:0; padding:0; list-style:none; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1.35rem; }
+.course-row { border-radius:20px; overflow:hidden; box-shadow:var(--shadow); background:white; border:1px solid var(--color-rule); display:flex; flex-direction:column; }
+@media(min-width:661px){
+  .catalog:has(> :only-child) { grid-template-columns:1fr; }
+  .catalog:has(> :nth-child(2):last-child) { grid-template-columns:1fr 1fr; }
+  .course-row:only-child { display:grid; grid-template-columns: 27% 1fr; }
+  .course-row:only-child .cover { height:100%; position:relative; }
+  .course-row:only-child .cover .art { position:absolute; inset:0; margin:auto 0 auto 8%; height:130px; }
+  .course-row:only-child .card-body { display:grid; grid-template-columns:1fr auto; align-content:center; min-height:145px; gap:0 1rem; }
+  .course-row:only-child .card-body p { margin-bottom:0; }
+  .course-row:only-child .actions { grid-column:2; grid-row:1/3; margin-block:auto; }
 }
-
-.page-heading {
-  padding-block-end: 1.35rem;
-  border-block-end: 2px solid var(--color-accent);
-}
-
-.page-heading--catalog {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 0.5rem 1rem;
-}
-
-h1,
-h2,
-h3,
-p {
-  margin: 0;
-}
-
-h1 {
-  width: fit-content;
-  max-width: 100%;
-  font-family: var(--font-heading);
-  font-size: clamp(2.15rem, 5vw, 3.65rem);
-  line-height: 1.15;
-  overflow-wrap: anywhere;
-}
-
-h2 {
-  font-size: 1rem;
-  line-height: 1.5;
-}
-
-h3 {
-  font-family: var(--font-heading);
-  font-size: clamp(1.3rem, 2.6vw, 1.8rem);
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-
-.course-count,
-.course-type {
-  color: var(--color-muted);
-  font-size: 0.9rem;
-}
-
-.course-type {
-  margin-block-end: 0.35rem;
-}
-
-.course-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 2.2fr) minmax(15rem, 1fr);
-  gap: clamp(1.5rem, 4vw, 3.75rem);
-  margin-block-start: 2rem;
-}
-
-.catalog,
-.topic-list {
-  margin: 0.8rem 0 0;
-  padding: 0;
-  border-block-start: 1px solid var(--color-rule);
-  list-style: none;
-}
-
-.course-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 1rem;
-  padding-block: 1.2rem;
-  border-block-end: 1px solid var(--color-rule);
-}
-
-.course-description {
-  margin-block-start: 0.35rem;
-  color: var(--color-muted);
-  font-size: 0.935rem;
-}
-
-.course-action {
-  white-space: nowrap;
-}
-
-.course-create {
-  padding-inline-start: clamp(1.5rem, 3vw, 2.5rem);
-  border-inline-start: 1px solid var(--color-rule);
-}
-
-.course-form {
-  display: grid;
-  gap: 0.5rem;
-  margin-block-start: 1.2rem;
-}
-
-.course-form label {
-  font-size: 0.9rem;
-  font-weight: 650;
-}
-
-.course-form input {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid var(--color-field);
-  border-radius: var(--control-radius);
-  background: var(--color-surface);
-  color: var(--color-ink);
-  font: inherit;
-}
-
-.course-form input[aria-invalid='true'] {
-  border-color: var(--color-danger);
-}
-
-.course-form .button-primary {
-  justify-self: start;
-  margin-block-start: 0.3rem;
-}
-
-.error-text {
-  color: var(--color-danger);
-  font-size: 0.9rem;
-}
-
-.back-link {
-  margin-block-end: 1.2rem;
-}
-
-.workspace-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-  margin-block-start: 1.1rem;
-  border-block-end: 1px solid var(--color-rule);
-}
-
-.workspace-tab {
-  min-block-size: 2.25rem;
-  padding: 0.45rem 0.85rem;
-  border: 0;
-  border-block-end: 2px solid transparent;
-  border-radius: 0;
-  color: var(--color-muted);
-  font-weight: 600;
-}
-
-.workspace-tab:hover {
-  color: var(--color-accent);
-}
-
-.workspace-tab--current {
-  border-block-end-color: var(--color-accent);
-  color: var(--color-accent);
-}
-
-.workspace,
-.practice {
-  max-inline-size: 46rem;
-  margin-block-start: 2rem;
-}
-
-.topic-list li {
-  padding-block: 0.85rem;
-  border-block-end: 1px solid var(--color-rule);
-}
-
-.workspace-empty {
-  margin-block-start: 0.75rem;
-  color: var(--color-muted);
-}
-
-@media (max-width: 45rem) {
-  .course-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .course-create {
-    padding-block-start: 1.25rem;
-    padding-inline-start: 0;
-    border-block-start: 1px solid var(--color-rule);
-    border-inline-start: 0;
-  }
-}
-
-@media (max-width: 28rem) {
-  .course-row {
-    gap: 0.65rem;
-  }
-
-  .course-action {
-    padding-inline: 0.65rem;
-  }
+.course-row:hover { border-color:#bbcff6; box-shadow:0 9px 23px #4160ac1a; }
+[data-id] { --tint:#ffedc8; --tone:#9a530e; }
+[data-id="physics"] { --tint:#e8e0ff; --tone:#643fb2; }
+[data-id="data-structures"] { --tint:#ccf4e8; --tone:#126d5a; }
+[data-id="sample-course"] { --tint:#d7e6ff; --tone:#3257be; }
+.cover,.page-heading { background:radial-gradient(circle at 0 115%,#fff9 0 21%,transparent 21.4%),radial-gradient(circle at 100% 0,#ffffff6e 0 23%,transparent 23.4%),var(--tint); color:var(--tone); }
+.cover { position:relative; height:135px; padding:4px; }
+.cover span { position:absolute; left:15px; top:14px; font-size:.76rem; background:#ffffffe8; padding:.23rem .65rem; border-radius:20px; font-weight:650; }
+.cover .art { margin-left:8%; }
+.card-body { padding:1.15rem 1.3rem; flex:1; display:flex; flex-direction:column; }
+h3 { font-size:1.2rem; }
+.card-body p,dialog p { color:var(--color-muted); font-size:.9rem; margin:.35rem 0 1.1rem; }
+.actions { display:flex; gap:.35rem; flex-wrap:wrap; align-items:center; margin-top:auto; }
+.actions .button-secondary { margin-right:auto; padding:.45rem .95rem; }
+.subtle { color:var(--color-muted); font-size:.88rem; }
+.subtle:hover { background:#f3f6fd; color:var(--color-ink); }
+.workspace-empty { padding:1.25rem; text-align:center; border-radius:15px; border:1px dashed var(--color-field); color:var(--color-muted); }
+dialog { width:min(420px,92vw); border:none; color:inherit; border-radius:22px; padding:1.8rem; box-shadow:var(--shadow); }
+dialog::backdrop { background:#132c5555; backdrop-filter:blur(3px); }
+dialog input { display:block; width:100%; margin:.55rem 0 1.4rem; }
+dialog .actions { justify-content:flex-end; }
+.back-link { margin-bottom:.5rem; }
+.page-heading { padding:.6rem clamp(1rem,3vw,2.5rem); gap:.7rem; }
+.page-heading h1 { color:var(--color-ink); }
+.page-heading p { margin:.2rem 0; font-size:.9rem; }
+.page-heading .art { width:min(32%,220px); height:auto; }
+.workspace-nav { display:flex; flex-wrap:wrap; gap:.5rem; margin:1.4rem 0; }
+.workspace-tab { color:var(--color-muted); padding:.65rem 1rem; }
+.workspace-tab:hover { background:#e5edfc; }
+.workspace-tab--current,.workspace-tab--current:hover { color:white; background:var(--color-accent); }
+.topic-list li { display:flex; gap:.7rem; align-items:center; background:var(--color-page); padding:1rem; border-radius:12px; font-size:.94rem; }
+.topic-list b { color:#4070da; }
+.practice { margin-top:1.5rem; }
+@media(max-width:960px){ .catalog { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:660px){
+ .catalog,.topic-list { grid-template-columns:1fr; gap:1rem; }
+ .hero { padding:1.35rem; background-image:linear-gradient(90deg,#e0ecff 40%,transparent 66%),url('../../assets/campus.svg'); background-size:auto, 82% auto; background-position:center, 210% 14%; }
+ .hero p { max-width:55%; font-size:.85rem; }
+ .hero button { font-size:.85rem; padding:.45rem .8rem; }
+ .workspace-nav { gap:.1rem; }
+ .workspace-tab { flex:1; padding:.45rem .25rem; gap:.25rem; font-size:.86rem; white-space:nowrap; }
+ .workspace-tab svg { width:16px; }
+ .page-heading { padding-block:1.1rem; }
 }
 </style>

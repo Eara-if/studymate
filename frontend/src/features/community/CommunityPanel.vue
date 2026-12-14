@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import Icon from '../../Icon.vue'
 import { api, explain } from '../../api'
 
 interface Post {
@@ -71,7 +72,7 @@ async function leave(keep:boolean) {
 
 <template>
   <div class="community">
-    <h1>学习社群</h1>
+    <h1><Icon name="people" :size="34"/> 学习社群</h1>
     <p>仅使用公开昵称。私人文件、成绩和错题不会自动公开，贡献与成绩独立。</p>
     <p v-if="error" role="alert">{{ error }} <button class="text-action" @click="update()">重新加载</button></p>
     <p role="status">{{ busy ? '正在同步…' : notice }}</p>
@@ -96,7 +97,7 @@ async function leave(keep:boolean) {
       </section>
       <template v-if="data.enabled">
         <section v-if="data.share">
-          <h2>分享笔记</h2>
+          <h2><Icon name="pencil"/> 分享笔记</h2>
           <form @submit.prevent="submit()">
             <textarea v-model="text" aria-label="笔记内容" placeholder="填写你有权分享的内容，最多 600 字" rows="4" maxlength="600" required></textarea>
             <p v-if="text">预览 · {{ data.nickname }} · 社群成员可见<br>{{ text }}</p>
@@ -105,7 +106,7 @@ async function leave(keep:boolean) {
           </form>
         </section>
         <section>
-          <h2>讨论区</h2>
+          <h2><Icon name="people"/> 讨论区</h2>
           <button class="text-action" :disabled="busy" @click="update()">刷新讨论</button>
           <p v-if="!posts.length">暂无公开分享或个人提交。</p>
           <article v-for="post in posts" :key="post.id">
@@ -131,6 +132,9 @@ async function leave(keep:boolean) {
 
 <style scoped>
 .community { max-width: 44rem; margin-inline: auto; }
+h1 { padding:1.7rem; border-radius:20px; background:linear-gradient(115deg,#d1f6ed,#e0eaff 65%,#f1e6ff); color:#284779; }
+h2 { margin-bottom:.8rem; }
+h2 svg { color:var(--color-accent); }
 h1,h2 { font-family: var(--font-heading); }
 section, article { border-top: 1px solid var(--color-rule); padding-block: 1rem; }
 form { display: flex; gap: .8rem; flex-wrap: wrap; align-items: center; }

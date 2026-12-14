@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import Icon from '../../Icon.vue'
 import { api, explain } from '../../api'
 
 interface DocumentVersion {
@@ -86,7 +87,7 @@ async function remove(v: DocumentVersion) {
 <template>
   <p>支持 PDF、PPTX，单个文件不超过 20 MB、200 页或张。仅提取可复制的文字。</p>
   <input hidden ref="picker" type="file" accept=".pdf,.pptx" @change="upload" />
-  <button class="button-primary" :disabled="!!progress" @click="choose()">选择文件并解析</button>
+  <button class="button-primary" :disabled="!!progress" @click="choose()"><Icon name="upload"/>选择文件并解析</button>
   <span role="status"> {{ progress }}</span>
   <p v-if="error" role="alert">{{ error }} <button class="text-action" @click="load">刷新列表</button></p>
   <p v-else-if="!groups.length && !progress">还没有上传资料。</p>
