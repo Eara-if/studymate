@@ -1,7 +1,6 @@
 from datetime import date, datetime, timedelta, timezone
 from typing import Literal
 from uuid import uuid4
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -9,9 +8,9 @@ from sqlalchemy import select
 
 from ..access import CurrentUser, DB, accessible_course
 from ..models import Attempt, Event, Grade, Practice, QuestionVersion, ReviewTask, User
+from .progress import INTERVALS, SHANGHAI, can_advance
 
 router = APIRouter(prefix="/api/reviews", tags=["review"])
-SHANGHAI = ZoneInfo("Asia/Shanghai")
 
 
 def new_task(db, user, course, topic, due, streak=0):
@@ -75,7 +74,6 @@ def act(task_id: str, body: ReviewAction, db: DB, user: CurrentUser):
             return summary(task)
         raise HTTPException(409, "Review task is closed")
 
-    data = {}
     if body.action == "postpone":
         due = body.due or max(task.due, today) + timedelta(days=1)
         if not today < due <= today + timedelta(days=7):
@@ -102,28 +100,29 @@ def act(task_id: str, body: ReviewAction, db: DB, user: CurrentUser):
             if grade.category == "verified" and grade.score == grade.maximum and attempt.redo_of is None:
                 if db.scalar(select(ReviewTask.id).where(ReviewTask.completion_attempt == attempt.id)):
                     raise HTTPException(409, "Attempt already counted")
-                created = db.scalar(select(Event.id).where(
-                    Event.user_id == user, Event.course_id == task.course_id,
-                    (Event.payload["reviewTaskId"].as_string() == task.id)
-                    | (Event.payload["nextTaskId"].as_string() == task.id),
-                ).order_by(Event.id).limit(1))
-                submitted = db.scalar(select(Event.id).where(
-                    Event.user_id == user, Event.course_id == task.course_id,
-                    Event.kind == "attemptGraded", Event.payload["attemptId"].as_string() == attempt.id,
-                ).order_by(Event.id).limit(1))
-                if created is not None and submitted is not None and submitted > created:
+                if can_advance(db, task, attempt, question):
                     task.completion_attempt = attempt.id
                     streak = min(streak + 1, 4)
             elif grade.category == "verified" and grade.score < grade.maximum:
                 streak = 0
-        task.status = "completed"
-        db.flush()
-        following = new_task(db, user, task.course_id, task.knowledge_point,
-                             today + timedelta(days=(1, 3, 7, 14, 30)[streak]), streak)
-        data["nextTaskId"] = following.id
+        result, _ = complete_review(db, task, now, streak)
+        db.commit()
+        return result
 
     result = summary(task)
     db.add(Event(user_id=user, course_id=task.course_id, occurred_at=now,
-                 kind="review" + body.action.title(), payload={**result, **data}))
+                 kind="review" + body.action.title(), payload=result))
     db.commit()
     return result
+
+
+def complete_review(db, task, now, streak):
+    """Close and reschedule inside the caller's transaction, under the user's lock."""
+    task.status = "completed"
+    db.flush()
+    due = now.astimezone(SHANGHAI).date() + timedelta(days=INTERVALS[streak])
+    following = new_task(db, task.user_id, task.course_id, task.knowledge_point, due, streak)
+    result = summary(task)
+    db.add(Event(user_id=task.user_id, course_id=task.course_id, occurred_at=now,
+                 kind="reviewComplete", payload={**result, "nextTaskId": following.id}))
+    return result, following

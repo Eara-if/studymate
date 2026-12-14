@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from ..access import accessible_course
 from ..models import Attempt, Event, Grade, Mistake, Practice, QuestionVersion, ReviewTask, User
 from ..review.api import schedule_mistake
+from ..review.progress import rebuild_open_task
 from .grading import grade_question
 
 
@@ -26,8 +27,9 @@ def revise_grade(
     original = db.get(QuestionVersion, attempt.question_id)
     corrected = db.get(QuestionVersion, corrected_version_id)
     if (corrected is None or corrected.id == original.id or corrected.course_id != practice.course_id
+            or corrected.root_version_id != original.question_key
             or corrected.knowledge_point != original.knowledge_point or corrected.kind != original.kind):
-        raise ValueError("Correction must use a new version of the same course, topic and question type")
+        raise ValueError("Correction must use a new version of the same question, course, topic and type")
     category, score, maximum = grade_question(corrected, attempt.answer, attempt.skipped)
     if category != "verified":
         raise ValueError("Correction must produce a verified objective grade")
@@ -59,6 +61,9 @@ def revise_grade(
     db.add(grade)
     db.add(Event(user_id=user, course_id=practice.course_id, kind="gradeRevised", occurred_at=now, payload=payload))
     db.flush()
+    if score == maximum and mistake is not None:
+        rebuild_open_task(db, user, practice.course_id, original.knowledge_point)
+        db.flush()
     return grade
 
 

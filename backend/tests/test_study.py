@@ -201,7 +201,8 @@ def test_grade_correction_preserves_receipt_and_prior_weekly_facts(study, monkey
     week = date(2026, 12, 7)
     with Session(engine) as db, db.begin():
         old_facts = weekly_facts(db, "demo-a", "sample-course", week)
-        db.add(QuestionVersion(id="sample-v1-corrected", course_id="sample-course", knowledge_point="sample-topic",
+        db.add(QuestionVersion(id="sample-v1-corrected", root_version_id="sample-v1",
+                               course_id="sample-course", knowledge_point="sample-topic",
                                kind="single", verification="teamVerified", answer="B"))
         db.flush()
         correction = {"attempt_id": receipt["attemptId"], "corrected_version_id": "sample-v1-corrected",

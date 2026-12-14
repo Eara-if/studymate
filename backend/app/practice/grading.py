@@ -5,6 +5,9 @@ from fastapi import HTTPException
 from ..models import QuestionVersion
 
 
+VERIFIED = {"verified", "teamVerified", "selfVerified"}
+
+
 def grade_question(question: QuestionVersion, answer: str | list[str] | None, skipped: bool):
     """Return the grade category and exact integer units for storage."""
     if skipped:
@@ -12,7 +15,7 @@ def grade_question(question: QuestionVersion, answer: str | list[str] | None, sk
     if question.kind == "short":
         return "selfAssessment", None, None
 
-    category = "verified" if question.verification in {"verified", "teamVerified", "selfVerified"} else "reference"
+    category = "verified" if question.verification in VERIFIED else "reference"
     expected = question.answer
     if question.kind == "fill":
         answers = answer if isinstance(answer, list) else [answer]
@@ -32,6 +35,8 @@ def grade_question(question: QuestionVersion, answer: str | list[str] | None, sk
 
 def _matches_blank(answer: str, expected: str | dict) -> bool:
     answer = answer.strip()
+    if not answer:
+        return False
     if isinstance(expected, str):
         return answer == expected
     if answer in expected.get("accepted", ()):

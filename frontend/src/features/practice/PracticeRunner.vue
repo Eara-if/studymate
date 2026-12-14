@@ -1,18 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { api, explain, RequestError } from '../../api'
+import QuestionInput from './QuestionInput.vue'
+import { cleanAnswer, displayAnswer, displayReference, emptyAnswer, hasAnswer } from './question'
+import type { Answer, Kind, Preview, Question, Reference } from './question'
 
 const props = defineProps<{ userId: string; courseId: string }>()
 defineEmits<{ review: []; back: [] }>()
 const labels = { single: '单选', multiple: '多选', fill: '填空', trueFalse: '判断', short: '简答' }
-type Kind = keyof typeof labels
-type Answer = string | string[]
-interface Question {
-  questionVersionId: string; stem: string; type: Kind; options: string[]; topic: string
-  verification: string; recent: boolean; due: boolean
-  source?: { title: string; page: number; text: string }
-}
-interface Preview { practiceId: string | null; questions: Question[] }
 interface Receipt {
   attemptId: string; category: 'verified' | 'reference' | 'selfAssessment' | 'skipped'
   score: number | null; reviewTaskId?: string
@@ -51,9 +46,9 @@ const question = computed(() => byId.value.get(current.value?.questionVersionId)
 const confirmed = computed(() => entries.value.filter(e => e.receipt).length)
 const hasReview = computed(() => entries.value.some(e => e.receipt?.reviewTaskId))
 const key = computed(() => JSON.stringify(['practice-v2', props.userId, props.courseId, bank.value.practiceId]))
-const answered = (e:Entry) => Array.isArray(e.answer) ? !!e.answer.length : !!e.answer.trim()
-const verification = (q: Question) => q.verification === 'verified' ? '已核对' : 'AI 待核对'
-const letter = (i:number) => String.fromCharCode(65 + i)
+const answered = (e: Entry) => hasAnswer(e.answer)
+const verified = (q: Question) => ['verified', 'teamVerified', 'selfVerified'].includes(q.verification)
+const verification = (q: Question) => verified(q) ? '已核对' : 'AI 待核对'
 function score(category: string) {
   const group = entries.value.filter(e => e.receipt?.category === category)
   return group.length ? group.reduce((n,e) => n + (e.receipt?.score ?? 0), 0) + ' / ' + group.length : '暂无'
@@ -84,7 +79,7 @@ function start(redo = false) {
   const ids = redo ? prior.map(e => e.questionVersionId) : selected.value.map(q => q.questionVersionId)
   state.value = { phase: 'answer', index: 0, round: redo ? (state.value?.round ?? 1) + 1 : 1,
     entries: ids.map((id,i) => ({
-      questionVersionId: id, answer: byId.value.get(id)?.type === 'multiple' ? [] : '',
+      questionVersionId: id, answer: emptyAnswer(byId.value.get(id)),
       skipped: false, redoOf: redo ? prior[i].receipt?.attemptId : undefined, correction: redo && prior[i].viewed,
     })) }
   feedback.value = {}
@@ -105,7 +100,7 @@ function go(i:number) {
 function skip() {
   const entry = current.value
   entry.skipped = true
-  entry.answer = question.value?.type === 'multiple' ? [] : ''
+  entry.answer = emptyAnswer(question.value)
   go(Math.min(state.value!.index+1, entries.value.length-1))
 }
 function finish() {
@@ -130,7 +125,7 @@ async function send() {
       entry.receipt = await api<Receipt>('/practice/submissions', 'POST', {
         courseId: props.courseId, practiceId: bank.value.practiceId,
         questionVersionId, submissionId, skipped, redoOf,
-        answer: skipped ? undefined : typeof entry.answer === 'string' ? entry.answer.trim() : entry.answer,
+        answer: skipped ? undefined : cleanAnswer(entry.answer),
       })
       save()
     }
@@ -145,8 +140,8 @@ async function showFeedback(entry: Entry) {
   error.value = ''
   try {
     const id = entry.receipt!.attemptId
-    const result = await api<{reference: Answer}>('/practice/attempts/' + id + '/feedback')
-    feedback.value[id] = String(result.reference)
+    const result = await api<{reference: Reference}>('/practice/attempts/' + id + '/feedback')
+    feedback.value[id] = displayReference(result.reference)
     entry.viewed = true
     save()
   } catch (e) { error.value = explain(e) }
@@ -171,7 +166,7 @@ function reset() {
         <label>练习范围
           <select v-model="topic"><option value="">全部知识点</option><option v-for="t in topics" :key="t">{{ t }}</option></select>
         </label>
-        <p>本组 {{ selected.length }} 题 · 已核对 {{ selected.filter(q => q.verification === 'verified').length }} 题 · AI 待核对 {{ selected.filter(q => q.verification !== 'verified').length }} 题</p>
+        <p>本组 {{ selected.length }} 题 · 已核对 {{ selected.filter(verified).length }} 题 · AI 待核对 {{ selected.filter(q => !verified(q)).length }} 题</p>
         <div class="counts">
           <span v-for="(name,k) in labels" :key="k">{{ name }} <strong>{{ selected.filter(q => q.type === k).length }}</strong></span>
         </div>
@@ -194,18 +189,8 @@ function reset() {
         <button v-for="(e,i) in entries" :key="e.questionVersionId" :aria-current="i===state.index ? 'step' : undefined"
           :class="[i===state.index ? 'button-primary' : 'button-secondary',{done:answered(e),skipped:e.skipped}]" @click="go(i)">{{ i+1 }} {{ answered(e) ? '已答' : e.skipped ? '跳过' : '未答' }}</button>
       </nav>
-      <fieldset :key="question.questionVersionId">
-        <legend>{{ question.stem }}</legend>
-        <template v-if="question.options.length">
-          <label v-for="(option,i) in question.options" :key="i" class="choice">
-            <input v-if="question.type==='multiple'" v-model="current.answer" type="checkbox" :value="letter(i)" @change="change"/>
-            <input v-else v-model="current.answer" type="radio" name="choice" :value="letter(i)" @change="change"/>
-            {{ letter(i) }} · {{ option }}
-          </label>
-        </template>
-        <textarea v-else-if="question.type==='short'" v-model="current.answer" aria-label="简答" rows="4" @input="change"></textarea>
-        <input v-else v-model="current.answer" aria-label="填空" @input="change"/>
-      </fieldset>
+      <QuestionInput :key="question.questionVersionId" :question="question"
+        :model-value="current.answer" @update:model-value="value => { current.answer = value; change() }"/>
       <details v-if="question.source" :key="question.questionVersionId"><summary>{{ question.source.title }} · 第 {{ question.source.page }} 页</summary>{{ question.source.text }}</details>
       <div class="line">
         <button class="button-secondary" :disabled="state.index===0" @click="go(state.index-1)">上一题</button>
@@ -220,7 +205,7 @@ function reset() {
       <h3 ref="heading" tabindex="-1">等待确认</h3>
       <p role="status">已确认 {{ confirmed }} / {{ entries.length }} 题。重试只会发送未确认的原始提交。</p>
       <details><summary>核对答案和提交编号</summary>
-        <p v-for="(e,i) in entries" :key="e.submissionId">{{ i+1 }} · {{ e.skipped ? '跳过' : e.answer }} · {{ e.submissionId }} · {{ e.receipt ? '已确认' : '待确认' }}</p>
+        <p v-for="(e,i) in entries" :key="e.submissionId">{{ i+1 }} · {{ e.skipped ? '跳过' : displayAnswer(e.answer) }} · {{ e.submissionId }} · {{ e.receipt ? '已确认' : '待确认' }}</p>
       </details>
       <button class="button-primary" :disabled="sending" @click="send">{{ sending ? '提交中…' : '重试提交' }}</button>
     </template>
@@ -234,7 +219,7 @@ function reset() {
       </div>
       <article v-for="(e,i) in entries" :key="e.questionVersionId">
         <h4>{{ i+1 }}. {{ byId.get(e.questionVersionId)?.stem }}</h4>
-        <p>{{ e.skipped ? '未答' : e.redoOf ? (e.correction ? '看答案后订正' : '重复练习') : '首次作答' }} · {{ e.skipped ? '不计错' : String(e.answer) }}
+        <p>{{ e.skipped ? '未答' : e.redoOf ? (e.correction ? '看答案后订正' : '重复练习') : '首次作答' }} · {{ e.skipped ? '不计错' : displayAnswer(e.answer) }}
           <span v-if="e.receipt?.score != null"> · {{ e.receipt.category==='reference' ? '参考分' : '得分' }} {{ e.receipt.score }}</span>
           <span v-if="e.receipt?.reviewTaskId"> · 已加入错题复习</span></p>
         <details v-if="byId.get(e.questionVersionId)?.source"><summary>来源第 {{ byId.get(e.questionVersionId)?.source?.page }} 页</summary>{{ byId.get(e.questionVersionId)?.source?.text }}</details>
@@ -263,10 +248,7 @@ function reset() {
 .runner > button { justify-self: start; }
 .line { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
 nav button { font-size: .85rem; padding: .25rem .6rem; }
-.choice { display: flex; gap: .75rem; align-items: center; min-height: 44px; }
-fieldset { border: 1px solid var(--color-rule); padding: 1rem; }
-legend, summary { color: var(--color-accent); font-weight: 650; }
+summary { color: var(--color-accent); font-weight: 650; }
 summary { cursor: pointer; padding-block: .5rem; }
 article { border-top: 1px solid var(--color-rule); }
-textarea { width: 100%; }
 </style>
