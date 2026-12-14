@@ -6,10 +6,11 @@ import { api, explain } from '../../api'
 import MaterialImporter from '../materials/MaterialImporter.vue'
 import PracticeRunner from '../practice/PracticeRunner.vue'
 import PlanningPage from '../planning/PlanningPage.vue'
+import WeekRecord from './WeekRecord.vue'
 import ReviewQueue from '../review/ReviewQueue.vue'
 
 type Course = { courseId: string; title: string; personal: boolean; selected: boolean }
-type Section = 'content' | 'planning' | 'review'
+type Section = 'content' | 'planning' | 'review' | 'week'
 defineProps<{ userId: string }>()
 const topics: Record<string, string[]> = {
   'sample-course': ['函数与极限', '导数与微分', '不定积分'],
@@ -124,8 +125,14 @@ function remove(c: Course) {
         >
           <Icon name="review"/>错题复习
         </button>
+        <button class="workspace-tab" :class="{ 'workspace-tab--current': activeSection === 'week' }"
+          :aria-current="activeSection === 'week' ? 'page' : undefined" @click="openSection('week')">
+          <Icon name="grid"/>本周记录
+        </button>
       </nav>
 
+      <WeekRecord v-if="activeSection === 'week'" :key="activeCourse.courseId" :course-id="activeCourse.courseId"
+        @planning="openSection('planning')" @review="openSection('review')"/>
       <KeepAlive>
         <PlanningPage v-if="activeSection === 'planning'" :key="activeCourse.courseId" :course-id="activeCourse.courseId" />
       </KeepAlive>
@@ -262,7 +269,7 @@ dialog .actions { justify-content:flex-end; }
  .hero { padding:1.35rem; background-image:linear-gradient(90deg,#e0ecff 40%,transparent 66%),url('../../assets/campus.svg'); background-size:auto, 82% auto; background-position:center, 210% 14%; }
  .hero p { max-width:55%; font-size:.85rem; }
  .hero button { font-size:.85rem; padding:.45rem .8rem; }
- .workspace-nav { gap:.1rem; }
+ .workspace-nav { display:grid; grid-template-columns:1fr 1fr; gap:.25rem; }
  .workspace-tab { flex:1; padding:.45rem .25rem; gap:.25rem; font-size:.86rem; white-space:nowrap; }
  .workspace-tab svg { width:16px; }
  .page-heading { padding-block:1.1rem; }

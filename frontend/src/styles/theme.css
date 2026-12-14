@@ -11,6 +11,14 @@
   --color-accent-wash:#ebf1ff;
   --color-focus:#3055c7;
   --color-danger:#b02a47;
+  --practice-mint:#dbf8ec;
+  --practice-green:#12634e;
+  --practice-warm:#fff1cf;
+  --practice-brown:#84520c;
+  --practice-teal:#18a88d;
+  --practice-amber:#e8a11a;
+  --practice-purple:#8865dc;
+  --practice-coral:#e66778;
   --font-body:"Segoe UI","Microsoft YaHei","PingFang SC",system-ui,sans-serif;
   --font-heading:var(--font-body);
   --page-width:72rem;

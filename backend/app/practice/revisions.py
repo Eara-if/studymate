@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from ..access import accessible_course
 from ..models import Attempt, Event, Grade, Mistake, Practice, QuestionVersion, ReviewTask, User
 from ..review.api import schedule_mistake
-from ..review.progress import rebuild_open_task
+from ..review.progress import has_review_reason, rebuild_open_task
 from .grading import grade_question
 
 
@@ -54,7 +54,7 @@ def revise_grade(
         task = db.get(ReviewTask, mistake.review_id)
         db.delete(mistake)
         db.flush()
-        if task.status == "open" and not _has_another_review_reason(db, task):
+        if task.status == "open" and not has_review_reason(db, task):
             task.status = "withdrawn"
             payload["withdrawnReviewTaskId"] = task.id
 
@@ -65,12 +65,3 @@ def revise_grade(
         rebuild_open_task(db, user, practice.course_id, original.knowledge_point)
         db.flush()
     return grade
-
-
-def _has_another_review_reason(db: Session, task: ReviewTask) -> bool:
-    if db.scalar(select(Mistake.attempt_id).where(Mistake.review_id == task.id).limit(1)) is not None:
-        return True
-    return db.scalar(select(Event.id).where(
-        Event.user_id == task.user_id, Event.course_id == task.course_id,
-        Event.kind == "reviewComplete", Event.payload["nextTaskId"].as_string() == task.id,
-    ).limit(1)) is not None

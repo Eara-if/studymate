@@ -84,3 +84,16 @@ def rebuild_open_task(db, user, course, topic):
                     due = min(due, tomorrow) if due else tomorrow
     active.streak = streaks.get(active.id, 0)
     active.due = due or active.original_due
+
+
+def has_review_reason(db, task, *, exclude=None):
+    """A task may be shared by mistakes, follow-ups and several self-assessments."""
+    if db.scalar(select(Mistake.attempt_id).where(Mistake.review_id == task.id).limit(1)) is not None:
+        return True
+    events = select(Event.payload).where(Event.user_id == task.user_id, Event.course_id == task.course_id)
+    if db.scalar(events.where(Event.kind == "reviewComplete",
+                              Event.payload["nextTaskId"].as_string() == task.id).limit(1)):
+        return True
+    current = {p["attemptId"]: p.get("reviewTaskId") for p in db.scalars(
+        events.where(Event.kind == "shortAssessed").order_by(Event.id))}
+    return any(key != exclude and value == task.id for key, value in current.items())

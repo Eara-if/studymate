@@ -43,6 +43,7 @@ async function upload() {
   picker.value!.value = ''
   if (file.size > 20 * 1024 * 1024) { error.value = '请选择不超过 20 MB 的文件。'; return }
   if (!/\.(pdf|pptx)$/i.test(file.name)) { error.value = '请选择 PDF 或 PPTX。'; return }
+  if (!window.confirm('请确认你有权上传并解析「' + file.name + '」。仅在个人课程中保存，本次操作不会调用 AI。')) return
   const params = new URLSearchParams({ filename: file.name })
   if (replacing.value) params.set('materialId', replacing.value)
   error.value = ''
@@ -97,7 +98,7 @@ async function remove(v: DocumentVersion) {
       <summary>版本 {{ v.revision }} · {{ i ? v.name + ' · ' : '' }}{{ v.pageCount }} {{ v.kind === 'pdf' ? '页' : '张' }} ·
         {{ v.processingStatus === 'failed' ? '解析失败' : v.failedPages?.length ? '部分成功' : '解析完成' }}</summary>
       <p v-if="v.reason">{{ v.reason }} 请重新选择文件。</p>
-      <p v-if="v.failedPages">未提取到文字的位置：{{ v.failedPages.join('、') }}</p>
+      <p v-if="v.failedPages?.length">未提取到文字的位置：{{ v.failedPages.join('、') }}</p>
       <div v-if="v.availableSources" class="pages" aria-label="可用来源">
         <button v-for="n in v.availableSources" :key="n" class="button-secondary" :disabled="!!progress" @click="view(v,n)">第 {{ n }} {{ v.kind === 'pdf' ? '页' : '张' }}</button>
       </div>
