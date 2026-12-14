@@ -1,414 +1,142 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
-import {
-  type ConsentKey,
-  type Contribution,
-  consentDescriptions,
-  consentLabels,
-  nicknameLimit,
-  readContributions,
-  readSettings,
-  saveContributions,
-  saveSettings,
-} from './samples'
+import { computed, onMounted, ref } from 'vue'
+import { api, explain } from '../../api'
 
-const settings = ref(readSettings())
-const contributions = ref<Contribution[]>(readContributions())
-const nicknameDraft = ref(settings.value.nickname)
+interface Post {
+  id:string; parentId:string|null; status:'submitted'|'published'|'rejected'|'withdrawn'
+  text:string; own:boolean; nickname:string
+}
+interface Settings { nickname:string; share:boolean; comment:boolean; ranking:boolean }
+interface Dashboard extends Settings { enabled:boolean; posts:Post[]; points:number }
+const defaults = () => ({nickname:'',share:false,comment:false,ranking:false})
+const settings = ref<Settings>(defaults())
+const data = ref<Dashboard>()
+const text = ref('')
+const licensed = ref(false)
+const replies = ref<Record<string,string>>({})
+const ids = new Map<string,string>()
+const busy = ref(false)
 const error = ref('')
-const liveMessage = ref('')
-const showExitModal = ref(false)
-const exitConfirm = ref<HTMLButtonElement | null>(null)
-
-const consentKeys = computed(() => Object.keys(consentLabels) as ConsentKey[])
-
-function persistSettings() {
-  saveSettings(settings.value)
+const notice = ref('')
+const confirming = ref(false)
+const posts = computed(() => data.value?.posts.filter(p => !p.parentId) ?? [])
+const names = {submitted:'等待审核',published:'已公开',rejected:'审核未通过',withdrawn:'已撤回'}
+async function refresh() {
+  const d = await api<Dashboard>('/community')
+  data.value = d
+  settings.value = d.enabled ? {nickname:d.nickname,share:d.share,comment:d.comment,ranking:d.ranking} : defaults()
 }
-
-function persistContributions() {
-  saveContributions(contributions.value)
+async function update(path='', method='GET', body?:unknown, message='') {
+  if (busy.value) return false
+  error.value = notice.value = ''
+  busy.value = true
+  try {
+    if (method !== 'GET') await api('/community'+path,method,body)
+    await refresh()
+    notice.value = message
+    return true
+  } catch(e) { error.value = explain(e); return false }
+  finally { busy.value = false }
 }
-
-function announce(message: string) {
-  liveMessage.value = message
+onMounted(() => update())
+function save() {
+  update('/preferences','PUT',settings.value,'授权设置已保存。')
 }
-
-function enable() {
-  error.value = ''
-  settings.value.enabled = true
-  nicknameDraft.value = settings.value.nickname
-  persistSettings()
-  announce('已开启社群，请逐项授权。')
-}
-
-function openExit() {
-  error.value = ''
-  showExitModal.value = true
-  nextTick(() => exitConfirm.value?.focus())
-}
-
-function closeExit() {
-  showExitModal.value = false
-}
-
-function disableConsents() {
-  settings.value.enabled = false
-  settings.value.consents = { share: false, comment: false, ranking: false }
-  persistSettings()
-}
-
-function exitKeepShares() {
-  disableConsents()
-  closeExit()
-  announce('已退出社群，已公开的分享保留。')
-}
-
-function exitReverseAll() {
-  disableConsents()
-  contributions.value = contributions.value.map((c) => (c.status === 'published' ? { ...c, status: 'reversed' } : c))
-  persistContributions()
-  closeExit()
-  announce('已退出社群并冲正全部贡献。')
-}
-
-function setNickname() {
-  error.value = ''
-  const name = nicknameDraft.value.trim()
-  if (!name) {
-    error.value = '请输入公开昵称。'
-    return
+async function submit(parentId?:string) {
+  const body = (parentId ? replies.value[parentId] : text.value)?.trim()
+  if (!body) { error.value = '内容不能为空。'; return }
+  const key = JSON.stringify([parentId,body])
+  if (!ids.has(key)) ids.set(key,crypto.randomUUID())
+  if (await update('/posts','POST',{text:body,parentId,licensed:!parentId && licensed.value,submissionId:ids.get(key)},
+    parentId ? '评论已发布。' : '已提交审核，通过后才会公开。')) {
+    ids.delete(key)
+    if (parentId) replies.value[parentId] = ''
+    else { text.value = ''; licensed.value = false }
   }
-  if (name.length > nicknameLimit) {
-    error.value = `昵称最多 ${nicknameLimit} 个字符。`
-    return
+}
+function act(post:Post) {
+  if (!confirm(post.own ? '确认撤回？公开分享的贡献将同时冲正。' : '举报后将为你隐藏这条内容，确认继续？')) return
+  update('/posts/'+post.id+(post.own?'':'/report'),post.own?'DELETE':'POST',undefined,post.own?'已撤回。':'已举报并隐藏。')
+}
+async function leave(keep:boolean) {
+  if (await update('?keep='+keep,'DELETE',undefined,'已退出，全部授权已关闭。')) {
+    confirming.value = false
+    text.value = ''
+    licensed.value = false
+    replies.value = {}
+    ids.clear()
   }
-  settings.value.nickname = name
-  persistSettings()
-  announce('昵称已保存。')
-}
-
-function toggleConsent(key: ConsentKey, event: Event) {
-  const checked = (event.target as HTMLInputElement).checked
-  settings.value.consents[key] = checked
-  error.value = ''
-  persistSettings()
-}
-
-function setContributionStatus(contributionId: string, status: Contribution['status']) {
-  contributions.value = contributions.value.map((c) => (c.contributionId === contributionId ? { ...c, status } : c))
-  persistContributions()
-}
-
-function reverse(contribution: Contribution) {
-  setContributionStatus(contribution.contributionId, 'reversed')
-  announce(`${contribution.title} 已冲正。`)
-}
-
-function kindLabel(kind: ConsentKey): string {
-  return consentLabels[kind]
 }
 </script>
 
 <template>
-  <div class="community-panel">
-    <header class="community-head">
-      <h2>可选社群</h2>
-      <p class="status-badge" :class="settings.enabled ? 'is-on' : 'is-off'">
-        {{ settings.enabled ? '已启用' : '默认关闭' }}
-      </p>
-    </header>
-
-    <p class="privacy-note">公开昵称不等于匿名，不会显示邮箱、成绩或私人资料；学习成绩不受社群影响。</p>
-
-    <template v-if="!settings.enabled">
-      <p class="workspace-empty">社群默认关闭。开启后可分别授权分享、评论与榜单。</p>
-      <button type="button" class="button-primary" @click="enable">开启社群</button>
-    </template>
-
-    <template v-else>
-      <section class="consent-section" aria-labelledby="consent-title">
-        <h3 id="consent-title">授权与昵称</h3>
-
-        <div class="field">
-          <label class="field-label" for="community-nickname">公开昵称</label>
-          <div class="nickname-row">
-            <input
-              id="community-nickname"
-              v-model="nicknameDraft"
-              type="text"
-              class="text-input"
-              :maxlength="nicknameLimit"
-              placeholder="例如 小桐"
-            />
-            <button type="button" class="button-secondary" @click="setNickname">保存昵称</button>
-          </div>
-        </div>
-
-        <fieldset class="consent-group">
-          <legend class="field-label">逐项授权（分开生效）</legend>
-          <label v-for="key in consentKeys" :key="key" class="consent-option">
-            <input type="checkbox" :checked="settings.consents[key]" @change="toggleConsent(key, $event)" />
-            <span class="consent-text">
-              <strong>{{ consentLabels[key] }}</strong>
-              <span class="consent-desc">{{ consentDescriptions[key] }}</span>
-            </span>
-          </label>
+  <div class="community">
+    <h1>学习社群</h1>
+    <p>仅使用公开昵称。私人文件、成绩和错题不会自动公开，贡献与成绩独立。</p>
+    <p v-if="error" role="alert">{{ error }} <button class="text-action" @click="update()">重新加载</button></p>
+    <p role="status">{{ busy ? '正在同步…' : notice }}</p>
+    <template v-if="data">
+      <section>
+        <h2>{{ data.enabled ? '已开启 · 贡献 ' + data.points : '默认关闭' }}</h2>
+        <form @submit.prevent="save">
+          <label>公开昵称 <input v-model.trim="settings.nickname" required maxlength="30" /></label>
+          <label><input v-model="settings.share" type="checkbox" /> 允许分享笔记</label>
+          <label><input v-model="settings.comment" type="checkbox" /> 允许发表评论</label>
+          <label><input v-model="settings.ranking" type="checkbox" /> 允许参加周榜（尚未开放排名）</label>
+          <small>取消授权将停止新操作。取消分享时待审内容自动撤回，已公开内容可单独撤回。</small>
+          <button class="button-primary" :disabled="busy">{{ data.enabled ? '保存授权' : '开启社群' }}</button>
+          <button v-if="data.enabled" type="button" class="text-action" :disabled="busy" @click="confirming=true">退出社群</button>
+        </form>
+        <fieldset v-if="confirming" :disabled="busy">
+          <legend>退出后关闭全部授权并撤回待审内容，如何处理已公开记录？</legend>
+          <button class="button-secondary" @click="leave(false)">撤回全部并退出</button>
+          <button class="text-action" @click="leave(true)">保留公开内容并退出</button>
+          <button class="text-action" @click="confirming=false">取消</button>
         </fieldset>
       </section>
-
-      <section class="contributions" aria-labelledby="contributions-title">
-        <h3 id="contributions-title">我的公开贡献</h3>
-        <ul v-if="contributions.length" class="contribution-list">
-          <li v-for="c in contributions" :key="c.contributionId" class="contribution-item">
-            <div class="contribution-main">
-              <span class="badge">{{ kindLabel(c.kind) }}</span>
-              <strong>{{ c.title }}</strong>
-              <p class="contribution-status" :class="c.status === 'reversed' ? 'is-reversed' : 'is-published'">
-                {{ c.status === 'reversed' ? '已冲正' : '已发布' }}
-              </p>
-            </div>
-            <button v-if="c.status === 'published'" type="button" class="text-action" @click="reverse(c)">冲正</button>
-          </li>
-        </ul>
-        <p v-else class="workspace-empty">还没有公开贡献。</p>
-      </section>
-
-      <button type="button" class="button-secondary" @click="openExit">退出社群</button>
+      <template v-if="data.enabled">
+        <section v-if="data.share">
+          <h2>分享笔记</h2>
+          <form @submit.prevent="submit()">
+            <textarea v-model="text" aria-label="笔记内容" placeholder="填写你有权分享的内容，最多 600 字" rows="4" maxlength="600" required></textarea>
+            <p v-if="text">预览 · {{ data.nickname }} · 社群成员可见<br>{{ text }}</p>
+            <label><input v-model="licensed" type="checkbox" required /> 我有权分享此内容，同意审核通过后向社群成员公开。</label>
+            <button class="button-primary" :disabled="busy || !licensed">提交审核</button>
+          </form>
+        </section>
+        <section>
+          <h2>讨论区</h2>
+          <button class="text-action" :disabled="busy" @click="update()">刷新讨论</button>
+          <p v-if="!posts.length">暂无公开分享或个人提交。</p>
+          <article v-for="post in posts" :key="post.id">
+            <strong>{{ post.nickname }} · {{ names[post.status] }}</strong>
+            <p>{{ post.text }}</p>
+            <button v-if="post.status!=='withdrawn'" class="text-action" :disabled="busy" @click="act(post)">{{ post.own ? '撤回分享' : '举报并隐藏' }}</button>
+            <template v-if="post.status==='published'">
+              <div v-for="reply in data.posts.filter(p=>p.parentId===post.id)" :key="reply.id" class="reply">
+                {{ reply.nickname }} · {{ reply.text }}
+                <button class="text-action" :disabled="busy" @click="act(reply)">{{ reply.own ? '删除评论' : '举报并隐藏' }}</button>
+              </div>
+              <form v-if="data.comment" @submit.prevent="submit(post.id)">
+                <input v-model="replies[post.id]" required maxlength="600" aria-label="评论内容" placeholder="评论将向社群成员公开" />
+                <button class="button-secondary" :disabled="busy">发表评论</button>
+              </form>
+            </template>
+          </article>
+        </section>
+      </template>
     </template>
-
-    <p v-if="error" class="error-text" role="alert">{{ error }}</p>
-
-    <div v-if="showExitModal" class="modal-overlay" @click.self="closeExit">
-      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="exit-title">
-        <h3 id="exit-title">退出社群</h3>
-        <p>退出后不再参与分享、评论和榜单。已公开的分享默认保留；退出榜单不会删除你的分享，删除分享需要单独操作。</p>
-        <div class="modal-actions">
-          <button ref="exitConfirm" type="button" class="button-primary" @click="exitKeepShares">退出（保留公开分享）</button>
-          <button type="button" class="button-secondary" @click="exitReverseAll">退出并冲正全部贡献</button>
-          <button type="button" class="text-action" @click="closeExit">取消</button>
-        </div>
-      </div>
-    </div>
-
-    <p class="visually-hidden" role="status" aria-live="polite">{{ liveMessage }}</p>
   </div>
 </template>
 
 <style scoped>
-.community-panel {
-  display: grid;
-  gap: 1rem;
-  max-inline-size: 46rem;
-}
-
-.community-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem 1rem;
-  padding-block-end: 0.75rem;
-  border-block-end: 2px solid var(--color-accent);
-}
-
-.community-head h2,
-.community-head h3,
-.community-panel h3 {
-  margin: 0;
-  font-family: var(--font-heading);
-}
-
-.community-head h2 {
-  font-size: clamp(1.4rem, 3vw, 2rem);
-}
-
-.community-panel h3 {
-  font-size: 1.15rem;
-}
-
-.status-badge {
-  margin: 0;
-  padding: 0.1rem 0.55rem;
-  border-radius: var(--control-radius);
-  font-size: 0.85rem;
-  font-weight: 700;
-}
-
-.status-badge.is-on {
-  background: #e4efe7;
-  color: #2f6b3f;
-}
-
-.status-badge.is-off {
-  background: var(--color-accent-wash);
-  color: var(--color-muted);
-}
-
-.privacy-note,
-.workspace-empty,
-.consent-desc,
-.contribution-status {
-  color: var(--color-muted);
-  font-size: 0.9rem;
-}
-
-.consent-section,
-.contributions {
-  display: grid;
-  gap: 0.75rem;
-  padding-block-start: 0.5rem;
-}
-
-.field {
-  display: grid;
-  gap: 0.4rem;
-}
-
-.field-label {
-  font-size: 0.9rem;
-  font-weight: 650;
-}
-
-.nickname-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.text-input {
-  flex: 1 1 14rem;
-  min-height: 2.75rem;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid var(--color-field);
-  border-radius: var(--control-radius);
-  background: var(--color-surface);
-  color: var(--color-ink);
-  font: inherit;
-}
-
-.consent-group {
-  display: grid;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.consent-option {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.6rem;
-  padding: 0.6rem;
-  border: 1px solid var(--color-rule);
-  border-radius: var(--control-radius);
-}
-
-.consent-option input {
-  margin-block-start: 0.2rem;
-}
-
-.consent-text {
-  display: grid;
-  gap: 0.1rem;
-}
-
-.contribution-list {
-  margin: 0;
-  padding: 0;
-  border-block-start: 1px solid var(--color-rule);
-  list-style: none;
-}
-
-.contribution-item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 1rem;
-  padding-block: 0.85rem;
-  border-block-end: 1px solid var(--color-rule);
-}
-
-.contribution-main {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.badge {
-  padding: 0.05rem 0.45rem;
-  border: 1px solid var(--color-rule);
-  border-radius: var(--control-radius);
-  background: var(--color-accent-wash);
-  color: var(--color-accent);
-  font-size: 0.78rem;
-  font-weight: 700;
-}
-
-.contribution-status {
-  margin: 0;
-  inline-size: 100%;
-}
-
-.contribution-status.is-published {
-  color: #2f6b3f;
-}
-
-.contribution-status.is-reversed {
-  color: var(--color-muted);
-}
-
-.error-text {
-  color: var(--color-danger);
-  font-size: 0.9rem;
-}
-
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 1rem;
-  background: rgb(0 0 0 / 0.35);
-  z-index: 10;
-}
-
-.modal {
-  display: grid;
-  gap: 0.75rem;
-  max-inline-size: 30rem;
-  padding: 1.5rem;
-  border: 1px solid var(--color-rule);
-  border-radius: var(--control-radius);
-  background: var(--color-surface);
-}
-
-.modal h3 {
-  margin: 0;
-  font-family: var(--font-heading);
-  font-size: 1.3rem;
-}
-
-.modal p {
-  margin: 0;
-}
-
-.modal-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-}
-
-.visually-hidden {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
-}
+.community { max-width: 44rem; margin-inline: auto; }
+h1,h2 { font-family: var(--font-heading); }
+section, article { border-top: 1px solid var(--color-rule); padding-block: 1rem; }
+form { display: flex; gap: .8rem; flex-wrap: wrap; align-items: center; }
+label,textarea,small { flex-basis: 100%; }
+input[type=checkbox] { width: 1rem; height: 1rem; accent-color: var(--color-accent); }
+button { margin-right: .7rem; }
+.reply { margin-block: .75rem; padding-inline: .75rem; background: var(--color-accent-wash); }
+p { white-space: pre-wrap; }
 </style>

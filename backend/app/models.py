@@ -135,3 +135,41 @@ class Event(Base):
     kind = mapped_column(String(32), nullable=False)
     occurred_at = mapped_column(DateTime(timezone=True), nullable=False)
     payload = mapped_column(JSON, nullable=False)
+
+
+class CommunityProfile(Base):
+    __tablename__ = "community_profiles"
+    user_id = mapped_column(ForeignKey("users.id"), primary_key=True)
+    enabled = mapped_column(Boolean, nullable=False)
+    nickname = mapped_column(String(30), nullable=False)
+    share = mapped_column(Boolean, nullable=False)
+    comment = mapped_column(Boolean, nullable=False)
+    ranking = mapped_column(Boolean, nullable=False)
+
+
+class Discussion(Base):
+    __tablename__ = "discussion_posts"
+    __table_args__ = (UniqueConstraint("user_id", "submission_id", name="uq_discussion_submission"),)
+    id = mapped_column(String(64), primary_key=True)
+    user_id = mapped_column(ForeignKey("users.id"), nullable=False)
+    submission_id = mapped_column(String(64), nullable=False)
+    parent_id = mapped_column(ForeignKey("discussion_posts.id"))
+    nickname = mapped_column(String(30), nullable=False)
+    text = mapped_column(Text, nullable=False)
+    status = mapped_column(String(20), nullable=False)
+    licensed = mapped_column(Boolean, nullable=False)
+    created_at = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class Contribution(Base):
+    __tablename__ = "contributions"
+    post_id = mapped_column(ForeignKey("discussion_posts.id"), primary_key=True)
+    delta = mapped_column(Integer, primary_key=True)
+    user_id = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class FeedbackFlag(Base):
+    __tablename__ = "discussion_flags"
+    post_id = mapped_column(ForeignKey("discussion_posts.id"), primary_key=True)
+    user_id = mapped_column(ForeignKey("users.id"), primary_key=True)
