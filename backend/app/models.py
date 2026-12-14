@@ -77,12 +77,18 @@ class Practice(Base):
 class QuestionVersion(Base):
     prompt = mapped_column(JSON, nullable=True)
     __tablename__ = "question_versions"
+    # NULL means this is an original version, whose own id identifies the question.
+    root_version_id = mapped_column(String(64), nullable=True)
     id = mapped_column(String(64), primary_key=True)
     course_id = mapped_column(ForeignKey("courses.id"), nullable=False)
     knowledge_point = mapped_column(String(128), nullable=False)
     kind = mapped_column(String(24), nullable=False)
     verification = mapped_column(String(24), nullable=False)
     answer = mapped_column(JSON, nullable=False)
+
+    @property
+    def question_key(self):
+        return self.root_version_id or self.id
 
 
 class PracticeItem(Base):

@@ -1,0 +1,41 @@
+course,kind,topic,requires,syntheticLessonCriterion,reviewStatus
+离散数学（合成）,preset,命题,,判断陈述能否取真值,draft
+离散数学（合成）,preset,联结词,命题,用非与或组合给定命题,draft
+离散数学（合成）,preset,真值表,联结词,枚举复合命题在变量赋值下的结果,draft
+离散数学（合成）,preset,等值式,真值表,逐行对照两个公式的真值,draft
+离散数学（合成）,preset,析取范式,等值式,通过等值改写整理为析取范式,draft
+离散数学（合成）,preset,蕴涵,联结词,说明前件和后件的真值条件,draft
+离散数学（合成）,preset,逆否证明,蕴涵,从蕴涵构造逆否命题,draft
+离散数学（合成）,preset,反证法,蕴涵,把所证命题改写成蕴涵并设结论不成立,draft
+离散数学（合成）,preset,集合,,用列举或性质说明元素归属,draft
+离散数学（合成）,preset,笛卡尔积,集合,从两个集合构造有序对,draft
+离散数学（合成）,preset,二元关系,笛卡尔积,把关系表示为笛卡尔积的子集,draft
+离散数学（合成）,preset,关系性质,二元关系,判断自反对称和传递性,draft
+离散数学（合成）,preset,等价关系,关系性质,同时检验自反对称和传递,draft
+离散数学（合成）,preset,商集,等价关系,按等价类划分集合,draft
+离散数学（合成）,preset,偏序,关系性质,用反对称性区分偏序和等价关系,draft
+离散数学（合成）,preset,哈斯图,偏序,省去可通过传递性推断的边,draft
+离散数学（合成）,preset,图的表示,集合,分别表示顶点集合和边集合,draft
+离散数学（合成）,preset,路径,图的表示,在给定无向图上列出由相邻边构成的路径,draft
+离散数学（合成）,preset,连通分量,路径,按顶点间的路径划分顶点集合,draft
+离散数学（合成）,preset,生成树,连通分量,在每个连通分量中保留无环连通骨架,draft
+个人 Python 练习（合成）,personal,变量,,给名称赋值并读出结果,draft
+个人 Python 练习（合成）,personal,类型,变量,比较绑定到变量的数值和字符串,draft
+个人 Python 练习（合成）,personal,布尔表达式,类型,比较同类型值并求得布尔结果,draft
+个人 Python 练习（合成）,personal,条件分支,布尔表达式,用条件控制语句是否执行,draft
+个人 Python 练习（合成）,personal,列表,变量,将多个值放入一个命名序列,draft
+个人 Python 练习（合成）,personal,索引,列表,用位置从给定列表读取元素,draft
+个人 Python 练习（合成）,personal,切片,索引,利用边界位置选择一段元素,draft
+个人 Python 练习（合成）,personal,列表遍历,列表,用循环依次访问列表项,draft
+个人 Python 练习（合成）,personal,累加,列表遍历,在遍历中更新累计变量,draft
+个人 Python 练习（合成）,personal,筛选,条件分支|列表遍历,对遍历中的每个元素应用布尔条件,draft
+个人 Python 练习（合成）,personal,字典,变量,将值与命名键关联,draft
+个人 Python 练习（合成）,personal,字典查找,字典,按键读取记录,draft
+个人 Python 练习（合成）,personal,频数表,列表遍历|字典查找,遍历输入并更新键对应的次数,draft
+个人 Python 练习（合成）,personal,函数,变量,把计算结果从命名代码块返回,draft
+个人 Python 练习（合成）,personal,参数,函数,把调用时提供的值绑定到函数形参,draft
+个人 Python 练习（合成）,personal,异常处理,类型,针对不合法类型转换捕获异常,draft
+个人 Python 练习（合成）,personal,测试断言,参数,以不同输入调用函数并检查输出,draft
+个人 Python 练习（合成）,personal,测试边界,测试断言,用断言覆盖空输入和极端值,draft
+个人 Python 练习（合成）,personal,调试,测试断言,从失败断言开始缩小问题范围,draft
+个人 Python 练习（合成）,personal,重构,测试断言|参数,调整函数结构并复跑原测试验证行为,draft
