@@ -1,0 +1,15 @@
+name: Deployment readiness
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  public-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+      - run: docker build -t studymate-g12:deploy-test .
+      - run: python3 scripts/check_deployment.py

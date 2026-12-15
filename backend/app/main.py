@@ -1,5 +1,7 @@
 from fastapi import FastAPI
 
+from .access import public_mode
+
 from .accounts import router as accounts_router
 from .community.api import router as community_router
 from .materials.api import router as materials_router
@@ -12,7 +14,7 @@ from .practice.api import router as practice_router
 from .review.api import router as review_router
 from .reports.router import router as reports_router
 
-app = FastAPI(title="StudyMate")
+app = FastAPI(title="StudyMate", openapi_url=None if public_mode() else "/openapi.json")
 app.include_router(planning_router)
 
 
