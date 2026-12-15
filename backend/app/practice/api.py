@@ -8,7 +8,11 @@ from pydantic import BaseModel, Field, model_validator
 
 from ..access import CurrentUser, DB, accessible_course
 from ..models import Attempt, Event, Grade, Mistake, Practice, PracticeItem, QuestionVersion, Receipt, User
-from ..review.api import schedule_mistake
+from ..review.api import complete_review, schedule_mistake
+from ..review.progress import recent_questions
+from .preview import eligible, open_review
+from .grading import grade_question
+from .flags import question_states
 
 router = APIRouter(prefix="/api/practice", tags=["practice"])
 
@@ -21,6 +25,7 @@ class Submission(BaseModel):
     answer: str | list[str] | None = None
     skipped: bool = False
     redoOf: str | None = None
+    reviewTaskId: str | None = None
 
     @model_validator(mode="after")
     def check_answer(self):
@@ -33,15 +38,19 @@ class Submission(BaseModel):
 def submit(body: Submission, db: DB, user: CurrentUser):
     # Serialize writes for the same user, including different submissions for one topic.
     db.get(User, user, with_for_update=True)
-    payload = json.dumps(body.model_dump(), sort_keys=True, ensure_ascii=False)
+    # Preserve the digest of submissions made before reviewTaskId was introduced.
+    fields = body.model_dump()
+    if body.reviewTaskId is None:
+        fields.pop("reviewTaskId")
+    payload = json.dumps(fields, sort_keys=True, ensure_ascii=False)
     digest = sha256(payload.encode()).hexdigest()
     previous = db.get(Receipt, (user, body.submissionId))
+    if previous and previous.digest != digest:
+        raise HTTPException(409, "Submission ID already used")
+    course = accessible_course(db, user, body.courseId)
     if previous:
-        if previous.digest != digest:
-            raise HTTPException(409, "Submission ID already used")
         return previous.result
 
-    course = accessible_course(db, user, body.courseId)
     practice = db.get(Practice, body.practiceId)
     question = db.get(QuestionVersion, body.questionVersionId)
     if (practice is None or practice.user_id != user or practice.course_id != course.id
@@ -49,44 +58,47 @@ def submit(body: Submission, db: DB, user: CurrentUser):
             or db.get(PracticeItem, (practice.id, question.id)) is None):
         raise HTTPException(404, "Practice item not found")
 
+    if question_states(db, user, course.id, question.id).get(question.id, {}).get("paused"):
+        raise HTTPException(409, "此题已暂停，撤回纠错后可以继续提交。")
+
     if body.redoOf:
         original = db.get(Attempt, body.redoOf)
         if original is None or original.practice_id != practice.id or original.question_id != question.id:
             raise HTTPException(404, "Original attempt not found")
 
     now = datetime.now(timezone.utc)
+    review = None
+    if body.reviewTaskId is not None:
+        review = open_review(db, user, course.id, body.reviewTaskId)
+        if body.skipped or body.redoOf is not None or not eligible(
+            question, review, recent_questions(db, user, course.id, now)
+        ):
+            raise HTTPException(409, "本题已不符合独立复习条件，请重新选题。")
     attempt_id = uuid4().hex
-    category, score, maximum = grade(question, body)
+    category, score, maximum = grade_question(question, body.answer, body.skipped)
     result = {
         "submissionId": body.submissionId, "attemptId": attempt_id,
         "questionVersionId": question.id, "category": category,
-        "score": score, "maximum": maximum, "redoOf": body.redoOf,
+        "score": score / maximum if maximum is not None else None,
+        "maximum": 1 if maximum is not None else None, "redoOf": body.redoOf,
     }
     db.add(Attempt(id=attempt_id, practice_id=practice.id, question_id=question.id,
                    redo_of=body.redoOf, answer=body.answer, skipped=body.skipped, created_at=now))
     db.flush()
     db.add(Grade(attempt_id=attempt_id, revision=1, category=category, score=score, maximum=maximum))
-    if category == "verified" and score == 0:
+    if category == "verified" and score < maximum:
         task = schedule_mistake(db, user, course.id, question.knowledge_point, now)
         db.add(Mistake(attempt_id=attempt_id, review_id=task.id))
         result["reviewTaskId"] = task.id
+    db.add(Event(user_id=user, course_id=course.id, kind="attemptGraded", occurred_at=now, payload=result.copy()))
+    if review is not None:
+        # Persist the attempt event before the completion event. Retry returns the same pair.
+        db.flush()
+        review.completion_attempt = attempt_id
+        streak = min(4, review.streak + 1) if score == maximum else 0
+        _, following = complete_review(db, review, now, streak)
+        result["nextReview"] = {"taskId": following.id, "due": following.due.isoformat(),
+                                "streak": following.streak}
     db.add(Receipt(user_id=user, submission_id=body.submissionId, digest=digest, result=result))
-    db.add(Event(user_id=user, course_id=course.id, kind="attemptGraded", occurred_at=now, payload=result))
     db.commit()
     return result
-
-
-def grade(question: QuestionVersion, body: Submission):
-    if body.skipped:
-        return "skipped", None, None
-    if question.kind == "short":
-        return "selfAssessment", None, None
-    answer = body.answer
-    expected = question.answer
-    if isinstance(expected, list) != isinstance(answer, list):
-        raise HTTPException(422, "Answer shape does not match question")
-    if question.kind == "multiple" and isinstance(answer, list):
-        correct = sorted(answer) == sorted(expected)
-    else:
-        correct = answer == expected
-    return ("verified" if question.verification == "verified" else "reference"), int(correct), 1

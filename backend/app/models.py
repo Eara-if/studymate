@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, JSON, String, Text, text
+from sqlalchemy import LargeBinary, UniqueConstraint, false, Boolean, Date, DateTime, ForeignKey, Index, Integer, JSON, String, Text, text
 from sqlalchemy.orm import mapped_column
 
 from .db import Base
@@ -9,6 +9,21 @@ class User(Base):
     id = mapped_column(String(64), primary_key=True)
 
 
+class Account(Base):
+    __tablename__ = "accounts"
+    user_id = mapped_column(ForeignKey("users.id"), primary_key=True)
+    email = mapped_column(String(320), nullable=False, unique=True)
+    password_hash = mapped_column(String(255), nullable=False)
+
+
+class EmailLink(Base):
+    __tablename__ = "email_links"
+    digest = mapped_column(String(64), primary_key=True)
+    email = mapped_column(String(320), nullable=False)
+    purpose = mapped_column(String(16), nullable=False)
+    expires_at = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class LoginSession(Base):
     __tablename__ = "sessions"
     digest = mapped_column(String(64), primary_key=True)
@@ -16,7 +31,14 @@ class LoginSession(Base):
     expires_at = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class Enrollment(Base):
+    __tablename__ = "enrollments"
+    user_id = mapped_column(ForeignKey("users.id"), primary_key=True)
+    course_id = mapped_column(ForeignKey("courses.id"), primary_key=True)
+
+
 class Course(Base):
+    archived = mapped_column(Boolean, nullable=False, server_default=false())
     __tablename__ = "courses"
     id = mapped_column(String(64), primary_key=True)
     title = mapped_column(String(200), nullable=False)
@@ -32,6 +54,19 @@ class Material(Base):
     content = mapped_column(Text, nullable=False)
 
 
+class MaterialVersion(Base):
+    __tablename__ = "material_versions"
+    __table_args__ = (UniqueConstraint("material_id", "revision", name="uq_material_revision"),)
+    id = mapped_column(String(64), primary_key=True)
+    material_id = mapped_column(ForeignKey("materials.id"), nullable=False)
+    revision = mapped_column(Integer, nullable=False)
+    filename = mapped_column(String(200), nullable=False)
+    created_at = mapped_column(DateTime(timezone=True), nullable=False)
+    original = mapped_column(LargeBinary, nullable=False)
+    pages = mapped_column(JSON, nullable=False)
+    outcome = mapped_column(JSON, nullable=False)
+
+
 class Practice(Base):
     __tablename__ = "practices"
     id = mapped_column(String(64), primary_key=True)
@@ -40,13 +75,20 @@ class Practice(Base):
 
 
 class QuestionVersion(Base):
+    prompt = mapped_column(JSON, nullable=True)
     __tablename__ = "question_versions"
+    # NULL means this is an original version, whose own id identifies the question.
+    root_version_id = mapped_column(String(64), nullable=True)
     id = mapped_column(String(64), primary_key=True)
     course_id = mapped_column(ForeignKey("courses.id"), nullable=False)
     knowledge_point = mapped_column(String(128), nullable=False)
     kind = mapped_column(String(24), nullable=False)
     verification = mapped_column(String(24), nullable=False)
     answer = mapped_column(JSON, nullable=False)
+
+    @property
+    def question_key(self):
+        return self.root_version_id or self.id
 
 
 class PracticeItem(Base):
@@ -114,3 +156,41 @@ class Event(Base):
     kind = mapped_column(String(32), nullable=False)
     occurred_at = mapped_column(DateTime(timezone=True), nullable=False)
     payload = mapped_column(JSON, nullable=False)
+
+
+class CommunityProfile(Base):
+    __tablename__ = "community_profiles"
+    user_id = mapped_column(ForeignKey("users.id"), primary_key=True)
+    enabled = mapped_column(Boolean, nullable=False)
+    nickname = mapped_column(String(30), nullable=False)
+    share = mapped_column(Boolean, nullable=False)
+    comment = mapped_column(Boolean, nullable=False)
+    ranking = mapped_column(Boolean, nullable=False)
+
+
+class Discussion(Base):
+    __tablename__ = "discussion_posts"
+    __table_args__ = (UniqueConstraint("user_id", "submission_id", name="uq_discussion_submission"),)
+    id = mapped_column(String(64), primary_key=True)
+    user_id = mapped_column(ForeignKey("users.id"), nullable=False)
+    submission_id = mapped_column(String(64), nullable=False)
+    parent_id = mapped_column(ForeignKey("discussion_posts.id"))
+    nickname = mapped_column(String(30), nullable=False)
+    text = mapped_column(Text, nullable=False)
+    status = mapped_column(String(20), nullable=False)
+    licensed = mapped_column(Boolean, nullable=False)
+    created_at = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class Contribution(Base):
+    __tablename__ = "contributions"
+    post_id = mapped_column(ForeignKey("discussion_posts.id"), primary_key=True)
+    delta = mapped_column(Integer, primary_key=True)
+    user_id = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class FeedbackFlag(Base):
+    __tablename__ = "discussion_flags"
+    post_id = mapped_column(ForeignKey("discussion_posts.id"), primary_key=True)
+    user_id = mapped_column(ForeignKey("users.id"), primary_key=True)

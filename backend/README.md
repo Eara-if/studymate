@@ -30,9 +30,23 @@ Copy-Item .env.example .env
 
 ## 作答和复习联调
 
+- 升级已有数据库时，在 backend 目录运行 `python -m alembic upgrade head` 至 0008。原有版本的 `root_version_id` 为空，沿用其自身 ID。旧样例保留单空题 sample-v10，空库初始化的高等数学样例包含双空题 sample-v10-pair。
+- 多空题和独立复习的预览、提交及重试字段见 [IF03](../docs/interfaces.md#if03-作答评分和错题复习)。复习页独立答题会同时提交本题和复习任务，原有回顾操作继续可用。
 - POST /api/practice/submissions 接收 IF03 字段，跳过时发送 skipped，主动重做时以新 submissionId 和 redoOf 关联原作答。样例课程 sample-course，练习 demo-a-practice，题目 sample-v1 的正确答案为 A。
+- 填空题的答案键可以是单个字符串，或按空位排列的数组。每个空位支持标准答案字符串或包含 `accepted` 等价答案列表的对象，可用 `value` 和 `tolerance` 指定数值容差。作答按空位传入字符串列表，单空也接受单个字符串。数据库保存答对空数与总空数，回执和周报事实按每题满分 1 分换算。
 - GET /api/reviews?courseId=sample-course 返回当前用户的复习任务。可用 dueOnly=true 筛选已到期任务。
-- POST /api/reviews/{task_id}/actions 接受 complete、ignore 或 postpone。complete 可带已提交的同知识点 attemptId，postpone 可带北京时间日期 due。完成和后续安排在同一事务内持久化。
-- 周报可以对 attempts、grades、review_tasks 和 learning_events 读取事实。评分修订用增加 revision 的方式保留旧记录，周统计用 original_due，复习管理用 due。
+- POST /api/reviews/{task_id}/actions 接受 complete、ignore 或 postpone。complete 可带 task 建立后同知识点的独立作答 attemptId，完整答对已核对题才计入连续答对。完成结果含 reviewedOnly。postpone 可带北京时间日期 due，最多到今天之后第七天。省略日期时从当前到期日（逾期则从今天）顺延一天。客户端重试应沿用明确的 due。完成和后续安排在同一事务内持久化。
+- 周报和计划可调用 `app.review.facts.weekly_facts` 读取北京时间周窗口的事实。传入旧 dataRevision 可重读当时的评分与复习状态。周统计用 originalDue，复习管理用 due。
+- 已完成核对的答案键可在服务端事务中调用 `app.practice.revisions.revise_grade` 更正。创建修正版本时设置 `root_version_id=原版本.question_key`，调用时传入当前评分版本和原因。服务端核对题目身份、课程、知识点及题型，纠错后重算待复习进度。更正追加评分和事件，保留原作答、题目版本及提交回执。已完成的复习历史继续可查。
 - 运行 python -m pytest 验证权限、提交重试和回滚。设置 STUDYMATE_TEST_POSTGRES_URL 后同一命令也会验证并发重试及同知识点任务唯一性，测试使用独立临时 schema。
-- 前端 ReviewQueue.vue 接受 courseId，挂载位置由前端外壳负责人确认。
+- 前端 ReviewQueue.vue 接受 courseId，已挂在课程工作区的复习页签。
+
+## 邮箱注册
+
+更新依赖后执行 `python -m alembic upgrade head` 和 `python -m app.seed`。迁移 0007 增加账号与一次性邮件链接表。原会话码登录继续可用。新账号验证成功后才会创建，拥有独立的学习记录。先初始化高数题库再注册可直接练习。
+
+- 本机演示设置 `STUDYMATE_LOCAL_MAIL=1`。模拟邮件仅写入后端用户的 `~/.studymate-mail`，可通过 STUDYMATE_MAIL_DIR 指定其他非公开路径。此模式不验证外部邮箱所有权，不能用于对外部署。
+- 实际发信时关闭本机模式，配置 STUDYMATE_WEB_URL（HTTPS 前端根地址）、STUDYMATE_SMTP_HOST、STUDYMATE_SMTP_FROM、STUDYMATE_SMTP_USER、STUDYMATE_SMTP_PASSWORD。使用 SMTP over TLS 465。仅在服务器私有配置中保存凭据。未配置时注册和找回会给出错误，已有账户仍能登录。
+- POST /api/accounts/links 接收 email、purpose（register 或 reset），POST /api/accounts/verify 接收 code、password，POST /api/accounts/login 接收 email、password。注册和找回链接单次有效，15 分钟过期。密码用 Argon2id 保存，重置撤销旧会话。频率限制适用于当前单进程演示环境，多进程部署前需在网关统一处理。会话列表、逐个撤销等账号设置尚未实现。
+
+验证可运行 `python -m pytest -q tests/test_accounts.py`。测试使用隔离的临时目录，不会触发外部邮件。

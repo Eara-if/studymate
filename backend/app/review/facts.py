@@ -11,8 +11,10 @@ from ..models import Attempt, Event, Grade, Practice, ReviewTask
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 
 
-def weekly_facts(db: Session, user: str, course_id: str, week_start: date) -> dict:
-    """Read one Beijing week, retaining grade revisions and the original due dates."""
+def weekly_facts(
+    db: Session, user: str, course_id: str, week_start: date, *, data_revision: int | None = None,
+) -> dict:
+    """Read the latest facts or reconstruct a prior event watermark for the same user and course."""
     accessible_course(db, user, course_id)
     if week_start.weekday() != 0:
         raise ValueError("week_start must be a Monday")
@@ -20,17 +22,34 @@ def weekly_facts(db: Session, user: str, course_id: str, week_start: date) -> di
     start = datetime.combine(week_start, time.min, SHANGHAI).astimezone(timezone.utc)
     end = datetime.combine(end_date, time.min, SHANGHAI).astimezone(timezone.utc)
     # Bound all reads by the same event watermark so a later write can trigger a new snapshot.
-    events = list(db.scalars(select(Event).where(
+    query = select(Event).where(
         Event.user_id == user, Event.course_id == course_id,
-    ).order_by(Event.id)))
+    )
+    if data_revision is not None:
+        query = query.where(Event.id <= data_revision)
+    events = list(db.scalars(query.order_by(Event.id)))
+    watermark = events[-1].id if events else 0
+    if data_revision is not None and watermark != data_revision:
+        raise ValueError("Unknown revision for this user and course")
     grades_by_attempt = {}
+    assessments = {}
+    paused = set()
     review_ids = set()
     review_actions = []
     for event in events:
-        if event.kind == "attemptGraded":
-            grades_by_attempt[event.payload["attemptId"]] = event.payload.get("revision", 1)
+        if event.kind == "questionReported":
+            paused.add(event.payload["questionVersionId"])
+        elif event.kind == "questionRestored":
+            paused.discard(event.payload["questionVersionId"])
+        elif event.kind in ("attemptGraded", "gradeRevised", "shortAssessed"):
+            if event.kind == "shortAssessed":
+                assessments[event.payload["attemptId"]] = event.payload["value"]
+            else:
+                grades_by_attempt[event.payload["attemptId"]] = event.payload.get("revision", 1)
             if "reviewTaskId" in event.payload:
                 review_ids.add(event.payload["reviewTaskId"])
+            if "withdrawnReviewTaskId" in event.payload:
+                review_ids.discard(event.payload["withdrawnReviewTaskId"])
         elif event.kind in ("reviewComplete", "reviewPostpone", "reviewIgnore"):
             review_actions.append(event)
             if "nextTaskId" in event.payload:
@@ -55,13 +74,16 @@ def weekly_facts(db: Session, user: str, course_id: str, week_start: date) -> di
         "courseId": course_id,
         "weekStart": week_start.isoformat(),
         "weekEnd": (end_date - timedelta(days=1)).isoformat(),
-        "dataRevision": events[-1].id if events else 0,
-        "ruleVersion": "if04-facts-v1",
+        "dataRevision": watermark,
+        "ruleVersion": "if04-facts-v3",
         "attempts": [
             {"attemptId": attempt.id, "questionVersionId": attempt.question_id,
+             "selfAssessment": assessments.get(attempt.id),
              "redoOf": attempt.redo_of, "category": grade.category, "revision": grade.revision,
-             "score": grade.score, "maximum": grade.maximum}
+             "score": grade.score / grade.maximum if grade.maximum is not None else None,
+             "maximum": 1 if grade.maximum is not None else None}
             for attempt, grade in attempts if grade.revision == grades_by_attempt[attempt.id]
+            and attempt.question_id not in paused
         ],
         "reviews": [
             {"taskId": task.id, "originalDue": task.original_due.isoformat(),

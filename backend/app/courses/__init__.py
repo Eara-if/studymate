@@ -1,0 +1,1 @@
+"""User course catalog."""

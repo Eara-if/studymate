@@ -1,7 +1,13 @@
 from fastapi import FastAPI
 
+from .accounts import router as accounts_router
+from .community.api import router as community_router
+from .materials.api import router as materials_router
+from .courses.api import router as catalog_router
 from .planning.router import router as planning_router
 from .access import router as access_router
+from .practice.records import router as records_router
+from .practice.preview import router as preview_router
 from .practice.api import router as practice_router
 from .review.api import router as review_router
 from .reports.router import router as reports_router
@@ -15,6 +21,12 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 app.include_router(access_router)
+app.include_router(accounts_router)
+app.include_router(catalog_router)
+app.include_router(materials_router)
+app.include_router(community_router)
 app.include_router(practice_router)
+app.include_router(preview_router)
+app.include_router(records_router)
 app.include_router(review_router)
 app.include_router(reports_router)

@@ -1,78 +1,101 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
-import { courseNameLimit, presetCourse, readCoursePreview, saveCoursePreview } from './samples'
+import { computed, nextTick, onMounted, ref } from 'vue'
+import Icon from '../../Icon.vue'
+import SubjectArt from './SubjectArt.vue'
+import { api, explain } from '../../api'
 import MaterialImporter from '../materials/MaterialImporter.vue'
 import PracticeRunner from '../practice/PracticeRunner.vue'
 import PlanningPage from '../planning/PlanningPage.vue'
+import WeekRecord from './WeekRecord.vue'
 import ReviewQueue from '../review/ReviewQueue.vue'
 
-type OpenCourse = { kind: 'preset' | 'personal'; name: string }
-type CourseSection = 'content' | 'planning' | 'review'
-
-const preview = ref(readCoursePreview())
-const activeCourse = ref<OpenCourse | null>(null)
-const activeSection = ref<CourseSection>('content')
+type Course = { courseId: string; title: string; personal: boolean; selected: boolean }
+type Section = 'content' | 'planning' | 'review' | 'week'
+defineProps<{ userId: string }>()
+const topics: Record<string, string[]> = {
+  'sample-course': ['函数与极限', '导数与微分', '不定积分'],
+  physics: ['运动学', '力与能量', '电磁学'],
+  'data-structures': ['线性表', '树与图', '排序与查找'],
+}
+const courses = ref<Course[]>([])
+const activeCourse = ref<Course | null>(null)
+const activeSection = ref<Section>('content')
+const pageTitle = ref<HTMLElement>()
+const modal = ref<HTMLDialogElement>()
+const input = ref<HTMLInputElement>()
+const editing = ref<Course>()
+function showForm(course?: Course) {
+  editing.value = course
+  draft.value = course?.title ?? ''
+  error.value = ''
+  modal.value?.showModal()
+  input.value?.focus()
+}
 const draft = ref('')
 const error = ref('')
-const pageTitle = ref<HTMLElement | null>(null)
-const courseNameInput = ref<HTMLInputElement | null>(null)
+const busy = ref(false)
+const selected = computed(() => courses.value.filter(c => c.selected))
+const catalog = computed(() => courses.value.filter(c => !c.selected))
+const title = (c: Course) => c.courseId === 'sample-course' ? '高等数学' : c.title
 
-async function openCourse(course: OpenCourse | null) {
+async function openCourse(course: Course | null) {
   activeCourse.value = course
   activeSection.value = 'content'
   await nextTick()
   pageTitle.value?.focus()
 }
 
-async function openSection(section: CourseSection) {
+async function openSection(section: Section) {
   activeSection.value = section
   await nextTick()
-  const focusTarget =
-    section === 'content'
-      ? pageTitle.value
-      : document.getElementById(section === 'planning' ? 'planning-title' : 'review-title')
-  focusTarget?.focus()
+  if (section === 'content') pageTitle.value?.focus()
+  else document.getElementById(section + '-title')?.focus()
 }
 
-function selectPresetCourse() {
-  if (!preview.value.selectedPreset) {
-    preview.value.selectedPreset = true
-    saveCoursePreview(preview.value)
-  }
-  return openCourse({ kind: 'preset', name: presetCourse.name })
-}
-
-function createPersonalCourse() {
+async function update(action?: () => Promise<void>) {
+  if (busy.value) return
+  busy.value = true
   error.value = ''
-  const name = draft.value.trim()
-  if (!name) {
-    error.value = '请输入课程名称。'
-  } else if (name.length > courseNameLimit) {
-    error.value = `课程名称最多 ${courseNameLimit} 个字符。`
-  } else if (preview.value.personalCourses.some((course) => course.toLowerCase() === name.toLowerCase())) {
-    error.value = '已有同名的个人课程，可以从课程目录进入。'
-  }
+  try {
+    await action?.()
+    courses.value = await api<Course[]>('/courses')
+  } catch (e) { error.value = explain(e) }
+  finally { busy.value = false }
+}
+onMounted(() => update())
 
-  if (error.value) {
-    courseNameInput.value?.focus()
-    return
-  }
-
-  preview.value.personalCourses.push(name)
-  saveCoursePreview(preview.value)
-  draft.value = ''
-  return openCourse({ kind: 'personal', name })
+function create() {
+  if (!draft.value.trim()) { error.value = '请输入课程名称。'; return }
+  update(async () => {
+    const c = editing.value
+    const course = await api<Course>(c ? '/courses/' + c.courseId : '/courses', c ? 'PATCH' : 'POST', { title: draft.value.trim() })
+    modal.value?.close()
+    draft.value = ''
+    if (!c) await openCourse(course)
+  })
+}
+function select(c: Course) {
+  if (c.selected && !window.confirm('确定移除「' + title(c) + '」？学习记录将保留。')) return
+  update(async () => {
+    await api('/courses/' + c.courseId + '/selection?selected=' + !c.selected, 'PUT')
+    if (!c.selected) await openCourse(c)
+  })
+}
+function remove(c: Course) {
+  if (window.confirm('确定删除「' + c.title + '」？课程与资料将无法访问，历史记录保留。'))
+    update(async () => { await api('/courses/' + c.courseId, 'DELETE') })
 }
 </script>
 
 <template>
   <main id="main-content" class="course-hub page-width" tabindex="-1">
+    <p v-if="error && !modal?.open" role="alert" class="error-text">{{ error }} <button class="text-action" @click="update()">重新加载</button></p>
     <template v-if="activeCourse">
-      <button class="text-action back-link" type="button" @click="openCourse(null)">← 返回我的课程</button>
-      <header class="page-heading">
-        <p class="course-type">{{ activeCourse.kind === 'preset' ? '预置课程 · 只读内容' : '个人课程' }}</p>
-        <h1 ref="pageTitle" tabindex="-1">{{ activeCourse.name }}</h1>
-      </header>
+      <button class="text-action back-link" type="button" @click="openCourse(null)"><Icon name="back" :size="17"/>返回我的课程</button>
+      <header class="page-heading" :data-id="activeCourse.courseId"><div>
+        <p class="course-type">{{ !activeCourse.personal ? '预置课程 · 只读内容' : '个人课程' }}</p>
+        <h1 ref="pageTitle" tabindex="-1">{{ title(activeCourse) }}</h1>
+      </div><SubjectArt :id="activeCourse.courseId"/></header>
 
       <nav class="workspace-nav" aria-label="课程工作区">
         <button
@@ -82,7 +105,7 @@ function createPersonalCourse() {
           :aria-current="activeSection === 'content' ? 'page' : undefined"
           @click="openSection('content')"
         >
-          {{ activeCourse.kind === 'preset' ? '课程内容' : '课程资料' }}
+          <Icon name="book"/>{{ !activeCourse.personal ? '课程内容' : '课程资料' }}
         </button>
         <button
           type="button"
@@ -91,7 +114,7 @@ function createPersonalCourse() {
           :aria-current="activeSection === 'planning' ? 'page' : undefined"
           @click="openSection('planning')"
         >
-          学习计划
+          <Icon name="plan"/>学习计划
         </button>
         <button
           type="button"
@@ -100,298 +123,155 @@ function createPersonalCourse() {
           :aria-current="activeSection === 'review' ? 'page' : undefined"
           @click="openSection('review')"
         >
-          错题复习
+          <Icon name="review"/>错题复习
+        </button>
+        <button class="workspace-tab" :class="{ 'workspace-tab--current': activeSection === 'week' }"
+          :aria-current="activeSection === 'week' ? 'page' : undefined" @click="openSection('week')">
+          <Icon name="grid"/>本周记录
         </button>
       </nav>
 
-      <PlanningPage v-if="activeSection === 'planning'" :course-id="activeCourse.name" />
+      <WeekRecord v-if="activeSection === 'week'" :key="activeCourse.courseId" :course-id="activeCourse.courseId"
+        @planning="openSection('planning')" @review="openSection('review')"/>
+      <KeepAlive>
+        <PlanningPage v-if="activeSection === 'planning'" :key="activeCourse.courseId" :course-id="activeCourse.courseId" />
+      </KeepAlive>
 
-      <ReviewQueue v-else-if="activeSection === 'review'" :course-id="activeCourse.name" />
+      <ReviewQueue class="surface" v-if="activeSection === 'review'" :course-id="activeCourse.courseId" />
 
-      <section v-else class="workspace" aria-labelledby="workspace-title">
-        <template v-if="activeCourse.kind === 'preset'">
-          <h2 id="workspace-title">课程内容</h2>
+      <section v-if="activeSection === 'content'" class="workspace surface" aria-labelledby="workspace-title">
+        <template v-if="!activeCourse.personal">
+          <h2 id="workspace-title"><Icon name="book"/>课程内容</h2>
           <ul class="topic-list">
-            <li v-for="topic in presetCourse.topics" :key="topic">{{ topic }}</li>
+            <li v-for="(topic,i) in topics[activeCourse.courseId]" :key="topic"><b>0{{ i+1 }}</b>{{ topic }}</li>
           </ul>
         </template>
         <template v-else>
-          <h2 id="workspace-title">课程资料</h2>
-          <MaterialImporter />
+          <h2 id="workspace-title"><Icon name="folder"/>课程资料</h2>
+          <MaterialImporter :key="activeCourse.courseId" :course-id="activeCourse.courseId" />
         </template>
       </section>
 
-      <section v-if="activeSection === 'content'" class="practice" aria-labelledby="practice-title">
-        <h2 id="practice-title">练习</h2>
-        <PracticeRunner />
+      <section v-if="activeSection === 'content'" class="practice surface" aria-labelledby="practice-title">
+        <h2 id="practice-title"><Icon name="pencil"/>练习</h2>
+        <PracticeRunner :key="activeCourse.courseId" :course-id="activeCourse.courseId" :user-id="userId"
+          @review="openSection('review')" @back="openCourse(null)" />
       </section>
     </template>
 
+
     <template v-else>
-      <header class="page-heading page-heading--catalog">
-        <h1 ref="pageTitle" tabindex="-1">我的课程</h1>
-        <p class="course-count">已选 {{ preview.personalCourses.length + Number(preview.selectedPreset) }} 门</p>
+      <header class="hero">
+        <div>
+          <h1 ref="pageTitle" tabindex="-1">我的课程</h1>
+          <p role="status">{{ busy ? '正在同步课程…' : selected.length ? '已加入 ' + selected.length + ' 门课程，今天从哪一门开始？' : '选一门感兴趣的课，或上传自己的课件。' }}</p>
+          <button class="button-primary" :disabled="busy" @click="showForm()"><Icon name="plus"/>新建个人课程</button>
+        </div>
       </header>
-
-      <div class="course-layout">
-        <section aria-labelledby="catalog-title">
-          <h2 id="catalog-title">课程目录</h2>
-          <ul class="catalog">
-            <li class="course-row">
-              <div>
-                <p class="course-type">预置课程</p>
-                <h3>{{ presetCourse.name }}</h3>
-                <p class="course-description">{{ presetCourse.topics.join(' · ') }}</p>
+      <section class="shelf" v-for="(list,i) in [selected,catalog]" :key="i">
+        <h2><Icon :name="i?'grid':'book'"/>{{ i ? '可选课程' : '继续学习' }} <small>{{ list.length }}</small></h2>
+        <p v-if="!list.length && !busy" class="workspace-empty">{{ i ? '已加入全部预置课程。' : '还没有课程，从下方选一门开始吧。' }}</p>
+        <ul class="catalog">
+          <li v-for="c in list" :key="c.courseId" class="course-row" :data-id="c.courseId">
+            <div class="cover">
+              <span>{{ c.personal ? '个人课程' : '预置课程' }}</span>
+              <SubjectArt :id="c.courseId"/>
+            </div>
+            <div class="card-body">
+              <h3>{{ title(c) }}</h3>
+              <p>{{ topics[c.courseId]?.join(' · ') || '个人课件与学习计划' }}</p>
+              <div class="actions">
+                <button v-if="c.selected" class="button-secondary" :disabled="busy" @click="openCourse(c)">进入课程 <Icon name="go" :size="16"/></button>
+                <button v-if="!c.personal" :class="c.selected ? 'subtle' : 'button-secondary'" :disabled="busy" @click="select(c)"><Icon :name="c.selected?'close':'plus'" :size="17"/>{{ c.selected ? '移除' : '加入课程' }}</button>
+                <template v-else>
+                  <button class="subtle" aria-label="重命名" title="重命名" :disabled="busy" @click="showForm(c)"><Icon name="pencil" :size="18"/></button>
+                  <button class="subtle" aria-label="删除" title="删除" :disabled="busy" @click="remove(c)"><Icon name="trash" :size="18"/></button>
+                </template>
               </div>
-              <button
-                class="button-secondary course-action"
-                type="button"
-                :aria-label="(preview.selectedPreset ? '进入' : '选用并进入') + presetCourse.name"
-                @click="selectPresetCourse"
-              >
-                {{ preview.selectedPreset ? '进入' : '选用并进入' }}
-              </button>
-            </li>
-            <li v-for="name in preview.personalCourses" :key="name" class="course-row">
-              <div>
-                <p class="course-type">个人课程</p>
-                <h3>{{ name }}</h3>
-              </div>
-              <button
-                class="button-secondary course-action"
-                type="button"
-                :aria-label="'进入' + name"
-                @click="openCourse({ kind: 'personal', name })"
-              >
-                进入
-              </button>
-            </li>
-          </ul>
-        </section>
-
-        <section class="course-create" aria-labelledby="create-title">
-          <h2 id="create-title">新建个人课程</h2>
-          <form class="course-form" novalidate @submit.prevent="createPersonalCourse">
-            <label for="course-name">课程名称</label>
-            <input
-              id="course-name"
-              ref="courseNameInput"
-              v-model="draft"
-              type="text"
-              placeholder="例如 数据结构"
-              :maxlength="courseNameLimit"
-              :aria-invalid="!!error"
-              :aria-describedby="error ? 'name-error' : undefined"
-              required
-              @input="error = ''"
-            />
-            <p v-if="error" id="name-error" class="error-text" role="alert">{{ error }}</p>
-            <button class="button-primary" type="submit">创建课程</button>
-          </form>
-        </section>
-      </div>
+            </div>
+          </li>
+        </ul>
+      </section>
+      <dialog ref="modal" aria-labelledby="form-title" @close="error=''">
+        <form @submit.prevent="create">
+          <h2 id="form-title"><Icon name="folder"/>{{ editing ? '重命名课程' : '新建个人课程' }}</h2>
+          <p v-if="!editing">创建后可上传 PDF 或 PPTX，按页整理课程资料。</p>
+          <label for="course-name">课程名称</label>
+          <input id="course-name" ref="input" v-model="draft" maxlength="60" required placeholder="例如，线性代数"/>
+          <p v-if="error" role="alert">{{ error }}</p>
+          <div class="actions">
+            <button type="button" class="subtle" :disabled="busy" @click="modal?.close()">取消</button>
+            <button class="button-primary" :disabled="busy">{{ editing ? '保存名称' : '创建并进入' }}</button>
+          </div>
+        </form>
+      </dialog>
     </template>
   </main>
 </template>
 
 <style scoped>
-.course-hub {
-  padding-block: clamp(2rem, 6vw, 4.75rem);
+.course-hub { padding-block:clamp(1.4rem,3vw,2.5rem) 3.75rem; }
+.hero,.page-heading { overflow:hidden; display:flex; align-items:center; justify-content:space-between; border-radius:24px; }
+.hero { background:linear-gradient(90deg,#e0ecff 56%,transparent 73%),url('../../assets/campus.svg') right 11% / 46% auto no-repeat,#e0ecff; padding:clamp(1.6rem,3vw,2.65rem); }
+.hero p { margin:.3rem 0 1.35rem; color:#3f5d83; }
+.shelf { margin-top:2.1rem; }
+h2 { display:flex; align-items:center; gap:.6rem; margin-bottom:1rem; }
+h2 svg { color:var(--color-accent); }
+h2 small { font-size:.8rem; background:#e2eaff; padding:.1rem .58rem; border-radius:50px; color:var(--color-accent); }
+.catalog,.topic-list { margin:0; padding:0; list-style:none; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1.35rem; }
+.course-row { border-radius:20px; overflow:hidden; box-shadow:var(--shadow); background:white; border:1px solid var(--color-rule); display:flex; flex-direction:column; }
+@media(min-width:661px){
+  .catalog:has(> :only-child) { grid-template-columns:1fr; }
+  .catalog:has(> :nth-child(2):last-child) { grid-template-columns:1fr 1fr; }
+  .course-row:only-child { display:grid; grid-template-columns: 27% 1fr; }
+  .course-row:only-child .cover { height:100%; position:relative; }
+  .course-row:only-child .cover .art { position:absolute; inset:0; margin:auto 0 auto 8%; height:130px; }
+  .course-row:only-child .card-body { display:grid; grid-template-columns:1fr auto; align-content:center; min-height:145px; gap:0 1rem; }
+  .course-row:only-child .card-body p { margin-bottom:0; }
+  .course-row:only-child .actions { grid-column:2; grid-row:1/3; margin-block:auto; }
 }
-
-.page-heading {
-  padding-block-end: 1.35rem;
-  border-block-end: 2px solid var(--color-accent);
-}
-
-.page-heading--catalog {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 0.5rem 1rem;
-}
-
-h1,
-h2,
-h3,
-p {
-  margin: 0;
-}
-
-h1 {
-  width: fit-content;
-  max-width: 100%;
-  font-family: var(--font-heading);
-  font-size: clamp(2.15rem, 5vw, 3.65rem);
-  line-height: 1.15;
-  overflow-wrap: anywhere;
-}
-
-h2 {
-  font-size: 1rem;
-  line-height: 1.5;
-}
-
-h3 {
-  font-family: var(--font-heading);
-  font-size: clamp(1.3rem, 2.6vw, 1.8rem);
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-
-.course-count,
-.course-type {
-  color: var(--color-muted);
-  font-size: 0.9rem;
-}
-
-.course-type {
-  margin-block-end: 0.35rem;
-}
-
-.course-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 2.2fr) minmax(15rem, 1fr);
-  gap: clamp(1.5rem, 4vw, 3.75rem);
-  margin-block-start: 2rem;
-}
-
-.catalog,
-.topic-list {
-  margin: 0.8rem 0 0;
-  padding: 0;
-  border-block-start: 1px solid var(--color-rule);
-  list-style: none;
-}
-
-.course-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 1rem;
-  padding-block: 1.2rem;
-  border-block-end: 1px solid var(--color-rule);
-}
-
-.course-description {
-  margin-block-start: 0.35rem;
-  color: var(--color-muted);
-  font-size: 0.935rem;
-}
-
-.course-action {
-  white-space: nowrap;
-}
-
-.course-create {
-  padding-inline-start: clamp(1.5rem, 3vw, 2.5rem);
-  border-inline-start: 1px solid var(--color-rule);
-}
-
-.course-form {
-  display: grid;
-  gap: 0.5rem;
-  margin-block-start: 1.2rem;
-}
-
-.course-form label {
-  font-size: 0.9rem;
-  font-weight: 650;
-}
-
-.course-form input {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid var(--color-field);
-  border-radius: var(--control-radius);
-  background: var(--color-surface);
-  color: var(--color-ink);
-  font: inherit;
-}
-
-.course-form input[aria-invalid='true'] {
-  border-color: var(--color-danger);
-}
-
-.course-form .button-primary {
-  justify-self: start;
-  margin-block-start: 0.3rem;
-}
-
-.error-text {
-  color: var(--color-danger);
-  font-size: 0.9rem;
-}
-
-.back-link {
-  margin-block-end: 1.2rem;
-}
-
-.workspace-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-  margin-block-start: 1.1rem;
-  border-block-end: 1px solid var(--color-rule);
-}
-
-.workspace-tab {
-  min-block-size: 2.25rem;
-  padding: 0.45rem 0.85rem;
-  border: 0;
-  border-block-end: 2px solid transparent;
-  border-radius: 0;
-  color: var(--color-muted);
-  font-weight: 600;
-}
-
-.workspace-tab:hover {
-  color: var(--color-accent);
-}
-
-.workspace-tab--current {
-  border-block-end-color: var(--color-accent);
-  color: var(--color-accent);
-}
-
-.workspace,
-.practice {
-  max-inline-size: 46rem;
-  margin-block-start: 2rem;
-}
-
-.topic-list li {
-  padding-block: 0.85rem;
-  border-block-end: 1px solid var(--color-rule);
-}
-
-.workspace-empty {
-  margin-block-start: 0.75rem;
-  color: var(--color-muted);
-}
-
-@media (max-width: 45rem) {
-  .course-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .course-create {
-    padding-block-start: 1.25rem;
-    padding-inline-start: 0;
-    border-block-start: 1px solid var(--color-rule);
-    border-inline-start: 0;
-  }
-}
-
-@media (max-width: 28rem) {
-  .course-row {
-    gap: 0.65rem;
-  }
-
-  .course-action {
-    padding-inline: 0.65rem;
-  }
+.course-row:hover { border-color:#bbcff6; box-shadow:0 9px 23px #4160ac1a; }
+[data-id] { --tint:#ffedc8; --tone:#9a530e; }
+[data-id="physics"] { --tint:#e8e0ff; --tone:#643fb2; }
+[data-id="data-structures"] { --tint:#ccf4e8; --tone:#126d5a; }
+[data-id="sample-course"] { --tint:#d7e6ff; --tone:#3257be; }
+.cover,.page-heading { background:radial-gradient(circle at 0 115%,#fff9 0 21%,transparent 21.4%),radial-gradient(circle at 100% 0,#ffffff6e 0 23%,transparent 23.4%),var(--tint); color:var(--tone); }
+.cover { position:relative; height:135px; padding:4px; }
+.cover span { position:absolute; left:15px; top:14px; font-size:.76rem; background:#ffffffe8; padding:.23rem .65rem; border-radius:20px; font-weight:650; }
+.cover .art { margin-left:8%; }
+.card-body { padding:1.15rem 1.3rem; flex:1; display:flex; flex-direction:column; }
+h3 { font-size:1.2rem; }
+.card-body p,dialog p { color:var(--color-muted); font-size:.9rem; margin:.35rem 0 1.1rem; }
+.actions { display:flex; gap:.35rem; flex-wrap:wrap; align-items:center; margin-top:auto; }
+.actions .button-secondary { margin-right:auto; padding:.45rem .95rem; }
+.subtle { color:var(--color-muted); font-size:.88rem; }
+.subtle:hover { background:#f3f6fd; color:var(--color-ink); }
+.workspace-empty { padding:1.25rem; text-align:center; border-radius:15px; border:1px dashed var(--color-field); color:var(--color-muted); }
+dialog { width:min(420px,92vw); border:none; color:inherit; border-radius:22px; padding:1.8rem; box-shadow:var(--shadow); }
+dialog::backdrop { background:#132c5555; backdrop-filter:blur(3px); }
+dialog input { display:block; width:100%; margin:.55rem 0 1.4rem; }
+dialog .actions { justify-content:flex-end; }
+.back-link { margin-bottom:.5rem; }
+.page-heading { padding:.6rem clamp(1rem,3vw,2.5rem); gap:.7rem; }
+.page-heading h1 { color:var(--color-ink); }
+.page-heading p { margin:.2rem 0; font-size:.9rem; }
+.page-heading .art { width:min(32%,220px); height:auto; }
+.workspace-nav { display:flex; flex-wrap:wrap; gap:.5rem; margin:1.4rem 0; }
+.workspace-tab { color:var(--color-muted); padding:.65rem 1rem; }
+.workspace-tab:hover { background:#e5edfc; }
+.workspace-tab--current,.workspace-tab--current:hover { color:white; background:var(--color-accent); }
+.topic-list li { display:flex; gap:.7rem; align-items:center; background:var(--color-page); padding:1rem; border-radius:12px; font-size:.94rem; }
+.topic-list b { color:#4070da; }
+.practice { margin-top:1.5rem; }
+@media(max-width:960px){ .catalog { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:660px){
+ .catalog,.topic-list { grid-template-columns:1fr; gap:1rem; }
+ .hero { padding:1.35rem; background-image:linear-gradient(90deg,#e0ecff 40%,transparent 66%),url('../../assets/campus.svg'); background-size:auto, 82% auto; background-position:center, 210% 14%; }
+ .hero p { max-width:55%; font-size:.85rem; }
+ .hero button { font-size:.85rem; padding:.45rem .8rem; }
+ .workspace-nav { display:grid; grid-template-columns:1fr 1fr; gap:.25rem; }
+ .workspace-tab { flex:1; padding:.45rem .25rem; gap:.25rem; font-size:.86rem; white-space:nowrap; }
+ .workspace-tab svg { width:16px; }
+ .page-heading { padding-block:1.1rem; }
 }
 </style>
