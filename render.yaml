@@ -7,20 +7,10 @@ services:
     branch: main
     autoDeployTrigger: checksPass
     dockerfilePath: ./Dockerfile
-    healthCheckPath: /api/ready
+    # Keep idle Neon compute asleep. Use /api/ready for release verification.
+    healthCheckPath: /api/health
     envVars:
       - key: STUDYMATE_PUBLIC
         value: "1"
       - key: DATABASE_URL
-        fromDatabase:
-          name: studymate-g12-db
-          property: connectionString
-
-databases:
-  - name: studymate-g12-db
-    plan: free
-    region: singapore
-    postgresMajorVersion: "16"
-    databaseName: studymate
-    user: studymate
-    ipAllowList: []
+        sync: false

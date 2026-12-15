@@ -61,6 +61,7 @@ def check():
         def ready():
             for _ in range(70):
                 try:
+                    assert send("/api/health") == {"status": "ok"}
                     assert send("/api/ready")["revision"] == "123456789abc"
                     return
                 except (URLError, OSError):
