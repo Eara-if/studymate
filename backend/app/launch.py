@@ -23,6 +23,12 @@ def database_url(raw):
     url = make_url(raw)
     if not url.host or not url.database:
         raise RuntimeError("PostgreSQL host and database are required.")
+    host = url.host.lower().rstrip(".")
+    if host.endswith(".neon.tech"):
+        if host.split(".")[0].endswith("-pooler"):
+            raise RuntimeError("Use the Neon direct connection for session-level migration locks.")
+        if url.query.get("sslmode") not in ("require", "verify-ca", "verify-full"):
+            raise RuntimeError("The Neon connection must require TLS.")
     return url.set(drivername="postgresql+psycopg").render_as_string(hide_password=False)
 
 

@@ -1,14 +1,18 @@
 # StudyMate 公网测试环境
 
-在 Render 的 GitHub 集成中只选择本仓库，使用 [Blueprint](https://dashboard.render.com/blueprints) 读取主分支的 [render.yaml](../render.yaml)。新建一项 Web Service 和一个独立 PostgreSQL 16，均设为 Free、新加坡区域。若已经有同名资源或免费额度不足，先检查现有部署，不重复创建或升级付费。
+## 首次部署
+
+1. 在 [Neon](https://console.neon.tech/) 的 Free 方案创建独立的 PostgreSQL 16 项目，选择 AWS Singapore。打开 Connect，关闭 Connection pooling，选择数据库所有者，复制带 `sslmode=require` 的 PostgreSQL 直连 URL。保留原始加密参数。启动迁移使用会话锁，[不能使用带 -pooler 的地址](https://neon.com/docs/connect/connection-pooling)。
+2. 在 Render 的 GitHub 集成中只选择本仓库，使用 [Blueprint](https://dashboard.render.com/blueprints) 从主分支读取 [render.yaml](../render.yaml)。预览应只有新加坡区域的一个免费 Web Service。若出现 Render 数据库、付费项目或已有同名服务，先核对分支和现有资源。
+3. 仅在 Render 的 `DATABASE_URL` 环境变量中填入直连 URL。不要把它写进仓库、聊天、前端或日志。[sync: false](https://render.com/docs/blueprint-spec) 只在首次创建时提示输入。已有服务需在 Environment 中单独设置。切换已有库前先备份并迁移数据，核对账号和记录数，切换后复测。不要直接删除旧库。
 
 ## 访问和数据
 
 - 网站地址以 Web Service 顶部的 HTTPS 地址为准。用它打开首页，注册用户名、昵称和密码，离线保存恢复码。服务没有接入学校身份系统，测试账号不会获得校内认证。
 - 仅使用合成或有权分享的测试资料。测试环境开放注册，资料原件和解析结果占用云数据库空间。小组本地账号、资料和数据库不会随代码同步。
-- [Render 免费实例限制](https://render.com/docs/free)包括空闲 15 分钟后休眠、重新启动需等待、1 GB 免费 PostgreSQL 自创建起 30 天到期，免费库无自动备份。演示前提前访问。到期前导出需要保留的数据，或迁移到长效数据库。切换前先备份，核对账号和记录数，切换后复测。
-- 备份时按 [Render 数据导入与导出](https://render.com/docs/postgresql-creating-connecting#connecting-from-outside-render) 取得外部连接信息。数据库默认禁用外部访问，需维护者临时仅允许备份机器的出口 IP。安全设置 PGHOST、PGPORT、PGUSER、PGDATABASE、PGSSLMODE 并交互输入密码，使用匹配版本的 `pg_dump -W -Fc --no-owner --no-acl -f studymate.dump`。完成后立即恢复空白访问列表。备份和凭据均不得提交到仓库。
-- 公网模式禁用演示会话码、模拟邮箱及 API 文档。没有真实发信配置时，使用用户名注册和一次性恢复码。前端和 API 同源。数据库连接由 Render 内网引用注入，严禁复制到前端或提交日志。
+- [Render 免费实例](https://render.com/docs/free) 空闲 15 分钟后休眠，演示前提前访问。频繁的探活请求使用不查询数据库的 `/api/health`。仅在验收或排障时调用 `/api/ready` 检查实际连通性，避免定时唤醒数据库。
+- [Neon Free](https://neon.com/pricing) 有存储、计算和流量额度，请定期查看用量。演示前和重要迁移前，用直连信息设置 PGHOST、PGPORT、PGUSER、PGDATABASE、PGSSLMODE=require，在仓库外用匹配版本的 `pg_dump -W -Fc --no-owner --no-acl -f studymate.dump` 交互输入密码并备份。妥善保管备份，在独立测试库验证可恢复性。
+- 公网模式禁用演示会话码、模拟邮箱及 API 文档。没有真实发信配置时，使用用户名注册和一次性恢复码。前端和 API 同源。
 
 ## 自动更新与检查
 
