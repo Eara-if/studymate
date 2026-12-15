@@ -4,6 +4,7 @@ from .planning.router import router as planning_router
 from .access import router as access_router
 from .practice.api import router as practice_router
 from .review.api import router as review_router
+from .reports.router import router as reports_router
 
 app = FastAPI(title="StudyMate")
 app.include_router(planning_router)
@@ -16,3 +17,4 @@ def health() -> dict[str, str]:
 app.include_router(access_router)
 app.include_router(practice_router)
 app.include_router(review_router)
+app.include_router(reports_router)
