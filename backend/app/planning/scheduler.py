@@ -62,10 +62,6 @@ def _floor(minutes: int) -> int:
     return (minutes // SLOT_STEP_MINUTES) * SLOT_STEP_MINUTES
 
 
-def _round(minutes: float) -> int:
-    return int(round(minutes / SLOT_STEP_MINUTES)) * SLOT_STEP_MINUTES
-
-
 def _build_days(goal: PlanGoal, week_start: date) -> list[_Day]:
     days: list[_Day] = []
     for offset in range(7):
@@ -76,7 +72,7 @@ def _build_days(goal: PlanGoal, week_start: date) -> list[_Day]:
         for window in goal.availability:
             if window.weekday != current.weekday():
                 continue
-            start = _floor(to_minutes(window.start))
+            start = -_floor(-to_minutes(window.start))
             end = _floor(to_minutes(window.end))
             if end - start >= SLOT_STEP_MINUTES:
                 day.free.append([start, end])
@@ -92,7 +88,7 @@ def build_schedule(
     content_items: list[ContentItem],
     warnings: list[str],
 ) -> ScheduleResult:
-    capacity = _round(goal.weekly_budget_hours * 60)
+    capacity = goal.weekly_budget_minutes
     buffer_minutes = _floor(capacity * BUFFER_RATIO)
     learnable = capacity - buffer_minutes
 

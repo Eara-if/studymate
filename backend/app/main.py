@@ -10,6 +10,7 @@ from .practice.records import router as records_router
 from .practice.preview import router as preview_router
 from .practice.api import router as practice_router
 from .review.api import router as review_router
+from .reports.router import router as reports_router
 
 app = FastAPI(title="StudyMate")
 app.include_router(planning_router)
@@ -28,3 +29,4 @@ app.include_router(practice_router)
 app.include_router(preview_router)
 app.include_router(records_router)
 app.include_router(review_router)
+app.include_router(reports_router)

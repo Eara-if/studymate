@@ -3,21 +3,33 @@ import { onMounted, ref } from 'vue'
 import Icon from '../../Icon.vue'
 import { api, explain } from '../../api'
 
-interface Score { earned:number; maximum:number; percent:number | null; correct:number }
+interface Score { earned:number; possible:number; percent:number | null; correct:number }
 interface Week {
-  weekStart:string; weekEnd:string; dataRevision:number; ruleVersion:string
+  aggregateId:string; version:number; weekStart:string; weekEnd:string; dataRevision:number; ruleVersion:string
   verified:Score; reference:Score; assessments:Record<string,number>; unassessed:number
-  skipped:number; redos:number; due:number; completed:number
+  skipped:number; redone:number; review:{due:number;completed:number}
+  attempts:{category:string;redoOf:string|null;selfAssessment:string|null}[]
+  adjustments:{topic:string;kind:string}[]; trend:{changePoints:number|null}
 }
 
 const props = defineProps<{ courseId:string }>()
-defineEmits<{ planning:[]; review:[] }>()
+defineEmits<{ planning:[]; report:[id:string]; review:[] }>()
 const week = ref<Week>()
 const error = ref('')
 const scores = { verified:'已核对客观题', reference:'AI 参考分' }
 async function load() {
   error.value = ''
-  try { week.value = await api<Week>('/practice/week?' + new URLSearchParams({courseId:props.courseId})) }
+  try {
+    const data = await api<Week>('/reports/weekly?' + new URLSearchParams({courseId:props.courseId}))
+    data.assessments = {'掌握':0,'部分掌握':0,'需要复习':0}
+    data.unassessed = 0
+    for (const a of data.attempts) {
+      if (a.category !== 'selfAssessment' || a.redoOf) continue
+      if (a.selfAssessment) data.assessments[a.selfAssessment]++
+      else data.unassessed++
+    }
+    week.value = data
+  }
   catch (cause) { error.value = explain(cause) }
 }
 onMounted(load)
@@ -34,12 +46,12 @@ onMounted(load)
         <article v-for="(name,k) in scores" :key="k" :class="k">
           <h3>{{ name }}</h3>
           <strong>{{ week[k].percent == null ? '暂无作答' : week[k].percent + '%' }}</strong>
-          <p v-if="week[k].maximum">得分 {{ week[k].earned }} / {{ week[k].maximum }} · 全对 {{ week[k].correct }} 题</p>
+          <p v-if="week[k].possible">得分 {{ week[k].earned }} / {{ week[k].possible }} · 全对 {{ week[k].correct }} 题</p>
         </article>
         <article class="reviews">
           <h3>原定本周复习</h3>
-          <strong>{{ week.due ? Math.round(week.completed / week.due * 1000)/10 + '%' : '不适用' }}</strong>
-          <p>已完成 {{ week.completed }} / {{ week.due }} 项</p>
+          <strong>{{ week.review.due ? Math.round(week.review.completed / week.review.due * 1000)/10 + '%' : '不适用' }}</strong>
+          <p>已完成 {{ week.review.completed }} / {{ week.review.due }} 项</p>
         </article>
       </div>
       <h3>简答自评</h3>
@@ -47,8 +59,15 @@ onMounted(load)
         <span v-for="(n, label) in week.assessments" :key="label">{{ label }} {{ n }}</span>
         <span>未自评 {{ week.unassessed }}</span>
       </div>
-      <p>首次跳过 {{ week.skipped }} 题 · 重做 {{ week.redos }} 次</p>
+      <p>首次跳过 {{ week.skipped }} 题 · 重做 {{ week.redone }} 次</p>
       <small>重做单列，已暂停的题目不计入得分。推迟和忽略仍按原定复习日统计。</small>
+      <article class="verified">
+        <h3>下周建议 · 周报第 {{week.version}} 版</h3>
+        <p>{{ week.trend.changePoints == null ? '相邻两周样本不足，暂不比较。' : '与上周相比变化 '+week.trend.changePoints+' 个百分点' }}</p>
+        <ul v-if="week.adjustments.length"><li v-for="(item,i) in week.adjustments" :key="i">{{item.kind==='review'?'到期复习':'加强练习'}} · {{item.topic}}</li></ul>
+        <p v-else>当前没有额外建议，可以自行安排下周学习。</p>
+        <button class="button-primary" @click="$emit('report',week.aggregateId)">用周报规划下周 <Icon name="go"/></button>
+      </article>
       <div class="row">
         <button class="button-primary" @click="$emit('planning')">打开学习计划 <Icon name="go"/></button>
         <button class="button-secondary" @click="$emit('review')">查看错题复习</button>

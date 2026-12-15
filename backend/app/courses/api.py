@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from typing import Annotated
 from sqlalchemy import select
 
-from ..access import CurrentUser, DB, accessible_course, course_summary, token_digest
+from ..access import CurrentUser, DB, accessible_course, course_summary, token_digest, public_mode
 from ..models import Account, Course, Enrollment, LoginSession, User
 
 router = APIRouter(prefix="/api", tags=["catalog"])
@@ -17,6 +17,8 @@ class SessionInput(BaseModel):
 
 @router.post("/session")
 def sign_in(body: SessionInput, db: DB, response: Response):
+    if public_mode():
+        raise HTTPException(404, "演示登录已关闭。")
     from ..access import current_user
     user = current_user(db, body.token)
     response.set_cookie("session", body.token, httponly=True, samesite="strict")
@@ -26,7 +28,8 @@ def sign_in(body: SessionInput, db: DB, response: Response):
 @router.get("/session")
 def identity(user: CurrentUser, db: DB):
     account = db.get(Account, user)
-    return {"userId": user, "displayName": account.email.split("@")[0] if account else user}
+    return {"userId": user, "displayName": (account.nickname or account.email.split("@")[0]) if account else user,
+            "demo": not account, "practiceCount": (account.profile or {}).get("practiceCount", 15) if account else 15}
 
 
 @router.delete("/session")

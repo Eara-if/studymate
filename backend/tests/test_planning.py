@@ -24,7 +24,7 @@ from app.planning.models import (
     to_minutes,
 )
 from app.planning.rules import validate_goal
-from app.planning.store import PlanStore, get_store
+from app.planning.store import PlanStore
 from app.seed import issue_session, seed
 
 WEEK_START = date(2026, 1, 5)  # 周一
@@ -43,8 +43,6 @@ def client(tmp_path) -> TestClient:
         with Session(engine) as db:
             yield db
 
-    store = PlanStore()
-    app.dependency_overrides[get_store] = lambda: store
     app.dependency_overrides[database] = use_test_db
     try:
         client = TestClient(app)
@@ -408,7 +406,13 @@ def test_failed_commit_rolls_back_previous_plan(monkeypatch: pytest.MonkeyPatch)
         review_demands=[],
         content_items=[],
     )
-    store = PlanStore()
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    db = Session(engine)
+    seed(db)
+    db.add(Course(id="c1", title="测试课程", owner_id=None))
+    db.commit()
+    store = PlanStore(db, "demo-a")
     first_draft = store.create_draft("c1", payload)
     first, created = store.confirm(
         first_draft.draft_id,

@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 
 import AvailabilityEditor from './AvailabilityEditor.vue'
 import PlanTaskList from './PlanTaskList.vue'
 import {
-  ApiFailure,
+  ApiFailure, readSuggestion, type Suggestion,
   confirmDraft,
   createDraft,
   readActivePlan,
@@ -32,14 +32,38 @@ import type {
   ReviewDemand,
 } from './types'
 
-const props = defineProps<{ courseId: string }>()
+const props = defineProps<{ courseId: string; reportId?:string }>()
 
 const courseId = computed(() => props.courseId)
 
 const weekStart = ref(mondayOf(new Date()))
 const examDate = ref('')
 const scopeText = ref('')
-const budgetHours = ref<number | null>(5)
+const budgetHours = ref(5)
+const extraMinutes = ref(0)
+const minutes = computed(()=>Number(budgetHours.value)*60 + Number(extraMinutes.value))
+const notice = computed(()=> minutes.value>10080 ? '最多 168 小时，即 10080 分钟。' :
+  minutes.value>6720 ? '超过 112 小时，确认草案前将再次提醒。' :
+  minutes.value>4200 ? '超过 70 小时，建议减少任务并留出休息时间。' :
+  minutes.value>2400 ? '超过 40 小时，学习安排较集中，请核对可用时段。' : '')
+const suggestion = ref<Suggestion>()
+const problem = ref('')
+watch(minutes,(n,_,cancel)=>{
+  if (!props.reportId) return
+  suggestion.value = undefined
+  if (!Number.isInteger(n) || n<30 || n>10080) return
+  let live = true
+  const timer = setTimeout(async()=>{
+    try {
+      const data = await readSuggestion(props.reportId!, n)
+      if (!live) return
+      problem.value = ''
+      suggestion.value = data
+      weekStart.value = data.weekStart
+    } catch { if(live) problem.value = '周报读取失败，请返回本周记录重新打开。' }
+  },200)
+  cancel(()=>{ live=false; clearTimeout(timer) })
+},{immediate:true})
 const targetScoreText = ref('')
 const availability = ref<AvailabilityWindow[]>([])
 const reviewDemands = ref<ReviewDemand[]>([])
@@ -52,8 +76,11 @@ const submissionId = ref<string | null>(null)
 const busy = ref(false)
 const status = ref<{ tone: 'info' | 'success' | 'error'; message: string } | null>(null)
 
+const edited = ref(false)
+watch([weekStart, examDate, scopeText, minutes, targetScoreText, availability, reviewDemands, contentItems],
+  ()=>{ if (draft.value?.status==='draft') edited.value = true }, {deep:true})
 const canConfirm = computed(
-  () => draft.value !== null && draft.value.status === 'draft' && !busy.value,
+  () => draft.value !== null && draft.value.status === 'draft' && !busy.value && !edited.value,
 )
 
 const scopeItems = computed(() =>
@@ -78,7 +105,7 @@ function buildGoal(): PlanGoal {
   return {
     examDate: examDate.value,
     scope: scopeItems.value,
-    weeklyBudgetHours: Number(budgetHours.value),
+    weeklyBudgetMinutes: minutes.value,
     targetScore: parsedTargetScore(),
     availability: availability.value,
   }
@@ -89,10 +116,11 @@ function validate(): string | null {
   if (!examDate.value) return '请填写考核日期。'
   if (examDate.value < toISODate(new Date())) return '考核日期不能早于今天。'
   if (scopeItems.value.length === 0) return '请至少填写一项学习范围。'
-  const budget = Number(budgetHours.value)
-  if (!Number.isFinite(budget) || budget < 0.5 || budget > 40) {
-    return '每周学习预算需要介于 0.5 与 40 小时之间。'
+  if (!Number.isInteger(budgetHours.value) || !Number.isInteger(extraMinutes.value) ||
+      extraMinutes.value<0 || extraMinutes.value>59 || minutes.value<30 || minutes.value>10080) {
+    return '请填写整小时及 0–59 分钟，每周合计 30 至 10080 分钟。'
   }
+  if (props.reportId && !suggestion.value) return '请先等待周报建议加载。'
   const score = parsedTargetScore()
   if (score !== null && (score < 0 || score > 100)) {
     return '目标成绩需要介于 0 与 100 之间。'
@@ -122,7 +150,7 @@ async function submitDraft() {
   busy.value = true
   try {
     const goal = buildGoal()
-    if (draft.value && draft.value.status === 'draft') {
+    if (draft.value && draft.value.status === 'draft' && !props.reportId && draft.value.weekStart === weekStart.value) {
       draft.value = await updateDraft(
         draft.value.draftId,
         {
@@ -141,11 +169,12 @@ async function submitDraft() {
         contentItems: contentItems.value,
         dataRevision: draft.value?.dataRevision ?? 'data-1',
         policyVersion: draft.value?.policyVersion ?? 'policy-greedy-1',
-      })
+      }, props.reportId)
       submissionId.value = createSubmissionId()
       confirmed.value = null
       setStatus('info', '草案已生成；确认后才会替换在用计划。')
     }
+    edited.value = false
   } catch (error) {
     handleFailure(error)
   } finally {
@@ -155,6 +184,7 @@ async function submitDraft() {
 
 async function confirmPlan() {
   if (!draft.value || busy.value) return
+  if (draft.value.weeklyBudgetMinutes > 6720 && !confirm('这份草案每周超过 112 小时，请确认已考虑休息时间。仍要启用吗？')) return
   busy.value = true
   try {
     const result = await confirmDraft(
@@ -204,7 +234,9 @@ function handleFailure(error: unknown) {
   if (error.status === 412) {
     setStatus('error', `${error.message}（草案版本已变，请重新载入草案后再确认）`)
   } else if (error.status === 409) {
-    setStatus('error', `${error.message}（在用计划已变，请刷新后再确认）`)
+    draft.value = null
+    loadActivePlan()
+    setStatus('error', '在用计划或草案状态已更新，已保留输入，请重新生成草案。')
   } else {
     setStatus('error', error.message)
   }
@@ -299,7 +331,7 @@ onMounted(loadActivePlan)
             <input
               v-model="weekStart"
               type="date"
-              :disabled="busy"
+              :disabled="busy || !!reportId"
               @change="weekStart = mondayOf(parseISODate(weekStart))"
             />
           </label>
@@ -314,13 +346,17 @@ onMounted(loadActivePlan)
             <input
               v-model.number="budgetHours"
               type="number"
-              min="0.5"
-              max="40"
-              step="0.5"
+              min="0"
+              max="168"
+              step="1"
               :disabled="busy"
             />
           </label>
 
+          <label class="field">
+            <span>另加分钟</span>
+            <input type="number" min="0" max="59" step="1" v-model.number="extraMinutes" :disabled="busy"/>
+          </label>
           <label class="field">
             <span>目标成绩（可选，0–100）</span>
             <input
@@ -334,6 +370,15 @@ onMounted(loadActivePlan)
           </label>
         </div>
 
+        <p class="hint" role="status">每周合计 {{ minutes }} 分钟 · 平均每天约 {{ Math.round(minutes/7) }} 分钟</p>
+        <p v-if="notice" class="budget-note" :class="{high:minutes>4200, extreme:minutes>6720}" role="status">{{notice}}</p>
+        <p v-if="problem" role="alert">{{problem}}</p>
+        <div v-if="suggestion" class="status status-info">
+          <strong>下周草案 · 从个人周报带入建议</strong>
+          <p>建议不超过每周预算的 20%（{{suggestion.limitMinutes}} 分钟），待确认后生效。</p>
+          <p v-for="(a,i) in suggestion.adjustments" :key="i">{{a.topic}} · {{a.minutes}} 分钟</p>
+          <p v-if="suggestion.uncovered.length">另有 {{suggestion.uncovered.length}} 项超出建议预算。</p>
+        </div>
         <label class="field wide">
           <span>学习范围（用逗号分隔）</span>
           <textarea
@@ -460,6 +505,7 @@ onMounted(loadActivePlan)
         </button>
       </fieldset>
 
+      <p class="budget-note" v-if="edited && draft?.status==='draft'" role="status">输入已修改，请重新生成草案后再确认。</p>
       <div class="actions">
         <button type="submit" class="button-primary" :disabled="busy">
           {{ draft && draft.status === 'draft' ? '重新生成草案' : '生成草案' }}
@@ -490,7 +536,7 @@ onMounted(loadActivePlan)
     <section v-if="draft" class="draft" aria-labelledby="draft-title">
       <h2 id="draft-title">
         草案
-        <span class="badge">{{ draft.status === 'draft' ? '待确认' : '已确认' }}</span>
+        <span class="badge">{{ draft.status === 'draft' ? '待确认' : draft.status==='rejected'?'已拒绝':'已确认' }}</span>
       </h2>
       <dl class="metrics">
         <div>
@@ -744,4 +790,8 @@ button:disabled {
   color: var(--color-muted);
   font-size: 0.9rem;
 }
+.budget-note {margin:0;padding:.75rem 1rem;background:#edf4ff;color:#234d97;border-radius:12px;}
+.budget-note.high {background:#fff4da;color:#815016;}
+.budget-note.extreme {background:#ffebe8;color:#9c3525;}
+.draft,.active-plan,.goal-form,fieldset {min-width:0;overflow-wrap:anywhere;}
 </style>

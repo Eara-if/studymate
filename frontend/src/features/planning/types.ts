@@ -15,7 +15,7 @@ export interface AvailabilityWindow {
 export interface PlanGoal {
   examDate: string
   scope: string[]
-  weeklyBudgetHours: number
+  weeklyBudgetMinutes: number
   targetScore: number | null
   availability: AvailabilityWindow[]
 }
@@ -61,6 +61,7 @@ export interface PlanDraft {
   dataRevision: string
   policyVersion: string
   weekStart: string
+  weeklyBudgetMinutes: number
   capacityMinutes: number
   bufferMinutes: number
   scheduledMinutes: number

@@ -1,0 +1,164 @@
+from datetime import date, datetime, timezone
+from uuid import uuid4
+
+from fastapi import HTTPException
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, aliased
+
+from ..access import accessible_course
+from ..models import Attempt, Event, Grade, Practice, QuestionVersion, ReviewTask, User
+from .aggregation import DAY, RECENT_WINDOW, SHANGHAI, WEEK, calculate, midnight
+from .models import (
+    Adjustment, AttemptRecord, PlanSuggestion, ReviewRecord, ScheduledAdjustment,
+    SnapshotRow, WeeklyMetrics, WeeklySnapshot,
+)
+
+RULE_VERSION = "if04-weekly-v2"
+ADJUSTMENT_MINUTES = 15
+
+
+def topic_label(course, key):
+    # The first two original calculus questions retain their legacy database key.
+    return "导数与微分" if course == "sample-course" and key == "sample-topic" else key
+
+
+def as_utc(value: datetime) -> datetime:
+    # SQLite drops timezone metadata on read. The database values are written in UTC.
+    return value.astimezone(timezone.utc) if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def read_attempts(db: Session, user: str, course: str, start: datetime,
+                  end: datetime, cutoff: datetime, events: list[Event]) -> list[AttemptRecord]:
+    other_grade = aliased(Grade)
+    latest_grade = (
+        select(func.max(other_grade.revision))
+        .where(other_grade.attempt_id == Attempt.id)
+        .correlate(Attempt)
+        .scalar_subquery()
+    )
+    records = db.execute(
+        select(Attempt, Grade, QuestionVersion.knowledge_point)
+        .join(Grade, Grade.attempt_id == Attempt.id)
+        .join(Practice, Practice.id == Attempt.practice_id)
+        .join(QuestionVersion, QuestionVersion.id == Attempt.question_id)
+        .where(Practice.user_id == user, Practice.course_id == course,
+               Grade.revision == latest_grade, Attempt.created_at >= as_utc(start),
+               Attempt.created_at < as_utc(end), Attempt.created_at <= cutoff)
+    )
+    exposed = {
+        event.payload.get("attemptId") for event in events
+        if event.kind == "attemptGraded" and event.payload.get("answerSeen", False)
+    }
+    paused = set()
+    assessments = {}
+    for event in events:
+        if event.kind == "questionReported":
+            paused.add(event.payload["questionVersionId"])
+        elif event.kind == "questionRestored":
+            paused.discard(event.payload["questionVersionId"])
+        elif event.kind == "shortAssessed":
+            assessments[event.payload["attemptId"]] = event.payload["value"]
+    return [
+        AttemptRecord(
+            self_assessment=assessments.get(attempt.id),
+            attempt_id=attempt.id, question_version_id=attempt.question_id, topic=topic_label(course, topic),
+            submitted_at=as_utc(attempt.created_at), revision=grade.revision,
+            redo_of=attempt.redo_of, category=grade.category, score=grade.score,
+            maximum=grade.maximum, answer_seen=attempt.id in exposed,
+        )
+        for attempt, grade, topic in records if attempt.question_id not in paused
+    ]
+
+
+def read_reviews(db: Session, user: str, course: str, week_start: date,
+                 end: date, cutoff: datetime, events: list[Event]) -> tuple[list[ReviewRecord], list[ReviewRecord]]:
+    statuses = {"reviewComplete": "completed", "reviewPostpone": "postponed", "reviewIgnore": "ignored"}
+    actions = {}
+    for event in sorted(events, key=lambda row: (as_utc(row.occurred_at), row.id)):
+        if event.kind in statuses and as_utc(event.occurred_at) < midnight(end):
+            actions[event.payload["taskId"]] = event
+
+    tasks = db.scalars(
+        select(ReviewTask).where(
+            ReviewTask.user_id == user, ReviewTask.course_id == course,
+            ReviewTask.original_due < end, ReviewTask.status != "withdrawn",
+            (ReviewTask.original_due >= week_start) | (ReviewTask.status == "open"),
+        ).order_by(ReviewTask.original_due, ReviewTask.id)
+    )
+    weekly, outstanding = [], []
+    days_due = min(cutoff.astimezone(SHANGHAI).date(), end - DAY)
+    for task in tasks:
+        action = actions.get(task.id)
+        status = statuses[action.kind] if action else "pending"
+        due = date.fromisoformat(action.payload["due"]) if action else task.original_due
+        record = ReviewRecord(task_id=task.id, topic=topic_label(course, task.knowledge_point), original_due=task.original_due,
+                              due=due, status=status, completed_by_week_end=status == "completed")
+        if task.original_due >= week_start:
+            weekly.append(record)
+        if task.status == "open" and task.due <= days_due:
+            outstanding.append(record)
+    return weekly, outstanding
+
+
+def capture_week(db: Session, user: str, course: str, week_start: date) -> WeeklySnapshot:
+    accessible_course(db, user, course)
+    # Match the per-user lock used by the submission and review writers.
+    db.get(User, user, with_for_update=True)
+    cutoff = datetime.now(timezone.utc)
+    end = week_start + WEEK
+    previous = db.scalar(
+        select(SnapshotRow)
+        .where(SnapshotRow.user_id == user, SnapshotRow.course_id == course,
+               SnapshotRow.week_start == week_start)
+        .order_by(SnapshotRow.version.desc()).limit(1)
+    )
+    events = list(db.scalars(
+        select(Event).where(Event.user_id == user, Event.course_id == course,
+                            Event.occurred_at <= cutoff).order_by(Event.id)
+    ))
+    data_revision = events[-1].id if events else 0
+    window_start = min(midnight(end), cutoff) - RECENT_WINDOW - DAY
+    attempts = read_attempts(db, user, course, window_start, midnight(end), cutoff, events)
+    reviews, outstanding = read_reviews(db, user, course, week_start, end, cutoff, events)
+    metrics = calculate(week_start, cutoff, attempts, reviews, outstanding)
+    if previous:
+        existing = WeeklySnapshot.model_validate(previous.payload)
+        if (existing.rule_version == RULE_VERSION and existing.data_revision == data_revision
+                and WeeklyMetrics.model_validate(previous.payload) == metrics):
+            return existing
+
+    snapshot = WeeklySnapshot(
+        **metrics.model_dump(), aggregate_id=uuid4().hex, course_id=course,
+        week_start=week_start, week_end=end - DAY, data_cutoff=cutoff, data_revision=data_revision,
+        rule_version=RULE_VERSION, version=previous.version + 1 if previous else 1,
+        supersedes_aggregate_id=previous.id if previous else None,
+    )
+    db.add(SnapshotRow(id=snapshot.aggregate_id, user_id=user, course_id=course, week_start=week_start,
+                       version=snapshot.version, payload=snapshot.model_dump(mode="json")))
+    db.commit()
+    return snapshot
+
+
+def read_snapshot(db: Session, user: str, aggregate_id: str) -> WeeklySnapshot:
+    row = db.get(SnapshotRow, aggregate_id)
+    if row is None or row.user_id != user:
+        raise HTTPException(404, "Weekly report not found")
+    accessible_course(db, user, row.course_id)
+    return WeeklySnapshot.model_validate(row.payload)
+
+
+def plan_suggestion(snapshot: WeeklySnapshot, budget_minutes: int) -> PlanSuggestion:
+    limit = budget_minutes // 5
+    covered: list[ScheduledAdjustment] = []
+    uncovered: list[Adjustment] = []
+    for item in snapshot.adjustments:
+        if (len(covered) + 1) * ADJUSTMENT_MINUTES <= limit:
+            covered.append(ScheduledAdjustment(**item.model_dump(), minutes=ADJUSTMENT_MINUTES))
+        else:
+            uncovered.append(item)
+    return PlanSuggestion(
+        aggregate_id=snapshot.aggregate_id, course_id=snapshot.course_id,
+        week_start=snapshot.week_start + WEEK, data_revision=snapshot.data_revision,
+        rule_version=snapshot.rule_version, limit_minutes=limit,
+        adjustments=covered, uncovered=uncovered,
+    )

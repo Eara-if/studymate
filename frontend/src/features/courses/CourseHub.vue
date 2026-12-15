@@ -11,7 +11,7 @@ import ReviewQueue from '../review/ReviewQueue.vue'
 
 type Course = { courseId: string; title: string; personal: boolean; selected: boolean }
 type Section = 'content' | 'planning' | 'review' | 'week'
-defineProps<{ userId: string }>()
+defineProps<{ userId: string; practiceCount:number }>()
 const topics: Record<string, string[]> = {
   'sample-course': ['函数与极限', '导数与微分', '不定积分'],
   physics: ['运动学', '力与能量', '电磁学'],
@@ -19,6 +19,7 @@ const topics: Record<string, string[]> = {
 }
 const courses = ref<Course[]>([])
 const activeCourse = ref<Course | null>(null)
+const reportId = ref('')
 const activeSection = ref<Section>('content')
 const pageTitle = ref<HTMLElement>()
 const modal = ref<HTMLDialogElement>()
@@ -45,7 +46,8 @@ async function openCourse(course: Course | null) {
   pageTitle.value?.focus()
 }
 
-async function openSection(section: Section) {
+async function openSection(section: Section, report = '') {
+  reportId.value = report
   activeSection.value = section
   await nextTick()
   if (section === 'content') pageTitle.value?.focus()
@@ -132,9 +134,9 @@ function remove(c: Course) {
       </nav>
 
       <WeekRecord v-if="activeSection === 'week'" :key="activeCourse.courseId" :course-id="activeCourse.courseId"
-        @planning="openSection('planning')" @review="openSection('review')"/>
+        @report="id => openSection('planning', id)" @planning="openSection('planning')" @review="openSection('review')"/>
       <KeepAlive>
-        <PlanningPage v-if="activeSection === 'planning'" :key="activeCourse.courseId" :course-id="activeCourse.courseId" />
+        <PlanningPage :report-id="reportId" v-if="activeSection === 'planning'" :key="activeCourse.courseId + reportId" :course-id="activeCourse.courseId" />
       </KeepAlive>
 
       <ReviewQueue class="surface" v-if="activeSection === 'review'" :course-id="activeCourse.courseId" />
@@ -154,7 +156,7 @@ function remove(c: Course) {
 
       <section v-if="activeSection === 'content'" class="practice surface" aria-labelledby="practice-title">
         <h2 id="practice-title"><Icon name="pencil"/>练习</h2>
-        <PracticeRunner :key="activeCourse.courseId" :course-id="activeCourse.courseId" :user-id="userId"
+        <PracticeRunner :practice-count="practiceCount" :key="activeCourse.courseId" :course-id="activeCourse.courseId" :user-id="userId"
           @review="openSection('review')" @back="openCourse(null)" />
       </section>
     </template>
