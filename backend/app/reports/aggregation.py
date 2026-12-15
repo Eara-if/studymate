@@ -106,8 +106,8 @@ def calculate(
     return WeeklyMetrics(
         verified=verified, reference=reference,
         self_assessments=sum(row.category == "selfAssessment" for row in first_attempts),
-        skipped=sum(row.category == "skipped" for row in week_attempts),
-        redone=sum(row.redo_of is not None and row.category != "skipped" for row in week_attempts),
+        skipped=sum(row.category == "skipped" for row in first_attempts),
+        redone=sum(row.redo_of is not None for row in week_attempts),
         review=ReviewProgress(completed=completed, due=len(reviews),
                               percent=percent(completed, len(reviews))),
         recent_performance=recent, trend=Trend(current=current, previous=previous, change_points=change_points),

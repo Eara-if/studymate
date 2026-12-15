@@ -16,9 +16,10 @@ from pydantic.alias_generators import to_camel
 TIME_PATTERN = r"^([01]\d|2[0-3]):([0-5]\d)$"
 _TIME_RE = re.compile(TIME_PATTERN)
 
-# BR-15：每周 0.5–40 小时，考核日期在未来一年内。
+# BR-15：每周 0.5–168 小时，考核日期在未来一年内。
 MIN_WEEKLY_HOURS = 0.5
-MAX_WEEKLY_HOURS = 40.0
+MAX_WEEKLY_MINUTES = 7 * 24 * 60
+MAX_WEEKLY_HOURS = MAX_WEEKLY_MINUTES / 60
 HORIZON_DAYS = 365
 
 # BR-15：15 题初始估时约 36 分钟。
@@ -32,6 +33,8 @@ SLOT_STEP_MINUTES = 15
 def to_minutes(value: str) -> int:
     """把 ``HH:MM`` 转成当日分钟数。"""
 
+    if value == "24:00":
+        return 1440
     match = _TIME_RE.match(value)
     if match is None:  # pragma: no cover - 由 pydantic 先拦截
         raise ValueError(f"时间格式应为 HH:MM：{value}")
@@ -55,7 +58,7 @@ class AvailabilityWindow(BaseSchema):
 
     weekday: int = Field(ge=0, le=6, description="0=周一 … 6=周日")
     start: str = Field(pattern=TIME_PATTERN, description="开始时间 HH:MM")
-    end: str = Field(pattern=TIME_PATTERN, description="结束时间 HH:MM")
+    end: str = Field(pattern=r"^(([01]\d|2[0-3]):[0-5]\d|24:00)$", description="结束时间 HH:MM")
 
     @model_validator(mode="after")
     def _check_order(self) -> AvailabilityWindow:
@@ -69,11 +72,24 @@ class PlanGoal(BaseSchema):
 
     exam_date: date = Field(description="考核日期，须在未来一年内")
     scope: Annotated[list[str], Field(min_length=1, description="学习范围")]
-    weekly_budget_hours: float = Field(
-        ge=MIN_WEEKLY_HOURS, le=MAX_WEEKLY_HOURS, description="每周学习预算（小时）"
+    weekly_budget_minutes: int | None = Field(default=None, ge=30, le=MAX_WEEKLY_MINUTES, strict=True)
+    weekly_budget_hours: float | None = Field(
+        default=None, exclude=True, ge=MIN_WEEKLY_HOURS, le=MAX_WEEKLY_HOURS, description="每周学习预算（小时）"
     )
     target_score: int | None = Field(default=None, ge=0, le=100)
     availability: list[AvailabilityWindow] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def budget(self):
+        if self.weekly_budget_hours is not None:
+            minutes = self.weekly_budget_hours * 60
+            if abs(minutes - round(minutes)) > 1e-7 or self.weekly_budget_minutes not in (None, round(minutes)):
+                raise ValueError("时间需精确到整分钟，小时和分钟预算须一致")
+            self.weekly_budget_minutes = round(minutes)
+        if self.weekly_budget_minutes is None:
+            raise ValueError("请填写每周学习预算")
+        self.weekly_budget_hours = self.weekly_budget_minutes / 60
+        return self
 
     @field_validator("scope")
     @classmethod
@@ -136,7 +152,7 @@ class ConfirmRequest(BaseSchema):
         default=None, description="客户端认定的草案所属版本；提供时与草案不一致返回 409"
     )
     expected_version: Annotated[int | None, Field(description="客户端认为的现行计划版本；首次为 null")]
-    submission_id: str = Field(min_length=1, description="幂等提交标识")
+    submission_id: str = Field(min_length=1, max_length=256, description="幂等提交标识")
 
 
 class PlanTask(BaseSchema):
@@ -169,6 +185,7 @@ class PlanDraftOut(BaseSchema):
     data_revision: str
     policy_version: str
     week_start: date
+    weekly_budget_minutes: int
     capacity_minutes: int
     buffer_minutes: int
     scheduled_minutes: int

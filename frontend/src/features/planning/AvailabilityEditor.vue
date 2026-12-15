@@ -76,7 +76,7 @@ const totalMinutes = computed(() =>
     <p class="hint">
       共 {{ modelValue.length }} 个时段，合计
       {{ Math.floor(totalMinutes / 60) }} 小时 {{ totalMinutes % 60 }} 分钟；排程粒度为
-      15 分钟。
+      15 分钟。结束选 00:00 表示当天 24:00，跨日请分两段填写。
     </p>
 
     <p v-if="modelValue.length === 0" class="empty">
@@ -110,13 +110,13 @@ const totalMinutes = computed(() =>
         </label>
 
         <label class="field">
-          <span class="label">结束</span>
+          <span class="label">结束{{window.end==='24:00'?'（当日末）':''}}</span>
           <input
             type="time"
             step="900"
-            :value="window.end"
+            :value="window.end==='24:00'?'00:00':window.end"
             :disabled="disabled"
-            @input="patch(index, { end: ($event.target as HTMLInputElement).value })"
+            @change="patch(index, { end: ($event.target as HTMLInputElement).value==='00:00'?'24:00':($event.target as HTMLInputElement).value })"
           />
         </label>
 

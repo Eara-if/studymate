@@ -7,8 +7,7 @@
 用法（在 backend 目录）：
     python -m scripts.sm08_replay --out ../docs/delivery/sm08-five-rings.json
 
-脚本只证明“接口层”闭环；周报（SM-05）与 AI（SM-06）尚未合入，脚本末尾会明确
-记录为未接通，不伪造成功。
+回放包括正式周报和重启后计划版本核对。AI 出题另行验收。
 """
 
 from __future__ import annotations
@@ -268,9 +267,9 @@ def main() -> int:
                               client.get("/api/courses/sample-course/active-plan"))
             rec.expect("读取在用计划", active, "planVersionId", 2)
 
-            # ---------- 未接通 ----------
-            report = client.get("/api/reports")
-            rec.step("周报", "周报接口探测", "GET", "/api/reports", report, note="SM-05 未合入，预期 404")
+            path = "/api/reports/weekly?courseId=sample-course"
+            report = rec.step("周报", "读取个人周报", "GET", path, client.get(path))
+            rec.expect("读取个人周报", report, "courseId", "sample-course")
 
             before_reviews = len(client.get("/api/reviews", params={"courseId": "sample-course"}).json())
 
@@ -287,10 +286,10 @@ def main() -> int:
 
             active_after = rec.step("重启", "重启后读取在用计划", "GET", "/api/courses/sample-course/active-plan",
                                     restarted.get("/api/courses/sample-course/active-plan"),
-                                    note="计划存储仍在内存，重启后应无在用计划（已知限制）")
-            rec.expect("重启后读取在用计划", active_after, "hasActivePlan", False)
+                                    note="同一账号应恢复已确认的版本")
+            rec.expect("重启后读取在用计划", active_after, "planVersionId", 2)
             restart["planVersionId"] = active_after.get("planVersionId")
-            restart["planStorage"] = "in-memory"
+            restart["planStorage"] = "database"
 
             file_after = rec.step("重启", "重启后读取资料", "GET",
                                   "/api/courses/demo-a-course/materials/demo-a-file/file",
@@ -337,13 +336,12 @@ def main() -> int:
         "rings": {
             "鉴权": "计划接口已要求会话并做课程归属校验",
             "课程": "已接通",
-            "资料": "已接通读取与隔离；上传接口尚未提供",
+            "资料": "已接通读取与隔离；上传另由浏览器脚本验证",
             "练习": "已接通提交、重试、同 ID 冲突与重做",
             "复习": "已接通列表、到期筛选、跨天推迟、完成与后续任务",
             "计划": "已接通草案、编辑、确认、412/409、版本替换与在用计划",
             "重启": "同一 sqlite 库换进程后资料、复习与在用计划一致",
-            "周报": "未接通（SM-05 未合入，GET /api/reports 返回 "
-                    + str(next((step["status"] for step in rec.steps if step["ring"] == "周报"), None)) + "）",
+            "周报": "已读取本人预置课周报",
         },
     }
     out = Path(args.out)
@@ -354,7 +352,7 @@ def main() -> int:
 
     failed = [
         step for step in rec.steps
-        if step["ring"] != "周报" and step["status"] >= 400 and "应" not in step["note"]
+        if step["status"] >= 400 and "应" not in step["note"]
     ]
     print(f"步骤 {len(rec.steps)} 个，非预期失败 {len(failed)} 个")
     for step in rec.steps:

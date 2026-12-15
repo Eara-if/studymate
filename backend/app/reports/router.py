@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from ..access import CurrentUser, DB, accessible_course
-from ..planning.models import ContentItem, DraftCreateRequest, PlanDraftOut, PlanRuleViolation, ReviewDemand
+from ..planning.models import MAX_WEEKLY_MINUTES, ContentItem, DraftCreateRequest, PlanDraftOut, PlanRuleViolation, ReviewDemand
 from ..planning.store import PlanStore, get_store
 from .aggregation import SHANGHAI, WEEK
 from .models import PlanSuggestion, WeeklySnapshot
@@ -32,7 +32,7 @@ def historical_report(aggregate_id: str, db: DB, user: CurrentUser, response: Re
 
 @router.get("/weekly/{aggregate_id}/plan-suggestion", response_model=PlanSuggestion)
 def suggested_plan(aggregate_id: str, db: DB, user: CurrentUser, response: Response,
-                   weeklyBudgetMinutes: Annotated[int, Query(ge=30, le=2400)]) -> PlanSuggestion:
+                   weeklyBudgetMinutes: Annotated[int, Query(ge=30, le=MAX_WEEKLY_MINUTES)]) -> PlanSuggestion:
     response.headers["Cache-Control"] = "private, no-store"
     return plan_suggestion(read_snapshot(db, user, aggregate_id), weeklyBudgetMinutes)
 
@@ -42,10 +42,7 @@ def create_plan_draft(aggregate_id: str, baseline: DraftCreateRequest, db: DB, u
                       store: Annotated[PlanStore, Depends(get_store)]) -> PlanDraftOut:
     snapshot = read_snapshot(db, user, aggregate_id)
     course = accessible_course(db, user, snapshot.course_id)
-    # IF01 currently scopes public-course plans by course, not by student.
-    if course.owner_id is None:
-        raise HTTPException(409, "Personal report data requires a user-scoped plan")
-    suggestion = plan_suggestion(snapshot, int(baseline.goal.weekly_budget_hours * 60))
+    suggestion = plan_suggestion(snapshot, baseline.goal.weekly_budget_minutes)
     if baseline.week_start != suggestion.week_start:
         raise HTTPException(422, "Plan week must follow the report week")
 

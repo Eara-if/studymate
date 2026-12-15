@@ -91,6 +91,22 @@ def test_concurrent_submissions_share_one_open_review():
         with Session(scoped) as db:
             assert db.scalar(select(func.count()).select_from(Event).where(Event.kind == "shortAssessed")) == 1
             assert db.get(ReviewTask, first_save["reviewTaskId"]).streak == 1
+        with TestClient(app, cookies={"session":token}) as client:
+            draft = client.post("/api/courses/sample-course/plan-drafts", json={
+                "weekStart":"2026-12-14", "goal":{"examDate":"2027-01-16", "scope":["test"],
+                "weeklyBudgetMinutes":2401}}).json()
+
+        def confirm(_):
+            with TestClient(app, cookies={"session":token}) as client:
+                response = client.post("/api/plan-drafts/" + draft["draftId"] + "/confirm",
+                    json={"expectedVersion":None, "submissionId":"same-confirm"}, headers={"If-Match":"1"})
+                assert response.status_code == 201, response.text
+                return response.json()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            result, retry = pool.map(confirm, range(2))
+        assert result["planVersionId"] == retry["planVersionId"]
+        assert result["replay"] != retry["replay"]
     finally:
         app.dependency_overrides.pop(database, None)
         with engine.begin() as connection:

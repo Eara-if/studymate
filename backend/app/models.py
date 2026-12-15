@@ -12,7 +12,11 @@ class User(Base):
 class Account(Base):
     __tablename__ = "accounts"
     user_id = mapped_column(ForeignKey("users.id"), primary_key=True)
-    email = mapped_column(String(320), nullable=False, unique=True)
+    email = mapped_column(String(320), unique=True)
+    username = mapped_column(String(32), unique=True)
+    nickname = mapped_column(String(32))
+    recovery_digest = mapped_column(String(64))
+    profile = mapped_column(JSON)
     password_hash = mapped_column(String(255), nullable=False)
 
 
@@ -194,3 +198,37 @@ class FeedbackFlag(Base):
     __tablename__ = "discussion_flags"
     post_id = mapped_column(ForeignKey("discussion_posts.id"), primary_key=True)
     user_id = mapped_column(ForeignKey("users.id"), primary_key=True)
+
+class PlanDraftRow(Base):
+    __tablename__ = "plan_drafts"
+    id = mapped_column(String(32), primary_key=True)
+    user_id = mapped_column(ForeignKey("users.id"), nullable=False)
+    course_id = mapped_column(ForeignKey("courses.id"), nullable=False)
+    payload = mapped_column(JSON, nullable=False)
+
+
+class PlanVersionRow(Base):
+    """The latest confirmed version per learner and course is active."""
+    __tablename__ = "plan_versions"
+    __table_args__ = (UniqueConstraint("user_id", "course_id", "submission_id"),
+                      Index("ix_plan_active", "user_id", "course_id", "id"))
+    id = mapped_column(Integer, primary_key=True)
+    user_id = mapped_column(ForeignKey("users.id"), nullable=False)
+    course_id = mapped_column(ForeignKey("courses.id"), nullable=False)
+    draft_id = mapped_column(ForeignKey("plan_drafts.id"), nullable=False, unique=True)
+    submission_id = mapped_column(String(256), nullable=False)
+    confirmed_at = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SnapshotRow(Base):
+    __tablename__ = "weekly_report_snapshots"
+    __table_args__ = (
+        UniqueConstraint("user_id", "course_id", "week_start", "version"),
+    )
+
+    id = mapped_column(String(32), primary_key=True)
+    user_id = mapped_column(ForeignKey("users.id"), nullable=False)
+    course_id = mapped_column(ForeignKey("courses.id"), nullable=False)
+    week_start = mapped_column(Date, nullable=False)
+    version = mapped_column(Integer, nullable=False)
+    payload = mapped_column(JSON, nullable=False)

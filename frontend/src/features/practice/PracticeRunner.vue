@@ -9,7 +9,7 @@ import VerificationBadge from './VerificationBadge.vue'
 import QuestionActions from './QuestionActions.vue'
 import AssessmentEditor from './AssessmentEditor.vue'
 
-const props = defineProps<{ userId: string; courseId: string }>()
+const props = defineProps<{ userId: string; courseId: string; practiceCount:number }>()
 defineEmits<{ review: []; back: [] }>()
 
 interface Receipt {
@@ -168,7 +168,7 @@ function reset() {
     <p v-if="loading" role="status">正在加载练习…</p>
     <template v-else-if="!state">
       <h3 ref="heading" tabindex="-1">练习准备</h3>
-      <PracticeSetup v-if="items.length" :questions="items" @start="ids => start(ids)"/>
+      <PracticeSetup :practice-count="practiceCount" v-if="items.length" :questions="items" @start="ids => start(ids)"/>
       <template v-else>
         <p v-if="!error">这门课暂时没有可用题目。可切换至高等数学练习，或稍后刷新。</p>
         <div class="line"><button class="button-secondary" @click="load">重新加载练习</button>

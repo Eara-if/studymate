@@ -48,8 +48,17 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await response.json()) as T
 }
 
-export function createDraft(courseId: string, input: DraftInput): Promise<PlanDraft> {
-  return request<PlanDraft>(`/api/courses/${encodeURIComponent(courseId)}/plan-drafts`, {
+export interface Suggestion {
+  weekStart:string; limitMinutes:number; adjustments:{topic:string;minutes:number}[]; uncovered:unknown[]
+}
+export function readSuggestion(id:string, minutes:number) {
+  return request<Suggestion>('/api/reports/weekly/'+encodeURIComponent(id)+'/plan-suggestion?weeklyBudgetMinutes='+minutes)
+}
+
+export function createDraft(courseId: string, input: DraftInput, reportId?:string): Promise<PlanDraft> {
+  const path = reportId ? '/api/reports/weekly/'+encodeURIComponent(reportId)+'/plan-draft'
+    : '/api/courses/'+encodeURIComponent(courseId)+'/plan-drafts'
+  return request<PlanDraft>(path, {
     method: 'POST',
     body: JSON.stringify(input),
   })

@@ -3,16 +3,19 @@ import { nextTick, onMounted, ref } from 'vue'
 import { api, explain, RequestError } from './api'
 import mark from './assets/studymate-mark.svg'
 import Icon from './Icon.vue'
+import AccountPanel from './AccountPanel.vue'
 import SignIn from './SignIn.vue'
 import CourseHub from './features/courses/CourseHub.vue'
 import CommunityPanel from './features/community/CommunityPanel.vue'
 
-const view = ref<'courses' | 'community'>('courses')
-const me = ref<{userId:string; displayName:string}>()
+const view = ref<'courses' | 'community' | 'profile'>('courses')
+const me = ref<{userId:string; displayName:string; demo:boolean; practiceCount:number}>()
+const binding = ref(location.hash.match(/^#bind=([\w-]+)$/)?.[1] ?? '')
+if (binding.value) history.replaceState(null,'',location.pathname+location.search)
 const checking = ref(true)
 const error = ref('')
 const online = ref(false)
-async function navigate(to: 'courses' | 'community') {
+async function navigate(to: 'courses' | 'community' | 'profile') {
   view.value = to
   await nextTick()
   document.querySelector<HTMLElement>('main')?.focus()
@@ -22,7 +25,8 @@ async function checkHealth() {
 }
 async function identify() {
   error.value = ''
-  try { me.value = await api('/session') }
+  try { me.value = await api('/session')
+    if (binding.value) view.value = 'profile' }
   catch (e) { if (!(e instanceof RequestError && e.status === 401)) error.value = explain(e) }
   finally { checking.value = false }
 }
@@ -54,14 +58,16 @@ onMounted(() => {
           <button :aria-current="view === 'community' ? 'page' : undefined" @click="navigate('community')"><Icon name="people"/>社群</button>
         </nav>
         <div class="account">
-          <span class="avatar">{{ me.displayName.slice(0,1).toUpperCase() }}</span>
+          <button class="avatar" title="个人中心" aria-label="个人中心" @click="navigate('profile')">{{ me.displayName.slice(0,1).toUpperCase() }}</button>
           <span>{{ me.displayName }}</span>
           <button :aria-label="me.displayName + ' · 退出登录'" title="退出登录" @click="logout"><Icon name="logout"/></button>
         </div>
       </div>
     </header>
     <p v-if="error" role="alert" class="page-width">{{ error }}</p>
-    <KeepAlive><CourseHub v-if="view === 'courses'" :key="me.userId" :user-id="me.userId" /></KeepAlive>
+    <KeepAlive><CourseHub v-if="view === 'courses'" :key="me.userId" :user-id="me.userId" :practice-count="me.practiceCount" /></KeepAlive>
+    <AccountPanel v-if="view==='profile'" :demo="me.demo" :binding="binding" @saved="identify"
+      @bound="binding=''; identify()" @courses="navigate('courses')" @community="navigate('community')"/>
     <main v-if="view === 'community'" id="main-content" tabindex="-1" class="page-width community-view">
       <CommunityPanel />
     </main>
@@ -81,7 +87,7 @@ onMounted(() => {
 .site-nav [aria-current], .account button:hover { color: var(--color-accent); background: var(--color-accent-wash); }
 .account { margin-left: auto; font-weight: 650; font-size: .9rem; min-width: 0; }
 .account span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 12rem; }
-.avatar { border-radius: 50%; background: #ffe9b6; color: #7d491a; width: 36px; flex: none; line-height: 36px; text-align: center; }
+.account button.avatar { border-radius: 50%; background: #ffe9b6; color: #7d491a; width: 36px; flex: none; line-height: 36px; text-align: center; }
 .account button { width: 42px; color: var(--color-muted); }
 footer { margin-top: auto; padding-block: 1rem; border-top: 1px solid var(--color-rule); color: var(--color-muted); font-size: .82rem; justify-content: space-between; }
 footer i { background: #df7656; width: 8px; height: 8px; border-radius: 50%; }

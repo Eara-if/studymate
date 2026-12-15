@@ -1,3 +1,4 @@
+import os
 from datetime import datetime, timezone
 from hashlib import sha256
 from typing import Annotated
@@ -11,6 +12,10 @@ from .models import Course, Enrollment, LoginSession, Material
 
 router = APIRouter(prefix="/api", tags=["access"])
 DB = Annotated[Session, Depends(database)]
+
+
+def public_mode():
+    return os.getenv("STUDYMATE_PUBLIC") == "1" or os.getenv("STUDYMATE_WEB_URL", "").startswith("https://")
 
 
 def token_digest(token: str) -> str:

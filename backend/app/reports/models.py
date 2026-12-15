@@ -3,24 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
-from sqlalchemy import Date, ForeignKey, Integer, JSON, String, UniqueConstraint
-from sqlalchemy.orm import mapped_column
-
-from ..db import Base
-
-
-class SnapshotRow(Base):
-    __tablename__ = "weekly_report_snapshots"
-    __table_args__ = (
-        UniqueConstraint("user_id", "course_id", "week_start", "version"),
-    )
-
-    id = mapped_column(String(32), primary_key=True)
-    user_id = mapped_column(ForeignKey("users.id"), nullable=False)
-    course_id = mapped_column(ForeignKey("courses.id"), nullable=False)
-    week_start = mapped_column(Date, nullable=False)
-    version = mapped_column(Integer, nullable=False)
-    payload = mapped_column(JSON, nullable=False)
+from ..models import SnapshotRow
 
 
 class ReportModel(BaseModel):
@@ -38,6 +21,7 @@ class AttemptRecord(ReportModel):
     score: float | None
     maximum: float | None
     answer_seen: bool = False
+    self_assessment: str | None = None
 
 
 class ReviewRecord(ReportModel):

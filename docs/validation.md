@@ -30,4 +30,4 @@
 | 五环回放 / SM-08 | 部分执行（接口层） | 2026-12-14，基线 `3eb30a0`，sqlite 本地库、真实 HTTP 回放 28 步 0 非预期失败：鉴权 401、课程、资料（读取与隔离）、练习（错答/重试同回执/409/正确）、复习（推迟到 +3 天、超出 7 天 422、完成并生成后续任务）、计划（201/200/412/409、已确认草案再确认 409、版本替换 `planVersionId=2` 取代 1、在用计划）、重启（复习与资料一致，计划内存存储丢失）；查库 2 次作答 = 2 条回执；周报 404 未接通。Postgres 并发用例因驱动被本机应用程序控制策略拦截而跳过，后端测试 250 passed / 1 skipped | [`backend/scripts/sm08_replay.py`](../backend/scripts/sm08_replay.py)、[证据 JSON](delivery/sm08-five-rings.json)、[交付记录](delivery/sm08-five-rings.md) |
 | 计划接口鉴权 / SM-04 | 已执行 | 2026-12-14，计划端点无会话 401；私有课程跨用户访问草案、在用计划与新建草案均 404；`test_planning_auth.py` 4 条用例通过 | [`backend/tests/test_planning_auth.py`](../backend/tests/test_planning_auth.py)、[交付记录](delivery/plan-confirmation.md) |
 
-上述五环回放保留当时的基线和结果。#18 合入资料上传，#19 扩展多空作答和独立复习。基于 #19 的[后续走查](delivery/wjw-followup.md)覆盖 PDF 上传与来源、键盘操作、两账号隔离、简答自评及本周记录到计划的跳转，并复跑 PostgreSQL 并发用例。正式周报、计划重启持久化与 P06 真人试用仍待验证。
+上述五环回放保留当时的基线和结果。#18 合入资料上传，#19 扩展多空作答和独立复习。基于 #19 的[后续走查](delivery/wjw-followup.md)覆盖 PDF 上传与来源、键盘操作、两账号隔离、简答自评及本周记录到计划的跳转，并复跑 PostgreSQL 并发用例。[后续集成验证](delivery/personal-plans.md)已覆盖正式周报、计划重启持久化与无邮箱注册。P06 真人试用仍待执行。

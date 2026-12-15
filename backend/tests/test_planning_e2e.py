@@ -2,7 +2,7 @@
 
 覆盖「生成 → 编辑 → 确认 → 重试 → 冲突 → 替换 → 查询」的完整路径，并核对
 版本号、事件顺序与统计口径。重复、乱序与更正用同一 store 的不同顺序调用模拟；
-进程重启用新建 ``PlanStore`` 模拟，记录当前内存实现的行为边界。
+每个 HTTP 请求使用独立数据库会话。
 """
 
 from __future__ import annotations
@@ -18,19 +18,13 @@ from app.db import Base, database
 from app.main import app
 from app.models import Course
 from app.planning.models import AvailabilityWindow
-from app.planning.store import PlanStore, get_store
 from app.seed import issue_session, seed
 
 WEEK_START = date(2026, 1, 5)
 
 
 @pytest.fixture()
-def store() -> PlanStore:
-    return PlanStore()
-
-
-@pytest.fixture()
-def client(store: PlanStore, tmp_path) -> TestClient:
+def client(tmp_path) -> TestClient:
     engine = create_engine("sqlite:///" + str(tmp_path / "planning-e2e.db"))
     Base.metadata.create_all(engine)
     with Session(engine) as db, db.begin():
@@ -42,7 +36,6 @@ def client(store: PlanStore, tmp_path) -> TestClient:
         with Session(engine) as db:
             yield db
 
-    app.dependency_overrides[get_store] = lambda: store
     app.dependency_overrides[database] = use_test_db
     try:
         client = TestClient(app)
@@ -181,8 +174,7 @@ def test_projection_matches_confirmed_snapshot(client: TestClient) -> None:
     assert active["uncovered"] == confirmed["uncovered"]
 
 
-def test_restart_drops_state_and_reports_no_active_plan(client: TestClient) -> None:
-    """当前内存实现：重启后计划与确认事件丢失，需改用持久化存储才可回放。"""
+def test_new_session_keeps_plan_and_replays_confirmation(client: TestClient) -> None:
 
     draft = client.post("/api/courses/c1/plan-drafts", json=_payload()).json()
     client.post(
@@ -192,15 +184,12 @@ def test_restart_drops_state_and_reports_no_active_plan(client: TestClient) -> N
     )
     assert client.get("/api/courses/c1/active-plan").json()["hasActivePlan"] is True
 
-    restarted = PlanStore()
-    app.dependency_overrides[get_store] = lambda: restarted
-    assert client.get("/api/courses/c1/active-plan").json()["hasActivePlan"] is False
-    missing = client.post(
+    replay = client.post(
         f"/api/plan-drafts/{draft['draftId']}/confirm",
         json={"expectedVersion": None, "submissionId": "restart-1"},
         headers={"If-Match": "1"},
     )
-    assert missing.status_code == 404, missing.text
+    assert replay.status_code == 201 and replay.json()["replay"]
 
 
 def test_openapi_documents_camel_case_fields() -> None:

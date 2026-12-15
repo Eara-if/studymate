@@ -212,7 +212,7 @@ def test_private_plan_draft_uses_shared_snapshot_and_requires_confirmation(study
         goal = {"examDate": "2026-11-20", "scope": ["树"], "weeklyBudgetHours": 2,
                 "availability": [{"weekday": 0, "start": "19:00", "end": "21:00"}]}
         baseline = DraftCreateRequest.model_validate({"weekStart": "2026-11-09", "goal": goal})
-        store = PlanStore()
+        store = PlanStore(db, "demo-a")
         draft = create_plan_draft(report.aggregate_id, baseline, db, "demo-a", store)
         assert draft.data_revision == f"{report.data_revision}:{report.aggregate_id}"
         assert any(task.topic == "树" and task.estimated_minutes == 15 for task in draft.tasks)
@@ -221,6 +221,7 @@ def test_private_plan_draft_uses_shared_snapshot_and_requires_confirmation(study
         confirm_draft(draft.draft_id, confirmation, db, "demo-a", draft.draft_revision, store)
         assert read_active_plan("demo-a-course", db, "demo-a", store).data_revision == draft.data_revision
         shared = read_week(db)
-        with pytest.raises(HTTPException, match="409"):
-            create_plan_draft(shared.aggregate_id, baseline, db, "demo-a", store)
+        public = create_plan_draft(shared.aggregate_id, baseline, db, "demo-a", store)
+        assert public.course_id == "sample-course"
+        assert not store.get_active(public.course_id).has_active_plan
         assert db.scalar(select(Grade.score)) == 0

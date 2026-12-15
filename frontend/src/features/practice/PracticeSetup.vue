@@ -1,21 +1,22 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Icon from '../../Icon.vue'
 import VerificationBadge from './VerificationBadge.vue'
 import { labels, verification, type Kind, type Question } from './question'
 
-const props = defineProps<{ questions: Question[] }>()
+const props = defineProps<{ questions: Question[]; practiceCount:number }>()
 defineEmits<{ start: [ids: string[]] }>()
 const kinds = Object.keys(labels) as Kind[]
 const topics = computed(() => [...new Set(props.questions.map(q => q.topic))])
 const chosenTopics = ref([...topics.value])
 const chosenKinds = ref([...kinds])
-const count = ref<number | string>(15)
+const count = ref<number | string>(props.practiceCount)
+watch(() => props.practiceCount, n => { count.value = n })
 const valid = computed(() => Number.isSafeInteger(count.value) && Number(count.value) > 0)
 function reset() {
   chosenTopics.value = [...topics.value]
   chosenKinds.value = [...kinds]
-  count.value = 15
+  count.value = props.practiceCount
 }
 const selected = computed(() => {
   if (!valid.value) return []

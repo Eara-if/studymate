@@ -13,8 +13,13 @@ from .models import (
     SnapshotRow, WeeklyMetrics, WeeklySnapshot,
 )
 
-RULE_VERSION = "if04-weekly-v1"
+RULE_VERSION = "if04-weekly-v2"
 ADJUSTMENT_MINUTES = 15
+
+
+def topic_label(course, key):
+    # The first two original calculus questions retain their legacy database key.
+    return "导数与微分" if course == "sample-course" and key == "sample-topic" else key
 
 
 def as_utc(value: datetime) -> datetime:
@@ -44,14 +49,24 @@ def read_attempts(db: Session, user: str, course: str, start: datetime,
         event.payload.get("attemptId") for event in events
         if event.kind == "attemptGraded" and event.payload.get("answerSeen", False)
     }
+    paused = set()
+    assessments = {}
+    for event in events:
+        if event.kind == "questionReported":
+            paused.add(event.payload["questionVersionId"])
+        elif event.kind == "questionRestored":
+            paused.discard(event.payload["questionVersionId"])
+        elif event.kind == "shortAssessed":
+            assessments[event.payload["attemptId"]] = event.payload["value"]
     return [
         AttemptRecord(
-            attempt_id=attempt.id, question_version_id=attempt.question_id, topic=topic,
+            self_assessment=assessments.get(attempt.id),
+            attempt_id=attempt.id, question_version_id=attempt.question_id, topic=topic_label(course, topic),
             submitted_at=as_utc(attempt.created_at), revision=grade.revision,
             redo_of=attempt.redo_of, category=grade.category, score=grade.score,
             maximum=grade.maximum, answer_seen=attempt.id in exposed,
         )
-        for attempt, grade, topic in records
+        for attempt, grade, topic in records if attempt.question_id not in paused
     ]
 
 
@@ -66,7 +81,7 @@ def read_reviews(db: Session, user: str, course: str, week_start: date,
     tasks = db.scalars(
         select(ReviewTask).where(
             ReviewTask.user_id == user, ReviewTask.course_id == course,
-            ReviewTask.original_due < end,
+            ReviewTask.original_due < end, ReviewTask.status != "withdrawn",
             (ReviewTask.original_due >= week_start) | (ReviewTask.status == "open"),
         ).order_by(ReviewTask.original_due, ReviewTask.id)
     )
@@ -76,7 +91,7 @@ def read_reviews(db: Session, user: str, course: str, week_start: date,
         action = actions.get(task.id)
         status = statuses[action.kind] if action else "pending"
         due = date.fromisoformat(action.payload["due"]) if action else task.original_due
-        record = ReviewRecord(task_id=task.id, topic=task.knowledge_point, original_due=task.original_due,
+        record = ReviewRecord(task_id=task.id, topic=topic_label(course, task.knowledge_point), original_due=task.original_due,
                               due=due, status=status, completed_by_week_end=status == "completed")
         if task.original_due >= week_start:
             weekly.append(record)
