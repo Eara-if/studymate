@@ -332,6 +332,8 @@ with Session(engine) as db, db.begin():
   await page.getByLabel('公开昵称').fill('测试同学')
   await page.getByLabel('允许分享笔记').check()
   await button('开启社群').click()
+  await button('选文件夹').waitFor()
+  assert.equal(await page.locator('.community input[type=file]:visible').count(),0)
   mkdirSync(join(dir,'calculus'))
   copyFileSync(join(dir,'notes.pdf'),join(dir,'calculus','chapter.pdf'))
   await page.locator('input[webkitdirectory]').setInputFiles(join(dir,'calculus'))

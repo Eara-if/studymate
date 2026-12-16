@@ -120,7 +120,7 @@ function send() {
 <style scoped>
 fieldset,.library { border:0; padding:0; margin:0; min-width:0; display:grid; gap:.8rem; }
 h2 svg { color:var(--color-accent); }
-select,input:not([type=checkbox]),textarea { display:block; width:100%; min-width:0; margin-top:.3rem; }
+select,input:not([type=checkbox]):not([hidden]),textarea { display:block; width:100%; min-width:0; margin-top:.3rem; }
 .picker { display:flex; gap:.7rem; align-items:center; justify-content:center; flex-wrap:wrap; background:#f2f7ff; border:1px dashed #94aff5; border-radius:16px; padding:1.3rem .6rem; }
 .picker small { flex-basis:100%; text-align:center; }
 small { color:var(--color-muted); line-height:1.65; }
