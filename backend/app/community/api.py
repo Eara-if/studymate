@@ -1,12 +1,17 @@
 from datetime import datetime, timezone
+from typing import Literal
+from urllib.parse import quote
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select, func
+from sqlalchemy import delete, select, func, update
 
 from ..access import CurrentUser, DB
-from ..models import CommunityProfile, Contribution, Discussion, FeedbackFlag, User
+from ..models import (CommunityFile, CommunityProfile, CommunityReview, CommunityReviewer,
+                      Contribution, Course, Discussion, Enrollment, FeedbackFlag, User)
+from .resources import parse_upload, snapshot
 
 router = APIRouter(prefix="/api/community", tags=["community"])
 
@@ -46,6 +51,7 @@ def withdraw(db, item):
     if item.status == "published" and not item.parent_id:
         record(db, item, -1)
     item.status = "withdrawn"
+    db.execute(delete(CommunityFile).where(CommunityFile.post_id == item.id))
 
 
 def moderate(db, post_id, decision):
@@ -63,28 +69,61 @@ def moderate(db, post_id, decision):
             record(db, item, 1)
         elif decision == "reject":
             item.status = "rejected"
+            db.execute(delete(CommunityFile).where(CommunityFile.post_id == item.id))
+
+
+def selected_courses(user):
+    return select(Course.id).join(Enrollment).where(
+        Enrollment.user_id == user, Course.archived.is_(False), Course.owner_id.is_(None))
+
+
+def can_read(db, user, item):
+    if not item or item.status != "published" or db.get(FeedbackFlag, (item.id, user)):
+        return False
+    if item.course_id and not db.scalar(selected_courses(user).where(Course.id == item.course_id)):
+        return False
+    return not item.parent_id or can_read(db, user, db.get(Discussion, item.parent_id))
+
+
+def render_posts(db, rows, user):
+    courses = dict(db.execute(select(Course.id, Course.title).where(Course.owner_id.is_(None))).all())
+    files = {}
+    if rows:
+        for file in db.scalars(select(CommunityFile).where(
+                CommunityFile.post_id.in_([row.id for row in rows])).order_by(CommunityFile.path)):
+            files.setdefault(file.post_id, []).append({"id": file.id, "path": file.path, "size": file.size})
+    return [
+        {"id": item.id, "parentId": item.parent_id, "own": item.user_id == user,
+         "nickname": item.nickname, "text": item.text, "status": item.status,
+         "title": item.title, "courseId": item.course_id, "course": courses.get(item.course_id),
+         "files": files.get(item.id, []), "createdAt": item.created_at,
+         "reason": item.review_reason if item.user_id == user else None}
+        for item in rows
+    ]
 
 
 @router.get("")
 def dashboard(db: DB, user: CurrentUser):
     profile = db.get(CommunityProfile, user)
+    reviewer = db.get(CommunityReviewer, user) is not None
     if not profile or not profile.enabled:
-        return {"enabled": False, "posts": []}
+        return {"enabled": False, "posts": [], "canReview": reviewer}
     flags = set(db.scalars(select(FeedbackFlag.post_id).where(FeedbackFlag.user_id == user)))
     rows = db.scalars(select(Discussion).where(
-        (Discussion.user_id == user) | (Discussion.status == "published")
+        (Discussion.user_id == user) | ((Discussion.status == "published") &
+        (Discussion.course_id.is_(None) | Discussion.course_id.in_(selected_courses(user))))
     ).order_by(Discussion.created_at.desc())).all()
     visible = {item.id for item in rows if not item.parent_id and item.status == "published"}
     posts = [
-        {"id": item.id, "parentId": item.parent_id, "own": item.user_id == user,
-         "nickname": item.nickname, "text": item.text, "status": item.status}
+        item
         for item in rows if item.id not in flags and
         (not item.parent_id or (item.parent_id in visible and item.parent_id not in flags
                                 and item.status == "published"))
     ]
     total = db.scalar(select(func.sum(Contribution.delta)).where(Contribution.user_id == user))
     return {"enabled": True, "nickname": profile.nickname, "share": profile.share,
-            "comment": profile.comment, "ranking": profile.ranking, "posts": posts,
+            "comment": profile.comment, "ranking": profile.ranking, "posts": render_posts(db, posts, user),
+            "canReview": reviewer,
             "points": total or 0}
 
 
@@ -107,18 +146,19 @@ def post(body: Note, db: DB, user: CurrentUser):
         if not profile.comment:
             raise HTTPException(403, "请先授权评论。")
         parent = db.get(Discussion, body.parentId, with_for_update=True)
-        if not parent or parent.parent_id or parent.status != "published":
+        if not can_read(db, user, parent) or parent.parent_id:
             raise HTTPException(404, "该分享已不可访问。")
     elif not profile.share or not body.licensed:
         raise HTTPException(403, "请开启分享并确认许可。")
     item = db.scalar(select(Discussion).where(
         Discussion.user_id == user, Discussion.submission_id == body.submissionId))
     if item:
-        if item.text != body.text or item.parent_id != body.parentId:
+        if item.fingerprint or item.text != body.text or item.parent_id != body.parentId:
             raise HTTPException(409, "这次提交的内容已变化，请刷新。")
         return {"id": item.id}
     item = Discussion(id=uuid4().hex, user_id=user, submission_id=body.submissionId,
                       text=body.text, nickname=profile.nickname, parent_id=body.parentId,
+                      course_id=parent.course_id if body.parentId else None,
                       licensed=body.licensed, created_at=datetime.now(timezone.utc),
                       status="published" if body.parentId else "submitted")
     db.add(item)
@@ -140,8 +180,8 @@ def remove(post_id: str, db: DB, user: CurrentUser):
 @router.post("/posts/{post_id}/report")
 def report(post_id: str, db: DB, user: CurrentUser):
     profile_for(db, user, write=True)
-    item = db.get(Discussion, post_id)
-    if not item or item.status != "published" or item.user_id == user:
+    item = db.get(Discussion, post_id, with_for_update=True)
+    if not can_read(db, user, item) or item.user_id == user:
         raise HTTPException(404, "未找到可举报的内容。")
     db.merge(FeedbackFlag(post_id=post_id, user_id=user))
     db.commit()
@@ -157,3 +197,115 @@ def exit_community(db: DB, user: CurrentUser, keep: bool = False):
             withdraw(db, item)
     db.commit()
     return {"enabled": False}
+
+
+@router.post("/resources", status_code=201)
+async def share(request: Request, db: DB, user: CurrentUser):
+    if not profile_for(db, user).share:
+        raise HTTPException(403, "请先开启分享。")
+    db.rollback()  # Release the connection while receiving files.
+    manifest, uploads = await parse_upload(request)
+    return await run_in_threadpool(save_resource, db, user, manifest, uploads)
+
+
+def save_resource(db, user, manifest, uploads):
+    if not db.scalar(selected_courses(user).where(Course.id == manifest.courseId)):
+        raise HTTPException(403, "请选择已加入的公共课程。")
+    files, fingerprint, size = snapshot(db, user, manifest, uploads)
+    profile = profile_for(db, user, write=True)
+    if not profile.share:
+        raise HTTPException(403, "分享授权已关闭。")
+    previous = db.scalar(select(Discussion).where(
+        Discussion.user_id == user, Discussion.submission_id == manifest.submissionId))
+    if previous:
+        if previous.fingerprint != fingerprint:
+            raise HTTPException(409, "这次提交的内容已变化，请刷新。")
+        return {"id": previous.id}
+    used = db.scalar(select(func.sum(CommunityFile.size)).join(Discussion).where(Discussion.user_id == user))
+    if (used or 0) + size > 50 * 1024 * 1024:
+        raise HTTPException(413, "个人共享空间为 50 MB，请先撤回不再需要的分享。")
+    post_id = uuid4().hex
+    db.add(Discussion(id=post_id, user_id=user, submission_id=manifest.submissionId,
+                      title=manifest.title.strip(), text=manifest.description.strip(),
+                      nickname=profile.nickname, licensed=True, course_id=manifest.courseId,
+                      fingerprint=fingerprint, status="submitted", created_at=datetime.now(timezone.utc)))
+    db.flush()
+    for file in files:
+        file.post_id = post_id
+        db.add(file)
+    db.commit()
+    return {"id": post_id}
+
+
+def pending_flags():
+    return select(FeedbackFlag.post_id).where(FeedbackFlag.resolved.is_(False))
+
+
+@router.get("/files/{file_id}")
+def download(file_id: str, db: DB, user: CurrentUser):
+    file = db.get(CommunityFile, file_id)
+    missing = HTTPException(404, "文件不可访问。")
+    if not file:
+        raise missing
+    item = db.get(Discussion, file.post_id)
+    if item.status not in ("submitted", "published"):
+        raise missing
+    reviewing = db.get(CommunityReviewer, user) and (
+        item.status == "submitted" or db.scalar(pending_flags().where(FeedbackFlag.post_id == item.id)))
+    if not reviewing:
+        profile_for(db, user)
+        if item.user_id != user and not can_read(db, user, item):
+            raise missing
+    name = quote(file.path.rsplit("/", 1)[-1], safe="")
+    return Response(file.content, media_type="application/octet-stream", headers={
+        "Content-Disposition": f"attachment; filename*=UTF-8''{name}",
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+
+
+class Decision(BaseModel):
+    decision: Literal["approve", "reject", "withdraw", "dismiss"]
+    reason: str = Field(default="", max_length=300)
+
+
+def require_reviewer(db, user):
+    if not db.get(CommunityReviewer, user):
+        raise HTTPException(403, "仅审核员可操作。")
+
+
+def review_query():
+    published = select(Discussion.id).where(Discussion.status == "published")
+    return select(Discussion).where(
+        (Discussion.status == "submitted") |
+        ((Discussion.status == "published") & Discussion.id.in_(pending_flags()) &
+         (Discussion.parent_id.is_(None) | Discussion.parent_id.in_(published))))
+
+
+@router.get("/reviews")
+def queue(db: DB, user: CurrentUser):
+    require_reviewer(db, user)
+    rows = db.scalars(review_query().order_by(Discussion.created_at)).all()
+    return render_posts(db, rows, user)
+
+
+@router.post("/reviews/{post_id}")
+def review(post_id: str, body: Decision, db: DB, user: CurrentUser):
+    require_reviewer(db, user)
+    item = db.get(Discussion, post_id, with_for_update=True)
+    if not item or not db.scalar(review_query().where(Discussion.id == post_id)):
+        raise HTTPException(409, "这条记录已处理，请刷新。")
+    if item.user_id == user:
+        raise HTTPException(403, "不能审核自己的内容，请其他审核员处理。")
+    decision, reason = body.decision, body.reason.strip()
+    if (decision in ("approve", "reject")) != (item.status == "submitted"):
+        raise HTTPException(409, "操作与当前状态不符。")
+    if decision in ("reject", "withdraw") and not reason:
+        raise HTTPException(422, "请填写原因。")
+    if decision != "dismiss":
+        moderate(db, post_id, decision)
+        if decision != "approve":
+            item.review_reason = reason
+    db.execute(update(FeedbackFlag).where(FeedbackFlag.post_id == post_id).values(resolved=True))
+    db.add(CommunityReview(id=uuid4().hex, post_id=post_id, reviewer_id=user,
+                           decision=decision, reason=reason, created_at=datetime.now(timezone.utc)))
+    db.commit()
+    return {"saved": True}

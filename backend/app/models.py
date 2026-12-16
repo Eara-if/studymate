@@ -179,10 +179,38 @@ class Discussion(Base):
     user_id = mapped_column(ForeignKey("users.id"), nullable=False)
     submission_id = mapped_column(String(64), nullable=False)
     parent_id = mapped_column(ForeignKey("discussion_posts.id"))
+    course_id = mapped_column(String(64))
+    title = mapped_column(String(100))
+    fingerprint = mapped_column(String(64))
+    review_reason = mapped_column(String(300))
     nickname = mapped_column(String(30), nullable=False)
     text = mapped_column(Text, nullable=False)
     status = mapped_column(String(20), nullable=False)
     licensed = mapped_column(Boolean, nullable=False)
+    created_at = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class CommunityFile(Base):
+    __tablename__ = "community_files"
+    id = mapped_column(String(32), primary_key=True)
+    post_id = mapped_column(ForeignKey("discussion_posts.id"), nullable=False, index=True)
+    path = mapped_column(String(300), nullable=False)
+    size = mapped_column(Integer, nullable=False)
+    content = mapped_column(LargeBinary, nullable=False, deferred=True)
+
+
+class CommunityReviewer(Base):
+    __tablename__ = "community_reviewers"
+    user_id = mapped_column(ForeignKey("accounts.user_id"), primary_key=True)
+
+
+class CommunityReview(Base):
+    __tablename__ = "community_reviews"
+    id = mapped_column(String(32), primary_key=True)
+    post_id = mapped_column(ForeignKey("discussion_posts.id"), nullable=False)
+    reviewer_id = mapped_column(ForeignKey("accounts.user_id"), nullable=False)
+    decision = mapped_column(String(16), nullable=False)
+    reason = mapped_column(String(300), nullable=False)
     created_at = mapped_column(DateTime(timezone=True), nullable=False)
 
 
@@ -196,6 +224,7 @@ class Contribution(Base):
 
 class FeedbackFlag(Base):
     __tablename__ = "discussion_flags"
+    resolved = mapped_column(Boolean, nullable=False, server_default=false())
     post_id = mapped_column(ForeignKey("discussion_posts.id"), primary_key=True)
     user_id = mapped_column(ForeignKey("users.id"), primary_key=True)
 

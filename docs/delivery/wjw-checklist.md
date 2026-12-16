@@ -36,7 +36,7 @@
 - 会话使用 POST /api/session 交换演示码、GET 查询、DELETE 注销。GET /api/courses 额外返回 selected。个人课程 POST 创建，PATCH 重命名，DELETE 归档，预置课程 PUT /api/courses/{courseId}/selection?selected=true 选用。课程名只做展示。
 - IF02 使用 GET 或 POST /api/courses/{courseId}/materials。POST 以文件二进制为请求体，查询参数 filename 指定文件名，选填 materialId 追加版本。响应提供 materialId、materialVersionId、processingStatus、failedPages 和 availableSources 等字段。成功位置可通过 /{materialId}/versions/{materialVersionId}/pages/{page} 读取，原件走 /file。PPTX 显示对应张的文本并下载原文件，PDF 可从指定页打开。删除资料会删除全部版本。解析同步完成，不对扫描件做 OCR。当前仅做本地学习演示，后续 AI 读取前还需验证发送同意与版本有效性。
 - IF03 保持原逐题提交契约。GET /api/practice/preview?courseId=... 返回当前用户该课程的练习和题干，不返回答案。提交后 GET /api/practice/attempts/{attemptId}/feedback 读取参考。材料上传本身不生成题目。其他课程暂无题目会提示换课。简答自评现已按作答写入学习事件，可在新标签页继续查看。未提交答案和待确认的编号仍保存在原标签页。计划页沿用原模块的公共课程共享与内存存储规则。
-- 社群只发布用户明确选择输入的笔记，不读取私人文件。授权后可提交，审核由有数据库权限的本地复核人在后端目录执行 `python -m app.community.moderate list`，核对后使用 `python -m app.community.moderate approve 记录ID`。驳回用 reject，违规撤回用 withdraw。举报会对举报人隐藏并进入复核列表。积分仅计已审核的分享，一条记录最多记一次。退出时可明确选择保留已公开内容，默认授权全部关闭。
+- 社群按公共课程分享文件，支持多选、文件夹和指定的私人资料版本。授权后提交，审核员通过「社群 → 审核中心」处理。验收步骤与管理员配置见[共享笔记与审核](../community.md)。
 - 已验证本周记录到同课程计划页的跳转。待郑涵月交付正式周报页面后，由王婧雯接入课程工作区，再与李佳桐验证版本化周报到计划建议的传递。真实题源、AI 待核对与周报统计需另做跨模块验收。
 
 ## P06 五人试用记录

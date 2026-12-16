@@ -4,10 +4,11 @@ export class RequestError extends Error {
 
 export async function api<T>(path: string, method = 'GET', data?: unknown): Promise<T> {
   const binary = data instanceof File
+  const form = data instanceof FormData
   const response = await fetch('/api' + path, {
     method, cache: 'no-store',
-    headers: data === undefined ? {} : { 'Content-Type': binary ? 'application/octet-stream' : 'application/json' },
-    body: binary ? data : JSON.stringify(data),
+    headers: data === undefined || form ? {} : { 'Content-Type': binary ? 'application/octet-stream' : 'application/json' },
+    body: binary || form ? data : JSON.stringify(data),
   })
   if (!response.ok) {
     const detail = (await response.json().catch(() => ({}))).detail
