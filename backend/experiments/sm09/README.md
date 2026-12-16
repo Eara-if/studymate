@@ -2,6 +2,19 @@
 
 评测复用 SM-06 的资料检索、任务状态和 Worker。样例使用临时 SQLite 数据库及自编资料。用例编号与团队的 [AI 验证计划](../../../docs/contracts/ai-validation-plan.json) 对应。
 
+## 单次有预算的真实验证
+
+默认命令使用演示模型。仅在团队批准、重新确认 Flash 模型和价格、独立实验进程已安全配置后，在 backend 运行下列命令。不要将凭据写进命令或提交报告。实验不读取线上用户资料。线上试用账号限制要保留，在含该变量的进程里本命令会拒绝运行。
+
+```powershell
+$env:DATABASE_URL = 'sqlite://'
+$env:STUDYMATE_AI_EMBEDDED_WORKER = '0'
+$dir = Join-Path $env:TEMP ("sm09-paid-" + [guid]::NewGuid())
+python -m experiments.sm09 bounded --confirm-paid --directory $dir
+```
+
+只运行固定的 50 个自编质量用例及 10 人 ASGI 测试。两段共用一个进程内额度，按每次最多 6,000 输入和 1,500 输出、每百万 2 和 8 元预留。最多尝试 60 次，预计上界 1.44 元。预留会超过 2 元时拒发。请求异常或实际用量超出预估时停止后续发送。目录须为新目录，保存 quality、两份空白评分表、load 和 budget 等 JSON。预算按本次启动计算，无法代替供应商账单，遇中断先核对账单，重复执行会另计。单独运行其他命令不共享此限制。
+
 ## 快速复现
 
 在 `backend` 目录运行。示例把报告写入系统临时目录。

@@ -28,6 +28,16 @@ def test_question_retrieval_and_scope(study):
         assert "缺页中断" in data["sources"][0]["excerpt"]
 
 
+def test_topic_pairs_break_ties_after_exact_matches(study):
+    with Session(study) as db:
+        req = body(db, purpose="explanation").model_copy(update={"knowledge_point_ids": ["树形遍历"]})
+        version = db.get(MaterialVersion, "version-a")
+        version.pages = {str(i): "无关" for i in range(1, 11)} | {"11": "二叉树的遍历", "12": "树形遍历"}
+        db.commit()
+        sources = load_sources(db, "a", req)
+        assert [f.ref.location for f in sources.fragments[:2]] == ["page:12", "page:11"]
+
+
 def setup_job(c):
     source = "/api/courses/demo-a-course/materials"
     v = c.post(source+"?filename=m.pdf",content=pdf()).json()

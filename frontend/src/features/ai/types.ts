@@ -5,12 +5,14 @@ export interface Material {
   name:string
   revision:number
   processingStatus:string
+  allowAI?:boolean
 }
 export interface Card {
   id:string
   jobId:string
   question?:string
   stem?:string
+  type?:string
   text?:string
   options?:string[]
   answerOrPoints?:boolean|string|string[]

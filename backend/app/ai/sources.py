@@ -57,6 +57,9 @@ def load_sources(db: Session, user: str, request: JobInput, *, lock: bool = Fals
     fingerprint, failed, warnings, fragments = [], [], [], []
     keywords = tuple(part.casefold() for key in request.knowledge_point_ids
                      for part in re.split(r"\s+", key) if part)
+    # Break ties on partial Chinese topic matches without displacing exact hits.
+    pairs = {word[i:i+2] for key in keywords for word in re.findall(r"[\u4e00-\u9fff]{3,}", key)
+             for i in range(len(word) - 1)}
     # Match Latin terms and overlapping Chinese pairs without sending a search to another service.
     terms = set()
     if request.question:
@@ -66,6 +69,8 @@ def load_sources(db: Session, user: str, request: JobInput, *, lock: bool = Fals
             elif len(word) >= 2:
                 terms.add(word)
     for version_id, pages, outcome in versions:
+        if outcome.get("circleImport") and not outcome.get("allowAI"):
+            raise SourceUnavailable
         kind = "slide" if outcome.get("kind") == "pptx" else "page"
         fingerprint.append((version_id, digest_json(pages), outcome.get("processingStatus")))
         for page in outcome.get("failedPages", []):
@@ -86,8 +91,8 @@ def load_sources(db: Session, user: str, request: JobInput, *, lock: bool = Fals
                                 location=f"{kind}:{page}", content_hash=content_hash)
                 folded = excerpt.casefold()
                 score = sum(keyword in folded for keyword in keywords) + sum(t in folded for t in terms)
-                fragments.append((score, Fragment(ref, excerpt)))
-    fragments.sort(key=lambda row: -row[0])
+                fragments.append(((score, sum(pair in folded for pair in pairs)), Fragment(ref, excerpt)))
+    fragments.sort(key=lambda row: row[0], reverse=True)
     selected = tuple(fragment for _, fragment in fragments[:MAX_FRAGMENTS])
     if len(fragments) > len(selected):
         warnings.append("仅使用与本次任务相关的资料片段")

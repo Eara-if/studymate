@@ -18,9 +18,9 @@ GROUP_SIZES = {"G": 20, "E": 20, "L": 10}
 LIMIT_REVIEWER = "sm09-limit-review"
 
 
-def quality(mode):
+def quality(mode, *, adapter=None):
     data = fixtures()
-    adapter = provider(mode)
+    adapter = adapter or provider(mode)
     records = []
     with laboratory(data) as engine:
         with Session(engine) as db:

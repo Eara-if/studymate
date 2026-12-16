@@ -16,6 +16,10 @@ def main():
     parser.add_argument("--out", type=Path, help="Write JSON to this file")
     commands = parser.add_subparsers(dest="command", required=True)
 
+    paid = commands.add_parser("bounded", help="Run one isolated Flash quality and ASGI batch")
+    paid.add_argument("--confirm-paid", action="store_true", required=True)
+    paid.add_argument("--directory", type=Path, required=True, help="New, private report directory")
+
     content = commands.add_parser("quality", help="Record 50 model results for manual review")
     content.add_argument("--provider", choices=("demo", "deepseek"), default="demo")
 
@@ -44,6 +48,9 @@ def main():
     args = parser.parse_args()
     try:
         match args.command:
+            case "bounded":
+                from .bounded import run_batch
+                result = run_batch(args.directory)
             case "quality":
                 result = quality(args.provider)
             case "review-template":

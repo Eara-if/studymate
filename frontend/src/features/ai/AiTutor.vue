@@ -84,7 +84,7 @@ async function load() {
       throw e
     })
     const versions=await api<Material[]>('/courses/'+props.courseId+'/materials')
-    materials.value=versions.filter(v=>v.processingStatus==='completed').map(v=>({...v,courseId:props.courseId}))
+    materials.value=versions.filter(v=>v.processingStatus==='completed'&&v.allowAI!==false).map(v=>({...v,courseId:props.courseId}))
     selected.value=selected.value.filter(id=>materials.value.some(m=>m.materialVersionId===id))
     if (materials.value.length===1) selected.value=[materials.value[0].materialVersionId]
     const data=await api<{cards:Card[];latestJobId?:string}>('/ai/study?courseId='+encodeURIComponent(props.courseId))

@@ -172,6 +172,30 @@ class CommunityProfile(Base):
     ranking = mapped_column(Boolean, nullable=False)
 
 
+class Circle(Base):
+    __tablename__ = "circles"
+    id = mapped_column(String(32), primary_key=True)
+    owner_id = mapped_column(ForeignKey("users.id"), nullable=False)
+    name = mapped_column(String(48), nullable=False)
+    slug = mapped_column(String(192), nullable=False, unique=True)
+    intro = mapped_column(String(300), nullable=False)
+    tags = mapped_column(JSON, nullable=False)
+    notice = mapped_column(String(300), nullable=False)
+    question = mapped_column(String(120), nullable=False)
+    answers = mapped_column(JSON, nullable=False)
+    created_at = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class CircleMember(Base):
+    __tablename__ = "circle_members"
+    circle_id = mapped_column(ForeignKey("circles.id"), primary_key=True)
+    user_id = mapped_column(ForeignKey("users.id"), primary_key=True)
+    alias_id = mapped_column(String(32), nullable=False, unique=True)
+    status = mapped_column(String(12), nullable=False)
+    attempts = mapped_column(Integer, nullable=False, default=0)
+    retry_at = mapped_column(DateTime(timezone=True))
+
+
 class Discussion(Base):
     __tablename__ = "discussion_posts"
     __table_args__ = (UniqueConstraint("user_id", "submission_id", name="uq_discussion_submission"),)
@@ -179,6 +203,8 @@ class Discussion(Base):
     user_id = mapped_column(ForeignKey("users.id"), nullable=False)
     submission_id = mapped_column(String(64), nullable=False)
     parent_id = mapped_column(ForeignKey("discussion_posts.id"))
+    circle_id = mapped_column(String(32), index=True)
+    details = mapped_column(JSON)
     course_id = mapped_column(String(64))
     title = mapped_column(String(100))
     fingerprint = mapped_column(String(64))
@@ -204,6 +230,16 @@ class CommunityReviewer(Base):
     user_id = mapped_column(ForeignKey("accounts.user_id"), primary_key=True)
 
 
+class CircleDecision(Base):
+    __tablename__ = "circle_decisions"
+    id = mapped_column(String(32), primary_key=True)
+    post_id = mapped_column(ForeignKey("discussion_posts.id"), nullable=False)
+    reviewer_id = mapped_column(ForeignKey("users.id"), nullable=False)
+    decision = mapped_column(String(16), nullable=False)
+    reason = mapped_column(String(300), nullable=False)
+    created_at = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class CommunityReview(Base):
     __tablename__ = "community_reviews"
     id = mapped_column(String(32), primary_key=True)
@@ -222,8 +258,16 @@ class Contribution(Base):
     created_at = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class QuestionCheck(Base):
+    __tablename__ = "question_checks"
+    post_id = mapped_column(ForeignKey("discussion_posts.id"), primary_key=True)
+    reviewer_id = mapped_column(ForeignKey("accounts.user_id"), primary_key=True)
+    checked_at = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class FeedbackFlag(Base):
     __tablename__ = "discussion_flags"
+    reason = mapped_column(String(300))
     resolved = mapped_column(Boolean, nullable=False, server_default=false())
     post_id = mapped_column(ForeignKey("discussion_posts.id"), primary_key=True)
     user_id = mapped_column(ForeignKey("users.id"), primary_key=True)
