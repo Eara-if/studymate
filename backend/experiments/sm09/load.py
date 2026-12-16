@@ -208,11 +208,11 @@ def restart_recovery(data):
                     "passed": recovered and reserved}
 
 
-def load(mode, transport, rounds):
+def load(mode, transport, rounds, *, adapter=None):
     if rounds < 1:
         raise ValueError("--rounds must be positive")
     data = fixtures()
-    adapter = provider(mode)
+    adapter = adapter or provider(mode)
     with laboratory(data) as engine:
         users, total = seed_load(engine, data["materials"]["structures-v1"], adapter)
         latency, explain_jobs = measure(engine, adapter, transport, users, rounds)

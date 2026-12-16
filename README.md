@@ -2,7 +2,7 @@
 
 同济大学《系统分析与设计》G12 课程项目。StudyMate 帮助大学生围绕一门课整理资料、制定计划、做题和复习。学生可以加入预置课程，也可以建立个人课程并上传教材或课件。
 
-**当前进度**　Part I 需求与 Part II 设计资料已归档。Part III 已接入用户名注册、可选校园邮箱、课程资料、练习评分、错题复习、个人周报、持久化计划和可选社群。AI 出题与五人试用仍待联调或验收。见[账号及个人计划验收记录](docs/delivery/personal-plans.md)。
+**当前进度**　Part I 需求与 Part II 设计资料已归档。Part III 已接入用户名注册、可选校园邮箱、课程资料、练习评分、错题复习、个人周报、持久化计划、[学习圈和参考题库](docs/community.md)、[AI 辅导和个人题库](docs/ai-study.md)。真实模型验证与五人试用尚未完成。见[账号及个人计划验收记录](docs/delivery/personal-plans.md)与[社群及 AI 实验记录](docs/delivery/study-circles.md)。
 
 ## 公网联调
 
