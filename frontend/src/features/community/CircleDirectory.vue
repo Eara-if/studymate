@@ -43,6 +43,7 @@ function edit() {
     gated:!!g.question,answers:''}:blank()
   editing.value=true
 }
+defineExpose({edit})
 function save() {
   run(async()=>{
     const d=draft.value
@@ -139,7 +140,7 @@ function changeMember(id:string,blocked:boolean) {
         <article v-for="g in shown" :key="g.id" class="surface">
           <h3><Icon name="people"/> {{ g.name }}</h3>
           <p>{{ g.intro }}</p>
-          <div><span v-for="tag in g.tags" :key="tag">#{{ tag }} </span></div>
+          <div class="labels"><span v-for="tag in g.tags" :key="tag">#{{ tag }}</span></div>
           <small v-if="mode==='为你推荐'&&g.matched.length">与你的课程「{{ g.matched[0] }}」相关</small>
           <small>{{ g.members }} 人 · {{ g.posts }} 篇帖子 {{ g.owner?' · 我创建的':'' }}</small>
           <label v-if="joining===g.id">{{ g.question }}<input v-model="answer" maxlength="80" placeholder="输入入圈答案" @keydown.enter="enter(g)"/></label>
@@ -157,6 +158,7 @@ nav { margin:1rem 0; }
 nav button { color:var(--color-muted); font-size:.93rem; }
 nav [aria-pressed=true] { background:#deeaff; color:#2349bd; }
 .cards { display:grid; gap:1rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr)); }
+.labels { display:flex; gap:.5rem; flex-wrap:wrap; }
 article,.editor { display:flex; flex-direction:column; gap:.65rem; }
 article button { margin-top:auto; }
 p { margin:.45rem 0; white-space:pre-wrap; }
