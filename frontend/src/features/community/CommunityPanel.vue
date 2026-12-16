@@ -2,28 +2,40 @@
 import { computed, onMounted, ref } from 'vue'
 import Icon from '../../Icon.vue'
 import { api, explain } from '../../api'
+import ShareFiles from './ShareFiles.vue'
 
 interface Post {
   id:string; parentId:string|null; status:'submitted'|'published'|'rejected'|'withdrawn'
   text:string; own:boolean; nickname:string
+  title:string|null; courseId:string|null; course:string|null; reason:string|null
+  files:{id:string;path:string;size:number}[]
 }
 interface Settings { nickname:string; share:boolean; comment:boolean; ranking:boolean }
-interface Dashboard extends Settings { enabled:boolean; posts:Post[]; points:number }
+interface Dashboard extends Settings { enabled:boolean; posts:Post[]; points:number; canReview:boolean }
+interface Course { courseId:string; title:string; personal:boolean; selected:boolean }
 const defaults = () => ({nickname:'',share:false,comment:false,ranking:false})
 const settings = ref<Settings>(defaults())
 const data = ref<Dashboard>()
-const text = ref('')
-const licensed = ref(false)
+const courses = ref<Course[]>([])
+const queue = ref<Post[]>([])
+const reasons = ref<Record<string,string>>({})
+const filter = ref('')
+const reviewing = ref(false)
+const revision = ref(0)
 const replies = ref<Record<string,string>>({})
 const ids = new Map<string,string>()
 const busy = ref(false)
 const error = ref('')
 const notice = ref('')
 const confirming = ref(false)
-const posts = computed(() => data.value?.posts.filter(p => !p.parentId) ?? [])
+const posts = computed(() => reviewing.value ? queue.value : data.value?.posts.filter(p =>
+  !p.parentId && (!filter.value || (filter.value==='mine' ? p.own : p.courseId===filter.value))) ?? [])
 const names = {submitted:'等待审核',published:'已公开',rejected:'审核未通过',withdrawn:'已撤回'}
 async function refresh() {
   const d = await api<Dashboard>('/community')
+  if (!d.canReview) reviewing.value = false
+  queue.value = d.canReview ? await api<Post[]>('/community/reviews') : []
+  courses.value = d.enabled ? await api<Course[]>('/courses') : []
   data.value = d
   settings.value = d.enabled ? {nickname:d.nickname,share:d.share,comment:d.comment,ranking:d.ranking} : defaults()
 }
@@ -43,16 +55,29 @@ onMounted(() => update())
 function save() {
   update('/preferences','PUT',settings.value,'授权设置已保存。')
 }
-async function submit(parentId?:string) {
-  const body = (parentId ? replies.value[parentId] : text.value)?.trim()
+async function share(form:FormData) {
+  if (await update('/resources','POST',form,'已提交审核，可在「我的分享」中查看进度。')) {
+    revision.value++
+    filter.value = 'mine'
+  }
+}
+function decide(post:Post,decision:string) {
+  const reason = reasons.value[post.id]?.trim() || ''
+  if (['reject','withdraw'].includes(decision) && !reason) {
+    error.value = '请填写驳回或下架原因。'
+    return
+  }
+  if (!confirm('确认提交本次审核结果？')) return
+  update('/reviews/'+post.id,'POST',{decision,reason},'审核结果已保存。')
+}
+async function submit(parentId:string) {
+  const body = replies.value[parentId]?.trim()
   if (!body) { error.value = '内容不能为空。'; return }
   const key = JSON.stringify([parentId,body])
   if (!ids.has(key)) ids.set(key,crypto.randomUUID())
-  if (await update('/posts','POST',{text:body,parentId,licensed:!parentId && licensed.value,submissionId:ids.get(key)},
-    parentId ? '评论已发布。' : '已提交审核，通过后才会公开。')) {
+  if (await update('/posts','POST',{text:body,parentId,submissionId:ids.get(key)},'评论已发布。')) {
     ids.delete(key)
-    if (parentId) replies.value[parentId] = ''
-    else { text.value = ''; licensed.value = false }
+    replies.value[parentId] = ''
   }
 }
 function act(post:Post) {
@@ -62,8 +87,7 @@ function act(post:Post) {
 async function leave(keep:boolean) {
   if (await update('?keep='+keep,'DELETE',undefined,'已退出，全部授权已关闭。')) {
     confirming.value = false
-    text.value = ''
-    licensed.value = false
+    filter.value = ''
     replies.value = {}
     ids.clear()
   }
@@ -73,11 +97,15 @@ async function leave(keep:boolean) {
 <template>
   <div class="community">
     <h1><Icon name="people" :size="34"/> 学习社群</h1>
-    <p>仅使用公开昵称。私人文件、成绩和错题不会自动公开，贡献与成绩独立。</p>
+    <p>按课程分享学习资料，围绕笔记交流。仅显示公开昵称，私人资料不会自动公开。</p>
     <p v-if="error" role="alert">{{ error }} <button class="text-action" @click="update()">重新加载</button></p>
     <p role="status">{{ busy ? '正在同步…' : notice }}</p>
     <template v-if="data">
-      <section>
+      <nav v-if="data.canReview" aria-label="社群视图">
+        <button :class="reviewing?'button-secondary':'button-primary'" @click="reviewing=false">共享笔记</button>
+        <button :class="reviewing?'button-primary':'button-secondary'" @click="reviewing=true; update()"><Icon name="review"/> 审核中心 · {{ queue.length }}</button>
+      </nav>
+      <section v-show="!reviewing">
         <h2>{{ data.enabled ? '已开启 · 贡献 ' + data.points : '默认关闭' }}</h2>
         <form @submit.prevent="save">
           <label>公开昵称 <input v-model.trim="settings.nickname" required maxlength="30" /></label>
@@ -95,31 +123,41 @@ async function leave(keep:boolean) {
           <button class="text-action" @click="confirming=false">取消</button>
         </fieldset>
       </section>
-      <template v-if="data.enabled">
-        <section v-if="data.share">
-          <h2><Icon name="pencil"/> 分享笔记</h2>
-          <form @submit.prevent="submit()">
-            <textarea v-model="text" aria-label="笔记内容" placeholder="填写你有权分享的内容，最多 600 字" rows="4" maxlength="600" required></textarea>
-            <p v-if="text">预览 · {{ data.nickname }} · 社群成员可见<br>{{ text }}</p>
-            <label><input v-model="licensed" type="checkbox" required /> 我有权分享此内容，同意审核通过后向社群成员公开。</label>
-            <button class="button-primary" :disabled="busy || !licensed">提交审核</button>
-          </form>
-        </section>
+      <ShareFiles v-if="data.enabled && data.share" v-show="!reviewing" :key="revision" :courses="courses" :busy="busy" @submit="share"/>
+      <template v-if="data.enabled || reviewing">
         <section>
-          <h2><Icon name="people"/> 讨论区</h2>
-          <button class="text-action" :disabled="busy" @click="update()">刷新讨论</button>
-          <p v-if="!posts.length">暂无公开分享或个人提交。</p>
+          <h2><Icon name="book"/> {{ reviewing?'待审核与举报':'共享笔记' }}</h2>
+          <select v-if="!reviewing" v-model="filter" aria-label="筛选共享笔记">
+            <option value="">全部可见</option>
+            <option value="mine">我的分享</option>
+            <option v-for="c in courses.filter(c=>c.selected && !c.personal)" :key="c.courseId" :value="c.courseId">{{ c.title }}</option>
+          </select>
+          <button class="text-action" :disabled="busy" @click="update()">刷新列表</button>
+          <p v-if="!posts.length">{{ reviewing?'暂时没有待处理内容。':'这里还没有笔记。' }}</p>
           <article v-for="post in posts" :key="post.id">
-            <strong>{{ post.nickname }} · {{ names[post.status] }}</strong>
-            <p>{{ post.text }}</p>
-            <button v-if="post.status!=='withdrawn'" class="text-action" :disabled="busy" @click="act(post)">{{ post.own ? '撤回分享' : '举报并隐藏' }}</button>
-            <template v-if="post.status==='published'">
+            <small>{{ post.course || '全站社群' }} · {{ post.nickname }} · {{ reviewing && post.status==='published'?'收到举报':names[post.status] }}</small>
+            <h3>{{ post.title || (post.parentId?'评论':'文字笔记') }}</h3>
+            <p v-if="post.text">{{ post.text }}</p>
+            <p v-if="post.reason">审核反馈 · {{ post.reason }}</p>
+            <a v-for="f in post.files" :key="f.id" :href="'/api/community/files/'+f.id" download>
+              <Icon name="down"/><span>{{ f.path }}</span><small>{{ Math.ceil(f.size/1024) }} KB</small>
+            </a>
+            <template v-if="reviewing">
+              <p v-if="post.own">自己的内容需由另一位审核员处理。</p>
+              <div v-else>
+                <input v-model="reasons[post.id]" aria-label="审核原因" maxlength="300" placeholder="驳回或下架时请填写原因"/>
+                <button class="button-primary" :disabled="busy" @click="decide(post,post.status==='submitted'?'approve':'dismiss')">{{ post.status==='submitted'?'通过并发布':'保留内容' }}</button>
+                <button class="button-secondary" :disabled="busy" @click="decide(post,post.status==='submitted'?'reject':'withdraw')">{{ post.status==='submitted'?'驳回':'下架' }}</button>
+              </div>
+            </template>
+            <button v-else-if="post.status!=='withdrawn'" class="text-action" :disabled="busy" @click="act(post)">{{ post.own ? '撤回分享' : '举报并隐藏' }}</button>
+            <template v-if="!reviewing && post.status==='published'">
               <div v-for="reply in data.posts.filter(p=>p.parentId===post.id)" :key="reply.id" class="reply">
                 {{ reply.nickname }} · {{ reply.text }}
                 <button class="text-action" :disabled="busy" @click="act(reply)">{{ reply.own ? '删除评论' : '举报并隐藏' }}</button>
               </div>
               <form v-if="data.comment" @submit.prevent="submit(post.id)">
-                <input v-model="replies[post.id]" required maxlength="600" aria-label="评论内容" placeholder="评论将向社群成员公开" />
+                <input v-model="replies[post.id]" required maxlength="600" aria-label="评论内容" placeholder="围绕这份笔记交流" />
                 <button class="button-secondary" :disabled="busy">发表评论</button>
               </form>
             </template>
@@ -132,13 +170,21 @@ async function leave(keep:boolean) {
 
 <style scoped>
 .community { max-width: 44rem; margin-inline: auto; }
+article { overflow-wrap:anywhere; margin-top:1rem; }
+article input { width:100%; margin-block:.7rem; }
+article a { display:flex; gap:.6rem; align-items:center; padding:.75rem; margin-block:.6rem; border-radius:12px; background:#edf4ff; color:#244bc4; text-decoration:none; }
+article a span { flex:1; min-width:0; }
+article a:hover { text-decoration:underline; }
+article small { color:var(--color-muted); }
+article h3 { margin-block:.45rem; }
+nav { display:flex; flex-wrap:wrap; gap:.5rem; }
 h1 { padding:1.7rem; border-radius:20px; background:linear-gradient(115deg,#d1f6ed,#e0eaff 65%,#f1e6ff); color:#284779; }
 h2 { margin-bottom:.8rem; }
 h2 svg { color:var(--color-accent); }
 h1,h2 { font-family: var(--font-heading); }
 section, article { border-top: 1px solid var(--color-rule); padding-block: 1rem; }
 form { display: flex; gap: .8rem; flex-wrap: wrap; align-items: center; }
-label,textarea,small { flex-basis: 100%; }
+form > label,form > small { flex-basis: 100%; }
 input[type=checkbox] { width: 1rem; height: 1rem; accent-color: var(--color-accent); }
 button { margin-right: .7rem; }
 .reply { margin-block: .75rem; padding-inline: .75rem; background: var(--color-accent-wash); }
