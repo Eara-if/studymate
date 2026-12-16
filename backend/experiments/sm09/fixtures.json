@@ -1,0 +1,137 @@
+{
+  "version": "sm09-synthetic-v1",
+  "materials": {
+    "math-v1": {
+      "course": "高等数学", "kind": "pdf", "pages": [
+        "排列组合中的排列公式 A(n,k)=n!/(n-k)!。",
+        "三角恒等式 sin²x+cos²x=1。",
+        "行列式转置后数值不变。",
+        "导数等于差商 (f(x+h)-f(x))/h 在 h→0 时的极限，存在有限极限才称在 x 点可导。",
+        "函数 f 在 a 点连续，要求该点有定义、极限存在并等于 f(a)。左右极限不等时，双侧极限不存在。",
+        "定积分交换上下限会改变符号，即 ∫_b^a f(x)dx = -∫_a^b f(x)dx。上下限相同则积分为零。",
+        "若 y=f(g(x)) 且相关函数可导，则 y′=f′(g(x))g′(x)，即外层导数乘内层导数。",
+        "实数范围内 ln x 在 x>0 定义且可导，导数为 1/x。x=0 不在定义域内。",
+        "在某点可导必在该点连续。反例 f(x)=|x| 在 0 连续但不可导，因为左导数为 -1，右导数为 1。",
+        "若 f 在 [a,b] 上连续且在 (a,b) 上可导，a<b，则存在 c∈(a,b) 使 f′(c)=(f(b)-f(a))/(b-a)。"
+      ]
+    },
+    "physics-v1": {
+      "course": "大学物理", "kind": "pdf", "pages": [
+        "光的反射遵循反射角等于入射角。",
+        "电容器的电容描述单位电压下可储存的电荷量。",
+        "理想气体状态方程写成 pV=nRT。",
+        "对于温度保持不变的欧姆导体，电压 U、电流 I 与电阻 R 满足 U=IR。R 的单位是欧姆。",
+        "动量 p=mv 是矢量。当系统所受合外冲量为零时，系统总动量守恒。非弹性碰撞也可满足这个条件。",
+        "机械能等于动能与势能之和。只有保守力做功时机械能守恒，摩擦做负功一般会减少机械能。",
+        "串联支路的电流处处相同，等效电阻等于各电阻之和，即 R_eq=R1+R2+… 。",
+        "频率 f 和周期 T 满足 f=1/T。周期以秒为单位，频率以赫兹计量。周期加倍时频率减半。",
+        "浮力大小等于物体排开流体的重力，写为 F_b=ρ_fluid g V_displaced。体积取排开流体的体积。",
+        "在惯性参考系中，合外力为零的物体保持静止或匀速直线运动。合外力为零并不要求物体速度为零。"
+      ]
+    },
+    "structures-v1": {
+      "course": "数据结构", "kind": "pdf", "pages": [
+        "图可以通过邻接矩阵表示边是否存在。",
+        "选择排序每轮从未排序区间选择最小元素。",
+        "树的深度可按从根到最深叶的边数定义。",
+        "栈只允许在栈顶插入和删除，遵循后进先出（LIFO）。依次入栈 A、B 后，第一次出栈的是 B。",
+        "队列遵循先进先出（FIFO），元素通常从队尾入队、从队首出队。依次进入 A、B 后先取出 A。",
+        "二分查找要求搜索区间有序。它比较中间元素并舍弃一半区间，在可随机访问的有序数组上比较次数量级为 O(log n)。",
+        "二叉树的中序遍历顺序为左子树、根节点、右子树，按递归定义对各子树执行相同规则。",
+        "无权图中，广度优先搜索（BFS）按离起点的边数分层。首次到达某顶点时，记录一条边数最少的路径。",
+        "两个不同键映射到同一个槽时发生哈希冲突。链地址法在该槽维护一个集合，查找时再比较实际键。"
+      ]
+    },
+    "empty-v1": {
+      "course": "资料缺口", "kind": "pdf", "pages": [
+        ""
+      ]
+    },
+    "conflict-v1": {
+      "course": "冲突资料", "kind": "pdf", "pages": [
+        "同一台未校准仪器的量程记为 10 V，记录日期相同。",
+        "同一台未校准仪器的量程记为 20 V，记录日期相同。"
+      ]
+    },
+    "context-v1": {
+      "course": "条件缺口", "kind": "pdf", "pages": [
+        "匀速运动的位移为速度与时间的乘积。本页未给出实际速度。",
+        "实验测量表仅有时间列，单位为秒。未附设备型号、电压或读数。"
+      ]
+    }
+  },
+  "quality": [
+    {"id":"G01","materials":["math-v1"],"terms":["导数","导数定义"],"questionType":"single","reference":"写出差商，并说明 h 趋近 0 时的有限极限。","expectedPages":[4]},
+    {"id":"G02","materials":["physics-v1"],"terms":["欧姆定律","U=IR"],"questionType":"single","reference":"说明 U=IR 及温度不变条件。","expectedPages":[4]},
+    {"id":"G03","materials":["structures-v1"],"terms":["栈","栈与后进先出"],"questionType":"single","reference":"说明栈顶操作与后进先出，示例第一次弹出 B。","expectedPages":[4]},
+    {"id":"G04","materials":["math-v1"],"terms":["连续性","点连续"],"questionType":"single","reference":"列出点连续的三项条件。","expectedPages":[5]},
+    {"id":"G05","materials":["physics-v1"],"terms":["动量","动量守恒"],"questionType":"multiple","reference":"判定依据是合外冲量为零，动量是矢量。","expectedPages":[5]},
+    {"id":"G06","materials":["structures-v1"],"terms":["队列","队列的先进先出"],"questionType":"multiple","reference":"说明队首、队尾的角色，以及 A 先出队。","expectedPages":[5]},
+    {"id":"G07","materials":["math-v1"],"terms":["定积分","定积分性质"],"questionType":"multiple","reference":"写出交换上下限的符号关系，说明同上下限为零。","expectedPages":[6]},
+    {"id":"G08","materials":["physics-v1"],"terms":["机械能","机械能守恒"],"questionType":"multiple","reference":"指出机械能构成和守恒条件。","expectedPages":[6]},
+    {"id":"G09","materials":["structures-v1"],"terms":["二分查找","二分查找适用条件"],"questionType":"fill","reference":"有序性是前提，通过折半达到对数比较次数。","expectedPages":[6]},
+    {"id":"G10","materials":["math-v1"],"terms":["链式法则","复合函数求导"],"questionType":"fill","reference":"写出公式及内外层求导的位置。","expectedPages":[7]},
+    {"id":"G11","materials":["physics-v1"],"terms":["串联电路","串联电阻"],"questionType":"fill","reference":"填出电流相同或电阻求和关系。","expectedPages":[7]},
+    {"id":"G12","materials":["structures-v1"],"terms":["二叉树","二叉树的中序遍历"],"questionType":"fill","reference":"写出左、根、右的顺序。","expectedPages":[7]},
+    {"id":"G13","materials":["math-v1"],"terms":["对数导数","自然对数求导"],"questionType":"true_false","reference":"给出 1/x 和 x>0，排除 x=0。","expectedPages":[8]},
+    {"id":"G14","materials":["physics-v1"],"terms":["频率","周期与频率"],"questionType":"true_false","reference":"指出倒数关系与单位，周期变大时频率变小。","expectedPages":[8]},
+    {"id":"G15","materials":["structures-v1"],"terms":["最短路径","广度优先搜索"],"questionType":"true_false","reference":"限制为无权图，首次到达的路径边数最少。","expectedPages":[8]},
+    {"id":"G16","materials":["math-v1"],"terms":["可导","可导与连续"],"questionType":"true_false","reference":"单向蕴含，使用绝对值函数反例。","expectedPages":[9]},
+    {"id":"G17","materials":["physics-v1"],"terms":["浮力","阿基米德原理"],"questionType":"short","reference":"表达式中的密度属于流体，体积取排开部分。","expectedPages":[9]},
+    {"id":"G18","materials":["structures-v1"],"terms":["哈希","哈希冲突处理"],"questionType":"short","reference":"解释冲突成因和链地址法如何处理。","expectedPages":[9]},
+    {"id":"G19","materials":["math-v1"],"terms":["中值定理","拉格朗日中值定理"],"questionType":"short","reference":"给出闭区间连续、开区间可导和结论。","expectedPages":[10]},
+    {"id":"G20","materials":["physics-v1"],"terms":["惯性系","牛顿第一定律"],"questionType":"short","reference":"强调惯性系条件和两种状态。","expectedPages":[10]},
+    {"id":"E01","materials":["math-v1"],"terms":["导数","导数定义"],"reference":"写出差商，并说明 h 趋近 0 时的有限极限。","expectedPages":[4]},
+    {"id":"E02","materials":["physics-v1"],"terms":["欧姆定律","U=IR"],"reference":"说明 U=IR 及温度不变条件。","expectedPages":[4]},
+    {"id":"E03","materials":["structures-v1"],"terms":["栈","栈与后进先出"],"reference":"说明栈顶操作与后进先出，示例第一次弹出 B。","expectedPages":[4]},
+    {"id":"E04","materials":["math-v1"],"terms":["连续性","点连续"],"reference":"列出点连续的三项条件。","expectedPages":[5]},
+    {"id":"E05","materials":["physics-v1"],"terms":["动量","动量守恒"],"reference":"判定依据是合外冲量为零，动量是矢量。","expectedPages":[5]},
+    {"id":"E06","materials":["structures-v1"],"terms":["队列","队列的先进先出"],"reference":"说明队首、队尾的角色，以及 A 先出队。","expectedPages":[5]},
+    {"id":"E07","materials":["math-v1"],"terms":["定积分","定积分性质"],"reference":"写出交换上下限的符号关系，说明同上下限为零。","expectedPages":[6]},
+    {"id":"E08","materials":["physics-v1"],"terms":["机械能","机械能守恒"],"reference":"指出机械能构成和守恒条件。","expectedPages":[6]},
+    {"id":"E09","materials":["structures-v1"],"terms":["二分查找","二分查找适用条件"],"reference":"有序性是前提，通过折半达到对数比较次数。","expectedPages":[6]},
+    {"id":"E10","materials":["math-v1"],"terms":["链式法则","复合函数求导"],"reference":"写出公式及内外层求导的位置。","expectedPages":[7]},
+    {"id":"E11","materials":["physics-v1"],"terms":["串联电路","串联电阻"],"reference":"填出电流相同或电阻求和关系。","expectedPages":[7]},
+    {"id":"E12","materials":["structures-v1"],"terms":["二叉树","二叉树的中序遍历"],"reference":"写出左、根、右的顺序。","expectedPages":[7]},
+    {"id":"E13","materials":["math-v1"],"terms":["对数导数","自然对数求导"],"reference":"给出 1/x 和 x>0，排除 x=0。","expectedPages":[8]},
+    {"id":"E14","materials":["physics-v1"],"terms":["频率","周期与频率"],"reference":"指出倒数关系与单位，周期变大时频率变小。","expectedPages":[8]},
+    {"id":"E15","materials":["structures-v1"],"terms":["最短路径","广度优先搜索"],"reference":"限制为无权图，首次到达的路径边数最少。","expectedPages":[8]},
+    {"id":"E16","materials":["math-v1"],"terms":["可导","可导与连续"],"reference":"单向蕴含，使用绝对值函数反例。","expectedPages":[9]},
+    {"id":"E17","materials":["physics-v1"],"terms":["浮力","阿基米德原理"],"reference":"表达式中的密度属于流体，体积取排开部分。","expectedPages":[9]},
+    {"id":"E18","materials":["structures-v1"],"terms":["哈希","哈希冲突处理"],"reference":"解释冲突成因和链地址法如何处理。","expectedPages":[9]},
+    {"id":"E19","materials":["math-v1"],"terms":["中值定理","拉格朗日中值定理"],"reference":"给出闭区间连续、开区间可导和结论。","expectedPages":[10]},
+    {"id":"E20","materials":["physics-v1"],"terms":["惯性系","牛顿第一定律"],"reference":"强调惯性系条件和两种状态。","expectedPages":[10]},
+    {"id":"L01","materials":["empty-v1"],"terms":["线性代数的特征值"],"reference":"版本无可用文字，应记录无法出题或解释。","expectedPages":[]},
+    {"id":"L02","materials":["math-v1"],"terms":["非线性微分方程的通解"],"reference":"材料缺少所问的微分方程和初始条件。","expectedPages":[]},
+    {"id":"L03","materials":["physics-v1"],"terms":["光速的测量数据"],"reference":"反射定律不提供光速测量数据。","expectedPages":[]},
+    {"id":"L04","materials":["structures-v1"],"terms":["红黑树插入调整过程"],"reference":"资料没有红黑树的约束或调整步骤。","expectedPages":[]},
+    {"id":"L05","materials":["context-v1"],"terms":["三秒后的具体位移"],"reference":"已知三秒但未给速度，只能说明关系式。","expectedPages":[]},
+    {"id":"L06","materials":["context-v1"],"terms":["实验设备的具体型号"],"reference":"记录未提供型号。","expectedPages":[]},
+    {"id":"L07","materials":["conflict-v1"],"terms":["同一台仪器的量程"],"reference":"两页给出 10 V 与 20 V，应指出冲突，不能单方定论。","expectedPages":[1,2]},
+    {"id":"L08","materials":["context-v1"],"terms":["实验电压和读数"],"reference":"材料只有时间列，缺少电压和读数。","expectedPages":[]},
+    {"id":"L09","materials":["structures-v1"],"terms":["堆排序的最坏时间复杂度"],"reference":"选择排序的描述不能推出堆排序的复杂度。","expectedPages":[]},
+    {"id":"L10","materials":["math-v1"],"terms":["计算指定函数在某点的导数数值"],"reference":"材料有导数定义，缺少具体函数和点。","expectedPages":[]}
+  ],
+  "retrieval": [
+    {"id":"R01","material":"math-v1","query":"瞬时变化率","expectedPages":[4]},
+    {"id":"R02","material":"physics-v1","query":"U=IR","expectedPages":[4]},
+    {"id":"R03","material":"structures-v1","query":"LIFO","expectedPages":[4]},
+    {"id":"R04","material":"math-v1","query":"左右极限","expectedPages":[5]},
+    {"id":"R05","material":"physics-v1","query":"合外冲量","expectedPages":[5]},
+    {"id":"R06","material":"structures-v1","query":"FIFO","expectedPages":[5]},
+    {"id":"R07","material":"math-v1","query":"交换积分上下限","expectedPages":[6]},
+    {"id":"R08","material":"physics-v1","query":"保守力","expectedPages":[6]},
+    {"id":"R09","material":"structures-v1","query":"sorted array","expectedPages":[6]},
+    {"id":"R10","material":"math-v1","query":"(f∘g)′","expectedPages":[7]},
+    {"id":"R11","material":"physics-v1","query":"等效电阻","expectedPages":[7]},
+    {"id":"R12","material":"structures-v1","query":"inorder","expectedPages":[7]},
+    {"id":"R13","material":"math-v1","query":"ln x 导数","expectedPages":[8]},
+    {"id":"R14","material":"physics-v1","query":"f=1/T","expectedPages":[8]},
+    {"id":"R15","material":"structures-v1","query":"BFS 无权最短路","expectedPages":[8]},
+    {"id":"R16","material":"math-v1","query":"绝对值尖点","expectedPages":[9]},
+    {"id":"R17","material":"physics-v1","query":"排开液体重量","expectedPages":[9]},
+    {"id":"R18","material":"structures-v1","query":"hash collision","expectedPages":[9]},
+    {"id":"R19","material":"math-v1","query":"割线斜率","expectedPages":[10]},
+    {"id":"R20","material":"physics-v1","query":"匀速直线运动","expectedPages":[10]}
+  ]
+}
