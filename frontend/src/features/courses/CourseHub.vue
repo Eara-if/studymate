@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onActivated, ref } from 'vue'
 import Icon from '../../Icon.vue'
 import SubjectArt from './SubjectArt.vue'
 import { api, explain } from '../../api'
@@ -65,7 +65,7 @@ async function update(action?: () => Promise<void>) {
   } catch (e) { error.value = explain(e) }
   finally { busy.value = false }
 }
-onMounted(() => update())
+onActivated(() => update())
 
 function create() {
   if (!draft.value.trim()) { error.value = '请输入课程名称。'; return }

@@ -5,6 +5,7 @@ export interface Material {
   name:string
   revision:number
   processingStatus:string
+  allowAI?:boolean
 }
 export interface Card {
   id:string

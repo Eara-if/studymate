@@ -66,6 +66,8 @@ def load_sources(db: Session, user: str, request: JobInput, *, lock: bool = Fals
             elif len(word) >= 2:
                 terms.add(word)
     for version_id, pages, outcome in versions:
+        if outcome.get("circleImport") and not outcome.get("allowAI"):
+            raise SourceUnavailable
         kind = "slide" if outcome.get("kind") == "pptx" else "page"
         fingerprint.append((version_id, digest_json(pages), outcome.get("processingStatus")))
         for page in outcome.get("failedPages", []):

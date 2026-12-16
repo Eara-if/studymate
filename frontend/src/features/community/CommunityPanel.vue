@@ -11,7 +11,7 @@ interface Post {
   text:string; own:boolean; nickname:string
   title:string|null; courseId:string|null; course:string|null; reason:string|null
   files:{id:string;path:string;size:number}[]
-  circleId?:string; details?:{category:string;tags:string[]}
+  circleId?:string; details?:{category:string;tags:string[];allowImport?:boolean;allowAI?:boolean}
 }
 interface Settings { nickname:string; share:boolean; comment:boolean; ranking:boolean }
 interface Dashboard extends Settings { enabled:boolean; posts:Post[]; points:number; canReview:boolean }
@@ -20,6 +20,25 @@ const defaults = () => ({nickname:'',share:false,comment:false,ranking:false})
 const settings = ref<Settings>(defaults())
 const data = ref<Dashboard>()
 const courses = ref<Course[]>([])
+const destination=ref('')
+const newTitle=ref('')
+async function importFile(file:string) {
+  if(!circle.value || busy.value || !destination.value) return
+  if(!confirm('将这份文件复制到个人课程并解析。不会自动调用 AI，确认导入？')) return
+  busy.value=true
+  notice.value=error.value=''
+  try {
+    if(destination.value==='new') {
+      const c=await api<Course>('/courses','POST',{title:newTitle.value.trim()})
+      destination.value=c.courseId
+      courses.value.push(c)
+      newTitle.value=''
+    }
+    const info=await api<{processingStatus:string}>('/community/circles/'+circle.value.id+'/files/'+file+'/import','POST',{courseId:destination.value})
+    notice.value=info.processingStatus==='completed'?'已保存到个人课程，可在课程资料中查看。':'已导入，未能提取文字，请查看原文件。'
+  } catch(e) { error.value=explain(e) }
+  finally { busy.value=false }
+}
 const queue = ref<Post[]>([])
 const reasons = ref<Record<string,string>>({})
 const filter = ref('')
@@ -137,19 +156,19 @@ async function leave(keep:boolean) {
     <p role="status">{{ busy ? '正在同步…' : notice }}</p>
     <template v-if="data">
       <nav v-if="data.enabled||data.canReview" aria-label="社群视图">
-        <button :class="!legacy&&!reviewing?'button-primary':'button-secondary'" @click="choose()">学习圈</button>
-        <button v-if="data.enabled" :class="legacy?'button-primary':'button-secondary'" @click="choose(undefined,true)">课程共享</button>
+        <button :disabled="busy" :class="!legacy&&!reviewing?'button-primary':'button-secondary'" @click="choose()">学习圈</button>
+        <button v-if="data.enabled" :disabled="busy" :class="legacy?'button-primary':'button-secondary'" @click="choose(undefined,true)">课程共享</button>
         <button v-if="data.canReview" :class="reviewing?'button-primary':'button-secondary'" @click="choose(undefined,false,true)"><Icon name="review"/> 审核中心{{ circle?'':' · '+queue.length }}</button>
       </nav>
       <CircleDirectory v-if="data.enabled&&!legacy&&(!reviewing||circle)" :current="circle" @selected="choose"/>
       <nav v-if="circle">
         <button v-if="!reviewing&&data.share" class="button-primary" :disabled="busy" @click="composing=!composing"><Icon name="plus"/>{{ composing?'取消发帖':'发帖子' }}</button>
-        <button v-if="circle.owner" class="button-secondary" @click="choose(circle,false,!reviewing)">{{ reviewing?'返回帖子':'圈内审核 · '+queue.length }}</button>
+        <button v-if="circle.owner" :disabled="busy" class="button-secondary" @click="choose(circle,false,!reviewing)">{{ reviewing?'返回帖子':'圈内审核 · '+queue.length }}</button>
       </nav>
       <section v-show="!reviewing&&(!circle||!data.share)">
         <h2>{{ data.enabled ? '已开启 · 贡献 ' + data.points : '默认关闭' }}</h2>
         <form @submit.prevent="save">
-          <label>公开昵称 <input v-model.trim="settings.nickname" required maxlength="30" /></label>
+          <label>公开昵称 <input v-model.trim="settings.nickname" :disabled="busy" required maxlength="30" /></label>
           <label><input v-model="settings.share" type="checkbox" /> 允许分享笔记</label>
           <label><input v-model="settings.comment" type="checkbox" /> 允许发表评论</label>
           <label><input v-model="settings.ranking" type="checkbox" /> 允许参加周榜（尚未开放排名）</label>
@@ -188,9 +207,24 @@ async function leave(keep:boolean) {
             <button v-for="t in post.details?.tags" :key="t" class="text-action" :disabled="reviewing||busy" @click="query=t;category='';update()">#{{ t }}</button>
             <p v-if="post.text">{{ post.text }}</p>
             <p v-if="post.reason">审核反馈 · {{ post.reason }}</p>
-            <a v-for="f in post.files" :key="f.id" :href="'/api/community/files/'+f.id" download>
+            <div v-for="f in post.files" :key="f.id">
+            <a :href="'/api/community/files/'+f.id" download>
               <Icon name="down"/><span>{{ f.path }}</span><small>{{ Math.ceil(f.size/1024) }} KB</small>
             </a>
+            <details v-if="circle&&!reviewing&&post.status==='published'&&post.details?.allowImport">
+              <summary class="text-action">保存到我的课程</summary>
+              <small>独立副本 · {{ post.details.allowAI?'允许另行授权 AI 使用':'仅供个人阅读，不可用于 AI' }} · 不可直接转发</small>
+              <form @submit.prevent="importFile(f.id)">
+                <select v-model="destination" aria-label="导入到个人课程" required>
+                  <option value="">请选择</option>
+                  <option v-for="c in courses.filter(c=>c.personal)" :key="c.courseId" :value="c.courseId">{{ c.title }}</option>
+                  <option value="new">新建个人课程</option>
+                </select>
+                <input v-if="destination==='new'" v-model="newTitle" required maxlength="100" placeholder="新课程名称"/>
+                <button class="button-secondary" :disabled="busy">确认导入</button>
+              </form>
+            </details>
+            </div>
             <template v-if="reviewing">
               <p v-if="post.own">自己的内容需由另一位审核员处理。</p>
               <div v-else>

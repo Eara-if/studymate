@@ -259,7 +259,9 @@ def save_resource(db, user, manifest, uploads):
     db.add(Discussion(id=post_id, user_id=user, submission_id=manifest.submissionId,
                       title=manifest.title.strip(), text=manifest.description.strip(),
                       nickname=profile.nickname, licensed=True, course_id=manifest.courseId,
-                      circle_id=cid, details={"category": manifest.category, "tags": manifest.tags} if cid else None,
+                      circle_id=cid, details={"category": manifest.category, "tags": manifest.tags,
+                          "allowImport": manifest.allowImport, "allowAI": manifest.allowImport and manifest.allowAI
+                      } if cid else None,
                       fingerprint=fingerprint, status="submitted" if files else "published",
                       created_at=datetime.now(timezone.utc)))
     db.flush()

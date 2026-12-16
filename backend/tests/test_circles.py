@@ -83,3 +83,34 @@ def test_circle_files_and_posts_are_isolated(catalog):
     assert c.get(root).json()["points"] == 1
     assert c.delete(root+"/posts/"+file_post).status_code == 200
     assert c.get(root).json()["points"] == 0
+
+
+def test_license_controls_for_import_and_ai(catalog, monkeypatch):
+    c,tokens = catalog
+    monkeypatch.setenv("STUDYMATE_AI_PROVIDER","demo")
+    path = create(c)
+    cid = path.split("/")[-1]
+    switch(c,tokens,1)
+    c.post(path+"/join",json={})
+    for i in range(3):
+        share(c,{"docs/test.pdf":pdf()},courseId=None,circleId=cid,submissionId=str(i),
+              allowImport=i>=1,allowAI=i==2,title=str(i))
+    switch(c,tokens,0)
+    consent=c.post("/api/ai/consents",json={"accepted":True,"disclosureVersion":2}).json()
+    for post in c.get(root+"/reviews?circleId="+cid).json():
+        url=path+"/files/"+post["files"][0]["id"]+"/import"
+        target={"courseId":"demo-a-course"}
+        assert c.post(url,json=target).status_code==404
+        c.post(root+"/reviews/"+post["id"],json={"decision":"approve"})
+        assert c.post(url,json={"courseId":"demo-b-course"}).status_code==403
+        if post["title"]=="0":
+            assert c.post(url,json=target).status_code==403
+            continue
+        data=c.post(url,json=target).json()
+        version=data["materialVersionId"]
+        assert c.post(url,json=target).json()["materialVersionId"]==version
+        assert share(c,{},courseId=None,circleId=cid,versions=[version]).status_code==403
+        r=c.post("/api/ai/jobs",json={**target,"materialVersionIds":[version],"purpose":"explanation",
+            "question":"主题","consentId":consent["consentId"],"expectedConsentVersion":consent["version"],
+            "submissionId":post["id"]})
+        assert r.status_code==(202 if post["title"]=="2" else 404)

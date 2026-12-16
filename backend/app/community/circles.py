@@ -1,7 +1,7 @@
 """Learning groups are independent of enrollment. Only directory metadata is discoverable."""
 from datetime import datetime, timedelta, timezone
 import unicodedata
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
@@ -12,7 +12,10 @@ from sqlalchemy.exc import IntegrityError
 
 from ..access import CurrentUser, DB
 from ..models import Circle, CircleMember, CommunityProfile, Course, Discussion, FeedbackFlag
-from .api import is_member, profile_for, render_posts, selected_courses, withdraw
+from ..materials.extract import extract
+from ..materials.api import summary
+from ..models import CommunityFile, Material, MaterialVersion
+from .api import can_read, is_member, profile_for, render_posts, selected_courses, withdraw
 from .resources import Tags
 
 router = APIRouter(prefix="/api/community/circles", tags=["circles"])
@@ -226,3 +229,41 @@ def feed(cid: str, db: DB, user: CurrentUser, q: str = Query("", max_length=80),
     visible = {r.id for _, r in roots if r.status == "published"}
     replies = [r for r in rows if r.parent_id in visible and r.id not in flags and r.status == "published"]
     return render_posts(db, [r for _, r in sorted(roots, key=lambda pair: -pair[0])] + replies, user)
+
+
+class ImportTarget(BaseModel):
+    courseId: str = Field(min_length=1, max_length=64)
+
+
+@router.post("/{cid}/files/{file_id}/import")
+def import_file(cid: str, file_id: str, body: ImportTarget, db: DB, user: CurrentUser):
+    profile_for(db, user, write=True)
+    require(db, user, cid)
+    target = db.get(Course, body.courseId, with_for_update=True)
+    if not target or target.archived or target.owner_id != user:
+        raise HTTPException(403, "请选择自己的个人课程。")
+    file = db.get(CommunityFile, file_id)
+    post = db.get(Discussion, file.post_id, with_for_update=True) if file else None
+    if not post or post.circle_id != cid or not can_read(db, user, post):
+        raise HTTPException(404, "附件已不可用。")
+    if not post.details.get("allowImport"):
+        raise HTTPException(403, "分享者未许可导入。")
+    key = uuid5(NAMESPACE_URL, f"circle/{user}/{target.id}/{file_id}").hex
+    existing = db.scalar(select(MaterialVersion).where(
+        MaterialVersion.material_id == key, MaterialVersion.revision == 1))
+    if existing:
+        return summary(existing)
+    name = file.path.split("/")[-1]
+    if len(name)>200:
+        raise HTTPException(422, "文件名过长，不能导入。")
+    result, pages = extract(name, file.content)
+    result.update(circleImport=True, allowAI=post.details.get("allowAI", False))
+    db.add(Material(id=key, owner_id=user, course_id=target.id, filename=name,
+                    content="\n".join(pages.values())))
+    db.flush()
+    version = MaterialVersion(id=uuid4().hex, material_id=key, revision=1, filename=name,
+                              original=file.content, outcome=result, pages=pages,
+                              created_at=datetime.now(timezone.utc))
+    db.add(version)
+    db.commit()
+    return summary(version)

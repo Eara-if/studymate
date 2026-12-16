@@ -10,6 +10,8 @@ interface Selection { path:string; file?:File; version?:Version }
 const props = defineProps<{ courses:Course[]; busy:boolean; circle?:Circle }>()
 const category=ref('问题求助')
 const labels=ref('')
+const allowImport=ref(false)
+const allowAI=ref(false)
 const emit = defineEmits<{ submit:[form:FormData] }>()
 const targets = computed(()=>props.courses.filter(c=>!c.personal && c.selected))
 const personal = computed(()=>props.courses.filter(c=>c.personal))
@@ -25,7 +27,7 @@ const licensed = ref(false)
 const files = ref<HTMLInputElement>()
 const folder = ref<HTMLInputElement>()
 let submissionId = crypto.randomUUID()
-watch([course,picked,title,description,category,labels],()=>{
+watch([course,picked,title,description,category,labels,allowImport,allowAI],()=>{
   licensed.value = false
   submissionId = crypto.randomUUID()
 })
@@ -35,7 +37,7 @@ watch(source, async id=>{
   if (!id) return
   try {
     const list = await api<Version[]>('/courses/'+encodeURIComponent(id)+'/materials')
-    if (source.value===id) versions.value = list
+    if (source.value===id) versions.value = list.filter(v=>!('circleImport' in v))
   } catch(e) { error.value=explain(e) }
 })
 function add(items:Selection[]) {
@@ -69,6 +71,8 @@ function send() {
   form.set('manifest',JSON.stringify({
     submissionId,...(props.circle?{circleId:props.circle.id,category:category.value,tags:tags(labels.value)}:{courseId:course.value}),
     title:title.value,description:description.value,
+    allowImport:!!props.circle && !!picked.value.length && allowImport.value,
+    allowAI:!!props.circle && !!picked.value.length && allowImport.value && allowAI.value,
     licensed:licensed.value,paths:local.map(i=>i.path),
     versions:picked.value.flatMap(i=>i.version?[i.version.materialVersionId]:[])
   }))
@@ -120,6 +124,8 @@ function send() {
           <label v-if="!circle">资料标题<input v-model="title" required maxlength="100"/></label>
           <textarea v-if="!circle" v-model="description" aria-label="资料说明" placeholder="可选说明，例如适用章节和复习建议" rows="2" maxlength="600"></textarea>
           <small>文件和相对路径将提交审核。通过后{{ circle?'圈内成员':'已加入该公共课程且开启社群的用户' }}可下载。删除私人原件不会影响副本，已下载文件无法追回。</small>
+          <label v-if="circle"><input type="checkbox" v-model="allowImport"/> 允许成员导入个人课程并保留副本，撤回后仍可使用</label>
+          <label v-if="circle&&allowImport"><input type="checkbox" v-model="allowAI"/> 允许成员另行同意后发送资料片段给 AI</label>
         </template>
         <template v-if="picked.length || circle">
           <label><input v-model="licensed" type="checkbox" required/> 我有权分享这些内容，同意向{{ circle?'圈内成员':'同课社群成员' }}公开。</label>

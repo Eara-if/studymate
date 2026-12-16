@@ -26,6 +26,8 @@ class Manifest(BaseModel):
     circleId: str | None = Field(default=None, min_length=1, max_length=32)
     category: Literal["问题求助", "笔记分享", "题库分享", "教材分享", "PPT分享", "经验交流"] = "笔记分享"
     tags: Tags = Field(default_factory=list)
+    allowImport: bool = False
+    allowAI: bool = False
     title: str = Field(min_length=1, max_length=100)
     description: str = Field(default="", max_length=600)
     licensed: bool
@@ -73,12 +75,14 @@ async def parse_upload(request):
 def snapshot(db, user, manifest, uploads):
     total = sum(len(raw) for _, raw in uploads)
     for version in manifest.versions:
-        row = db.execute(select(MaterialVersion.filename, MaterialVersion.original)
+        row = db.execute(select(MaterialVersion.filename, MaterialVersion.original, MaterialVersion.outcome)
                          .join(Material).join(Course).where(
             MaterialVersion.id == version, Material.owner_id == user,
             Course.owner_id == user, Course.archived.is_(False))).one_or_none()
         if not row:
             raise HTTPException(404, "所选个人资料不可访问，请重新选择。")
+        if row.outcome.get("circleImport"):
+            raise HTTPException(403, "导入的圈内副本不能再次转发。")
         total += len(row.original)
         if total > MAX_BYTES:
             raise HTTPException(413, "文件合计不能超过 20 MB。")
