@@ -3,6 +3,7 @@ from fastapi import FastAPI
 from .access import public_mode
 
 from .accounts import router as accounts_router
+from .ai.router import router as ai_router
 from .community.api import router as community_router
 from .materials.api import router as materials_router
 from .courses.api import router as catalog_router
@@ -32,3 +33,4 @@ app.include_router(preview_router)
 app.include_router(records_router)
 app.include_router(review_router)
 app.include_router(reports_router)
+app.include_router(ai_router)
