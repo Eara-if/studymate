@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import Icon from '../../Icon.vue'
 import { api, explain } from '../../api'
 import ShareFiles from './ShareFiles.vue'
@@ -21,6 +21,9 @@ interface Dashboard extends Settings { enabled:boolean; posts:Post[]; points:num
 interface Course { courseId:string; title:string; personal:boolean; selected:boolean }
 const defaults = () => ({nickname:'',share:false,comment:false,ranking:false})
 const settings = ref<Settings>(defaults())
+const preferences = ref<HTMLDialogElement>()
+const directory = ref<InstanceType<typeof CircleDirectory>>()
+const nextAction = ref<'browse'|'create'|'publish'|'comment'>('browse')
 const data = ref<Dashboard>()
 const courses = ref<Course[]>([])
 const destination=ref('')
@@ -55,10 +58,10 @@ const category=ref('')
 const query=ref('')
 const circleRows=ref<Post[]>([])
 const rows=computed(()=>circle.value?circleRows.value:data.value?.posts || [])
-function choose(group?:Circle,old=false,review=false) {
+function choose(group?:Circle,old=false,review=false,questions=false) {
   if (busy.value) return
   circle.value=group
-  bank.value=false
+  bank.value=questions
   legacy.value=old
   reviewing.value=review
   composing.value=false
@@ -80,9 +83,8 @@ const posts = computed(() => reviewing.value ? queue.value : rows.value.filter(p
 const names = {submitted:'等待审核',published:'已公开',rejected:'审核未通过',withdrawn:'已撤回'}
 async function refresh() {
   const d = await api<Dashboard>('/community')
-  if (!d.enabled) { circle.value=undefined;legacy.value=false }
+  if (!d.enabled) { circle.value=undefined; composing.value=false }
   const g=circle.value
-  if(!d.enabled) bank.value=false
   mine.value=d.enabled&&!g?await api('/community/my-circle-posts'):[]
   if (!d.canReview && !g?.owner) reviewing.value = false
   circleRows.value=[]
@@ -94,7 +96,6 @@ async function refresh() {
   }
   courses.value = d.enabled ? await api<Course[]>('/courses') : []
   data.value = d
-  settings.value = d.enabled ? {nickname:d.nickname,share:d.share,comment:d.comment,ranking:d.ranking} : defaults()
 }
 async function update(path='', method='GET', body?:unknown, message='') {
   if (busy.value) return false
@@ -109,8 +110,22 @@ async function update(path='', method='GET', body?:unknown, message='') {
   finally { busy.value = false }
 }
 onMounted(() => update())
-function save() {
-  update('/preferences','PUT',settings.value,'授权设置已保存。')
+function openSettings(action:typeof nextAction.value='browse') {
+  const d=data.value
+  if (!d || busy.value) return
+  nextAction.value=action
+  settings.value=d.enabled ? {nickname:d.nickname,share:d.share,comment:d.comment,ranking:d.ranking} : defaults()
+  confirming.value=false
+  error.value=''
+  preferences.value?.showModal()
+}
+async function save() {
+  if (!settings.value.nickname.trim()) return
+  if (!await update('/preferences','PUT',settings.value,'授权设置已保存。')) return
+  preferences.value?.close()
+  await nextTick()
+  if (nextAction.value==='create') directory.value?.edit()
+  if (circle.value) composing.value=!!data.value?.share && (composing.value || nextAction.value==='publish')
 }
 async function share(form:FormData) {
   if(circle.value){
@@ -156,6 +171,8 @@ function act(post:Post) {
 }
 async function leave(keep:boolean) {
   if (await update('?keep='+keep,'DELETE',undefined,'已退出，全部授权已关闭。')) {
+    preferences.value?.close()
+    bank.value=legacy.value=reviewing.value=false
     confirming.value = false
     filter.value = ''
     replies.value = {}
@@ -166,32 +183,63 @@ async function leave(keep:boolean) {
 
 <template>
   <div class="community">
-    <h1><Icon name="people" :size="34"/> 学习社群</h1>
+    <header class="community-head">
+      <h1><Icon name="people" :size="30"/> 学习社群</h1>
+      <button v-if="data?.enabled" class="text-action" :disabled="busy" @click="openSettings()"><Icon name="pencil" :size="16"/>社群设置</button>
+    </header>
     <p>找同伴、问问题、分享笔记。加入学习圈无需选课，私人资料不会自动公开。</p>
     <p v-if="error" role="alert">{{ error }} <button class="text-action" @click="update()">重新加载</button></p>
-    <p role="status">{{ busy ? '正在同步…' : notice }}</p>
+    <p v-if="busy||notice" role="status">{{ busy ? '正在同步…' : notice }}</p>
     <template v-if="data">
-      <nav v-if="data.enabled||data.canReview" aria-label="社群视图">
+      <nav aria-label="社群视图">
         <button :disabled="busy" :class="!legacy&&!reviewing&&!bank?'button-primary':'button-secondary'" @click="choose()">学习圈</button>
-        <button v-if="data.enabled" :disabled="busy" :class="bank?'button-primary':'button-secondary'" @click="choose();bank=true">公共题库</button>
-        <button v-if="data.enabled" :disabled="busy" :class="legacy?'button-primary':'button-secondary'" @click="choose(undefined,true)">课程共享</button>
-        <button v-if="data.canReview" :class="reviewing?'button-primary':'button-secondary'" @click="choose(undefined,false,true)"><Icon name="review"/> 审核中心{{ circle?'':' · '+queue.length }}</button>
+        <button :disabled="busy" :class="bank?'button-primary':'button-secondary'" @click="choose(undefined,false,false,true)">公共题库</button>
+        <button :disabled="busy" :class="legacy?'button-primary':'button-secondary'" @click="choose(undefined,true)">课程共享</button>
+        <button v-if="data.canReview" :disabled="busy" :class="reviewing&&!circle?'button-primary':'button-secondary'" @click="choose(undefined,false,true)"><Icon name="review"/> 审核中心{{ circle?'':' · '+queue.length }}</button>
       </nav>
-      <ReferenceBank v-if="bank" @updated="update()"/>
-      <CircleDirectory v-if="data.enabled&&!bank&&!legacy&&(!reviewing||circle)" :current="circle" @selected="choose"/>
+      <section v-if="!data.enabled&&!reviewing" class="welcome surface">
+        <template v-if="bank">
+          <h2><Icon name="book"/> 公共参考题库</h2>
+          <p>查找已选预置课的题目，先作答，再查看经两位审核员核对的参考答案。自测不计入成绩。</p>
+        </template>
+        <template v-else-if="legacy">
+          <h2><Icon name="folder"/> 课程共享</h2>
+          <p>查看同一预置课的共享笔记，下载资料或提交自己的 PDF 和 PPTX。</p>
+        </template>
+        <template v-else>
+          <h2><Icon name="people"/> 找到一起学习的人</h2>
+          <p>按专业或课程搜索学习圈，加入后就能查看讨论和资料。也可以自己建圈，邀请同学一起交流。</p>
+        </template>
+        <small>社群尚未开启。设置公开昵称后即可继续，发帖和评论权限可稍后开启。</small>
+        <div class="start-actions">
+          <button class="button-primary" :disabled="busy" @click="openSettings()">{{ bank?'查看题库':legacy?'浏览共享笔记':'浏览学习圈' }}<Icon name="go"/></button>
+          <button v-if="!bank&&!legacy" class="button-secondary" :disabled="busy" @click="openSettings('create')"><Icon name="plus"/>创建圈子</button>
+        </div>
+      </section>
+      <ReferenceBank v-if="data.enabled&&bank" @updated="update()"/>
+      <CircleDirectory v-if="data.enabled&&!bank&&!legacy&&(!reviewing||circle)" ref="directory" :current="circle" @selected="choose"/>
       <nav v-if="circle">
-        <button v-if="!reviewing&&data.share" class="button-primary" :disabled="busy" @click="composing=!composing"><Icon name="plus"/>{{ composing?'取消发帖':'发帖子' }}</button>
+        <button v-if="!reviewing" class="button-primary" :disabled="busy" @click="data.share ? composing=!composing : openSettings('publish')"><Icon name="plus"/>{{ composing?'取消发帖':'发帖子' }}</button>
         <button v-if="circle.owner" :disabled="busy" class="button-secondary" @click="choose(circle,false,!reviewing)">{{ reviewing?'返回帖子':'圈内审核 · '+queue.length }}</button>
       </nav>
-      <section v-show="!reviewing&&!bank&&(!circle||!data.share)">
-        <h2>{{ data.enabled ? '已开启 · 贡献 ' + data.points : '默认关闭' }}</h2>
-        <form @submit.prevent="save">
-          <label>公开昵称 <input v-model.trim="settings.nickname" :disabled="busy" required maxlength="30" /></label>
-          <label><input v-model="settings.share" type="checkbox" /> 允许分享笔记</label>
+      <dialog ref="preferences" aria-labelledby="settings-title" @cancel="busy && $event.preventDefault()">
+        <div class="dialog-head">
+          <h2 id="settings-title">{{ data.enabled?'社群设置':'开启学习社群' }}</h2>
+          <button class="text-action" aria-label="关闭设置" :disabled="busy" @click="preferences?.close()"><Icon name="close"/></button>
+        </div>
+        <small v-if="data.enabled">我的贡献 {{ data.points }}</small>
+        <p v-if="nextAction==='create'">先设置你的公开昵称。开启后再填写圈子名称、简介和标签。</p>
+        <p v-else-if="nextAction==='publish'">请勾选「允许发帖和分享笔记」并保存，才能发布内容。</p>
+        <p v-else-if="nextAction==='comment'">请勾选「允许发表评论」并保存，再回到帖子下评论。</p>
+        <p v-else-if="!data.enabled">公开昵称会显示在成员列表、帖子和评论中。只想浏览可以不勾选下方权限。</p>
+        <p v-if="error" role="alert">{{ error }}</p>
+        <form v-if="!confirming" @submit.prevent="save">
+          <label>公开昵称 <input v-model.trim="settings.nickname" autofocus :disabled="busy" placeholder="你在社群中的名字" required maxlength="30" /></label>
+          <label><input v-model="settings.share" type="checkbox" /> 允许发帖和分享笔记</label>
           <label><input v-model="settings.comment" type="checkbox" /> 允许发表评论</label>
           <label><input v-model="settings.ranking" type="checkbox" /> 允许参加周榜（尚未开放排名）</label>
-          <small>取消授权将停止新操作。取消分享时待审内容自动撤回，已公开内容可单独撤回。</small>
-          <button class="button-primary" :disabled="busy">{{ data.enabled ? '保存授权' : '开启社群' }}</button>
+          <small v-if="data.enabled">关闭分享时待审内容自动撤回，已公开内容可单独撤回。</small>
+          <button class="button-primary" :disabled="busy||!settings.nickname.trim()">{{ data.enabled ? '保存设置' : nextAction==='create'?'开启社群，继续建圈':'开启社群' }}</button>
           <button v-if="data.enabled" type="button" class="text-action" :disabled="busy" @click="confirming=true">退出社群</button>
         </form>
         <fieldset v-if="confirming" :disabled="busy">
@@ -200,7 +248,8 @@ async function leave(keep:boolean) {
           <button class="text-action" @click="leave(true)">保留公开内容并退出</button>
           <button class="text-action" @click="confirming=false">取消</button>
         </fieldset>
-      </section>
+      </dialog>
+      <button v-if="data.enabled&&legacy&&!data.share" class="text-action" :disabled="busy" @click="openSettings('publish')">开启分享权限</button>
       <details v-if="!bank&&!reviewing&&!circle&&mine.length" class="surface">
         <summary>管理我的圈内发布 · {{ mine.length }}</summary>
         <p v-for="m in mine" :key="m.id">{{ m.title }} · {{ names[m.status] }} {{ m.reason }}
@@ -208,7 +257,7 @@ async function leave(keep:boolean) {
         </p>
       </details>
       <ShareFiles v-if="data.enabled && data.share && (legacy||composing)" :circle="circle" :key="revision" :courses="courses" :busy="busy" @submit="share"/>
-      <template v-if="legacy || circle || reviewing">
+      <template v-if="(data.enabled && (legacy || circle)) || reviewing">
         <section>
           <h2><Icon name="book"/> {{ reviewing?'待审核与举报':circle?'圈内帖子':'共享笔记' }}</h2>
           <form v-if="circle&&!reviewing" @submit.prevent="update()">
@@ -277,6 +326,7 @@ async function leave(keep:boolean) {
                 <input v-model="replies[post.id]" required maxlength="600" aria-label="评论内容" placeholder="围绕这份笔记交流" />
                 <button class="button-secondary" :disabled="busy">发表评论</button>
               </form>
+              <button v-else class="text-action" :disabled="busy" @click="openSettings('comment')">开启评论权限</button>
             </template>
           </article>
         </section>
@@ -300,7 +350,21 @@ article a:hover { text-decoration:underline; }
 article small { color:var(--color-muted); }
 article h3 { margin-block:.45rem; }
 nav { display:flex; flex-wrap:wrap; gap:.5rem; }
-h1 { padding:1.7rem; border-radius:20px; background:linear-gradient(115deg,#d1f6ed,#e0eaff 65%,#f1e6ff); color:#284779; }
+.community-head, .dialog-head { display:flex; align-items:center; justify-content:space-between; gap:.5rem; flex-wrap:wrap; }
+.community-head { padding:1.25rem clamp(.8rem,3vw,1.7rem); border-radius:20px; background:linear-gradient(115deg,#d1f6ed,#e0eaff 65%,#f1e6ff); color:#284779; }
+.community-head button { background:#ffffffba; padding-inline:.7rem; }
+.community-head button, .dialog-head button, nav button { margin:0; }
+.start-actions { display:flex; flex-wrap:wrap; gap:.6rem; margin-top:1.25rem; }
+.start-actions button { margin:0; }
+.welcome small,dialog small { color:var(--color-muted); }
+dialog { width:min(28rem,94vw); color:var(--color-ink); border:1px solid var(--color-rule); padding:1.35rem; border-radius:20px; box-shadow:0 16px 54px #102d6e30; }
+dialog::backdrop { background:rgb(22 40 77 / 38%); }
+.dialog-head h2 { margin:0; }
+dialog label:first-child input { width:100%; margin-top:.35rem; }
+@media(max-width:480px) {
+  nav button,.start-actions button { padding-inline:.8rem; }
+  .community-head h1 { font-size:1.4rem; }
+}
 h2 { margin-bottom:.8rem; }
 h2 svg { color:var(--color-accent); }
 h1,h2 { font-family: var(--font-heading); }
