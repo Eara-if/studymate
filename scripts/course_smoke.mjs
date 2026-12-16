@@ -2,7 +2,7 @@
 import { strict as assert } from 'node:assert'
 import { spawn, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdirSync, readdirSync, readFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createServer as tcpServer } from 'node:net'
@@ -332,13 +332,40 @@ with Session(engine) as db, db.begin():
   await page.getByLabel('公开昵称').fill('测试同学')
   await page.getByLabel('允许分享笔记').check()
   await button('开启社群').click()
-  await page.getByLabel('笔记内容').fill('导数与微分 · 自建学习笔记')
+  await button('选文件夹').waitFor()
+  assert.equal(await page.locator('.community input[type=file]:visible').count(),0)
+  mkdirSync(join(dir,'calculus'))
+  copyFileSync(join(dir,'notes.pdf'),join(dir,'calculus','chapter.pdf'))
+  await page.locator('input[webkitdirectory]').setInputFiles(join(dir,'calculus'))
+  await see('calculus/chapter.pdf')
+  await button('我的资料').click()
+  await page.getByLabel('个人课程',{exact:true}).selectOption({label:'线性代数'})
+  await page.getByRole('button',{name:/notes.pdf · 第 1 版/}).click()
+  await see('待分享文件 · 2')
+  await page.getByLabel('资料标题').fill('导数与微分 · 自建学习笔记')
   await page.getByLabel(/我有权分享/).check()
   await button('提交审核').click()
   await see('等待审核')
-  const postId = run('-m','app.community.moderate','list').split(' ')[0]
-  run('-m','app.community.moderate','approve',postId)
-  await button('刷新讨论').click()
+  run('-m','app.community.moderate','grant','study_first')
+  const reviewer = await browser.newPage()
+  reviewer.setDefaultTimeout(8000)
+  reviewer.on('dialog',d=>d.accept())
+  await reviewer.goto(page.url().split('#')[0])
+  await reviewer.locator('#username').fill('study_first')
+  await reviewer.locator('#password').fill('Restored test password 123')
+  await reviewer.getByRole('button',{name:'登录',exact:true}).click()
+  await reviewer.getByRole('button',{name:'社群',exact:true}).click()
+  await reviewer.getByRole('button',{name:/审核中心 · 1/}).click()
+  await reviewer.getByText('calculus/chapter.pdf').waitFor()
+  await reviewer.screenshot({path:join(evidence,'community-review.png'),fullPage:true})
+  const [download] = await Promise.all([
+    reviewer.waitForEvent('download'),reviewer.getByText('calculus/chapter.pdf').click()
+  ])
+  assert.deepEqual(readFileSync(await download.path()),readFileSync(join(dir,'notes.pdf')))
+  await reviewer.getByRole('button',{name:'通过并发布'}).click()
+  await reviewer.getByText('暂时没有待处理内容。').waitFor()
+  await reviewer.close()
+  await button('刷新列表').click()
   await see('贡献 1')
   await shot('community-mobile')
   await button('退出社群').click()
