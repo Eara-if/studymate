@@ -318,6 +318,7 @@ def test_deepseek_adapter_uses_only_bounded_source_context(study, monkeypatch):
     assert url == "https://api.deepseek.com/chat/completions"
     assert payload["response_format"] == {"type": "json_object"}
     assert payload["max_tokens"] == 1500
+    assert payload["thinking"] == {"type": "disabled"}
     assert "tools" not in payload and "user" not in payload
     assert "binary tree" in payload["messages"][1]["content"]
 
@@ -337,7 +338,7 @@ def test_http_consent_job_and_private_candidates(study):
         with TestClient(app) as client:
             assert client.get("/api/ai/consents").status_code == 401
             client.cookies.set("session", token_a)
-            response = client.post("/api/ai/consents", json={"accepted": True, "disclosureVersion": 1})
+            response = client.post("/api/ai/consents", json={"accepted": True, "disclosureVersion": 2})
             assert response.status_code == 200, response.text
             consent = response.json()
             params = {"consentId": consent["consentId"], "expectedConsentVersion": consent["version"]}

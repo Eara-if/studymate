@@ -1,6 +1,7 @@
 from alembic import context
 
 from app import models
+from app.ai import models as ai_models  # register the AI tables for metadata checks
 from app.db import engine
 
 if context.is_offline_mode():

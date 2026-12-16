@@ -1,13 +1,15 @@
 from datetime import datetime, timezone
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import select
 
-from ..access import CurrentUser, DB
+from ..access import CurrentUser, DB, accessible_course
+from ..models import User
+from .models import AiJob, Schema, StudyMark
 from .models import AiConsent, CandidateResult, ConsentInput, ConsentResult, DISCLOSURE_VERSION, JobInput, JobResult
 from .provider import Provider, get_provider
-from .service import change_consent, job_view, queue_job, read_job
+from .service import change_consent, job_view, queue_job, read_job, trial_allowed, write
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 ConfiguredProvider = Annotated[Provider | None, Depends(get_provider)]
@@ -16,10 +18,11 @@ ConfiguredProvider = Annotated[Provider | None, Depends(get_provider)]
 @router.get("/consents/disclosure")
 def disclosure(provider: ConfiguredProvider):
     name = provider.name if provider else "unavailable"
-    return {"disclosureVersion": DISCLOSURE_VERSION,
-            "provider": name,
-            "scope": ("将所选课程资料的必要文字片段与本次任务范围发送给 DeepSeek。可随时撤回同意。"
-                      if name == "DeepSeek" else "本地演示处理课程资料片段。可随时撤回同意。")}
+    scope = {
+        "DeepSeek": "发送你的问题、任务要求和所选资料的必要文字片段给 DeepSeek。请勿填写敏感信息。",
+        "localDemo": "演示模式仅摘录资料或生成固定示例，不调用外部模型。",
+    }.get(name, "模型服务未启用。你仍可查看课程资料。")
+    return {"disclosureVersion": DISCLOSURE_VERSION, "provider": name, "scope": scope}
 
 
 @router.get("/consents", response_model=ConsentResult)
@@ -36,6 +39,10 @@ def consent_status(db: DB, user: CurrentUser, provider: ConfiguredProvider, resp
 
 @router.post("/consents", response_model=ConsentResult)
 def grant_consent(body: ConsentInput, db: DB, user: CurrentUser, provider: ConfiguredProvider):
+    if not provider:
+        raise HTTPException(503, "模型服务未启用。")
+    if not trial_allowed(db, user, provider):
+        raise HTTPException(403, "AI 功能正在限定账号试用。")
     return change_consent(db, user, body.accepted, datetime.now(timezone.utc),
                           provider_name=provider.name if provider else "unavailable")
 
@@ -46,9 +53,13 @@ def revoke_consent(db: DB, user: CurrentUser):
 
 
 @router.post("/jobs", response_model=JobResult, status_code=202)
-def create_job(body: JobInput, db: DB, user: CurrentUser, provider: ConfiguredProvider, response: Response):
+def create_job(body: JobInput, db: DB, user: CurrentUser, provider: ConfiguredProvider,
+               request: Request, response: Response):
     response.headers["Cache-Control"] = "private, no-store"
     job_id = queue_job(db, user, body, provider, datetime.now(timezone.utc))
+    notify = getattr(request.app.state, "notify_ai", None)
+    if notify:
+        notify()
     response.headers["Location"] = f"/api/ai/jobs/{job_id}"
     return job_view(db, read_job(db, user, job_id))
 
@@ -67,3 +78,77 @@ def get_candidates(job_id: str, db: DB, user: CurrentUser, response: Response):
         raise HTTPException(404, "AI candidates not available")
     return {"jobId": job.id, "purpose": job.purpose, "verificationStatus": "aiUnverified",
             "items": job.result["items"]}
+
+
+class MarkChange(Schema):
+    feedback: Literal["helpful", "unhelpful", "incorrect"] | None = None
+    saved: bool | None = None
+
+
+def card(job, item, mark):
+    return {**item, "jobId": job.id, "question": job.request.get("question"),
+            "feedback": mark.feedback if mark else None,
+            "saved": bool(mark and mark.saved_at), "verificationStatus": "aiUnverified",
+            "demo": job.provider["name"] == "localDemo"}
+
+
+@router.put("/jobs/{job_id}/items/{item_id}")
+def mark_item(job_id: str, item_id: str, body: MarkChange, db: DB, user: CurrentUser):
+    with write(db):
+        db.get(User, user, with_for_update=True)
+        job = read_job(db, user, job_id)
+        if job_view(db, job).status != "succeeded":
+            raise HTTPException(404, "来源已不可用。")
+        item = next((row for row in job.result["items"] if row["id"] == item_id), None)
+        if not item:
+            raise HTTPException(404, "未找到这条回答。")
+        mark = db.get(StudyMark, (job_id, item_id))
+        if not mark:
+            mark = StudyMark(job_id=job_id, item_id=item_id)
+            db.add(mark)
+        if body.feedback:
+            mark.feedback = body.feedback
+            if body.feedback == "incorrect":
+                mark.saved_at = None
+        if body.saved:
+            if mark.feedback == "incorrect":
+                raise HTTPException(409, "已标记有误，不能加入练习。")
+            if not (item.get("stem") or (job.purpose == "explanation" and job.request.get("question"))):
+                raise HTTPException(422, "只能保存完整的问题和解答。")
+            mark.saved_at = mark.saved_at or datetime.now(timezone.utc)
+        elif body.saved is False:
+            mark.saved_at = None
+        return card(job, item, mark)
+
+
+@router.get("/study")
+def study(courseId: str, db: DB, user: CurrentUser, response: Response):
+    """Resume the last task and show only cards backed by currently accessible sources."""
+    response.headers["Cache-Control"] = "private, no-store"
+    accessible_course(db, user, courseId)
+    query = select(AiJob).where(AiJob.user_id == user, AiJob.course_id == courseId,
+                                AiJob.purpose.in_(("explanation", "questionGeneration")))
+    latest = db.scalar(query.order_by(AiJob.created_at.desc(), AiJob.id.desc()).limit(1))
+    marks = db.scalars(select(StudyMark).join(AiJob).where(
+        AiJob.user_id == user, AiJob.course_id == courseId, StudyMark.saved_at.is_not(None)
+    ).order_by(StudyMark.saved_at.desc())).all()
+    cards, available = [], {}
+    for mark in marks:
+        if mark.job_id not in available:
+            job = db.get(AiJob, mark.job_id)
+            available[mark.job_id] = job if job_view(db, job).status == "succeeded" else None
+        job = available[mark.job_id]
+        if job:
+            item = next((row for row in job.result["items"] if row["id"] == mark.item_id), None)
+            if item:
+                cards.append(card(job, item, mark))
+    return {"latestJobId": latest.id if latest else None, "cards": cards}
+
+
+@router.get("/jobs/{job_id}/study")
+def study_result(job_id: str, db: DB, user: CurrentUser, response: Response):
+    response.headers["Cache-Control"] = "private, no-store"
+    job = read_job(db, user, job_id)
+    if job_view(db, job).status != "succeeded":
+        raise HTTPException(404, "当前结果不可用。")
+    return [card(job, item, db.get(StudyMark, (job.id, item["id"]))) for item in job.result["items"]]

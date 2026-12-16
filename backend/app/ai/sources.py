@@ -57,6 +57,14 @@ def load_sources(db: Session, user: str, request: JobInput, *, lock: bool = Fals
     fingerprint, failed, warnings, fragments = [], [], [], []
     keywords = tuple(part.casefold() for key in request.knowledge_point_ids
                      for part in re.split(r"\s+", key) if part)
+    # Match Latin terms and overlapping Chinese pairs without sending a search to another service.
+    terms = set()
+    if request.question:
+        for word in re.findall(r"[\u4e00-\u9fff]+|[a-z0-9_]+", request.question.casefold()):
+            if "\u4e00" <= word[0] <= "\u9fff":
+                terms.update(word[i:i+2] for i in range(len(word)-1))
+            elif len(word) >= 2:
+                terms.add(word)
     for version_id, pages, outcome in versions:
         kind = "slide" if outcome.get("kind") == "pptx" else "page"
         fingerprint.append((version_id, digest_json(pages), outcome.get("processingStatus")))
@@ -76,7 +84,8 @@ def load_sources(db: Session, user: str, request: JobInput, *, lock: bool = Fals
                 fragment_id = str(uuid5(NAMESPACE_URL, f"{version_id}/{kind}/{page}/{offset}/{content_hash}"))
                 ref = SourceRef(fragment_id=fragment_id, material_version_id=version_id,
                                 location=f"{kind}:{page}", content_hash=content_hash)
-                score = sum(keyword in excerpt.casefold() for keyword in keywords)
+                folded = excerpt.casefold()
+                score = sum(keyword in folded for keyword in keywords) + sum(t in folded for t in terms)
                 fragments.append((score, Fragment(ref, excerpt)))
     fragments.sort(key=lambda row: -row[0])
     selected = tuple(fragment for _, fragment in fragments[:MAX_FRAGMENTS])

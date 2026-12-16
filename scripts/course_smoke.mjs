@@ -15,6 +15,8 @@ const evidence = resolve(process.env.STUDY_SMOKE_EVIDENCE || 'docs/evidence/wjw'
 mkdirSync(evidence, {recursive:true})
 const env = { ...process.env, STUDYMATE_LOCAL_MAIL:'1', STUDYMATE_MAIL_DIR:dir, DATABASE_URL: 'sqlite:///' + join(dir, 'test.sqlite'), PYTHONIOENCODING:'utf-8' }
 const opts = { cwd: resolve('backend'), env, windowsHide:true }
+env.STUDYMATE_AI_PROVIDER = 'demo'
+env.STUDYMATE_AI_EMBEDDED_WORKER = '1'
 const run = (...args) => execFileSync(py, args, opts).toString().trim()
 const socket = tcpServer().listen(0, '127.0.0.1')
 await once(socket, 'listening')
@@ -48,6 +50,7 @@ with Session(engine) as db, db.begin():
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', e=>errors.push(e.message))
+  page.on('response', r=>{ if (r.status()>=500) errors.push(new URL(r.url()).pathname) })
   page.setDefaultTimeout(8000)
   let declineFirstPlan = true
   let declineFirstUpload = true
@@ -136,6 +139,36 @@ with Session(engine) as db, db.begin():
   await see('Calculus')
   await see('没有可用题目')
   await shot('source')
+  await button('AI 辅导').click()
+  await button('同意并开启 AI 辅导').click()
+  await page.getByLabel('问题或知识点').fill('这份讲义的主题是什么？')
+  await button('提交问题').click()
+  await button('有帮助').click()
+  await see('已记录评价')
+  await button('加入个人题库').click()
+  await button('个人题库 · 1').click()
+  await page.getByLabel('我的答案').fill('Calculus')
+  await button('查看参考答案').click()
+  await see('Calculus')
+  await button('notes.pdf · 第 1 页').click()
+  await page.locator('.excerpt').waitFor()
+  await button('返回提问').click()
+  await button('生成简答题').click()
+  await button('生成一道题').click()
+  await see('请概括这段资料')
+  await button('加入个人题库').click()
+  await button('个人题库 · 2').waitFor()
+  await button('课程资料').click()
+  await button('AI 辅导').click()
+  await button('个人题库 · 2').waitFor()
+  await see('请概括这段资料')
+  await page.setViewportSize({width:390,height:844})
+  await shot('ai-mobile')
+  await button('答案有误').click()
+  await button('个人题库 · 1').waitFor()
+  await button('撤回 AI 授权').click()
+  await button('个人题库 · 0').waitFor()
+  await page.setViewportSize({width:1280,height:900})
   await button('返回我的课程').click()
   const math = page.locator('li.course-row').filter({hasText:'高等数学'})
   await math.getByText('加入课程').click()
