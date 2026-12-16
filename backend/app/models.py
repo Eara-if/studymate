@@ -258,8 +258,16 @@ class Contribution(Base):
     created_at = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class QuestionCheck(Base):
+    __tablename__ = "question_checks"
+    post_id = mapped_column(ForeignKey("discussion_posts.id"), primary_key=True)
+    reviewer_id = mapped_column(ForeignKey("accounts.user_id"), primary_key=True)
+    checked_at = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class FeedbackFlag(Base):
     __tablename__ = "discussion_flags"
+    reason = mapped_column(String(300))
     resolved = mapped_column(Boolean, nullable=False, server_default=false())
     post_id = mapped_column(ForeignKey("discussion_posts.id"), primary_key=True)
     user_id = mapped_column(ForeignKey("users.id"), primary_key=True)

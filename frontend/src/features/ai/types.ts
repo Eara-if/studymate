@@ -12,6 +12,7 @@ export interface Card {
   jobId:string
   question?:string
   stem?:string
+  type?:string
   text?:string
   options?:string[]
   answerOrPoints?:boolean|string|string[]

@@ -12,6 +12,7 @@ from ..access import CurrentUser, DB
 from ..models import (Circle, CircleMember, CommunityFile, CommunityProfile, CommunityReview, CommunityReviewer,
                       Contribution, Course, Discussion, Enrollment, FeedbackFlag, User)
 from .resources import parse_upload, snapshot
+from .questions import prepare_card, public_card, public_visible
 
 router = APIRouter(prefix="/api/community", tags=["community"])
 
@@ -102,17 +103,32 @@ def manages(db, user, cid):
     return bool(circle and circle.owner_id == user and is_member(db, user, cid))
 
 
-def render_posts(db, rows, user):
+def render_posts(db, rows, user, *, reviewing=False):
     courses = dict(db.execute(select(Course.id, Course.title).where(Course.owner_id.is_(None))).all())
     files = {}
+    reports = {}
+    disputed = set()
+    if rows:
+        disputed = set(db.scalars(pending_flags().where(FeedbackFlag.post_id.in_([r.id for r in rows]))))
+    if reviewing and rows:
+        for flag in db.scalars(select(FeedbackFlag).where(FeedbackFlag.resolved.is_(False),
+                FeedbackFlag.post_id.in_([r.id for r in rows]))):
+            reports.setdefault(flag.post_id, []).append(flag.reason or "内容举报")
     if rows:
         for file in db.scalars(select(CommunityFile).where(
                 CommunityFile.post_id.in_([row.id for row in rows])).order_by(CommunityFile.path)):
             files.setdefault(file.post_id, []).append({"id": file.id, "path": file.path, "size": file.size})
+    def details(item):
+        info = item.details
+        if not reviewing and item.id in disputed and info and info.get("card"):
+            return {**info, "card": {"origin": info["card"]["origin"]}}
+        return info
+
     return [
         {"id": item.id, "parentId": item.parent_id, "own": item.user_id == user,
          "nickname": item.nickname, "text": item.text, "status": item.status,
-         "title": item.title, "circleId": item.circle_id, "details": item.details,
+         "title": item.title, "circleId": item.circle_id, "details": details(item),
+         "reports": reports.get(item.id, []), "disputed": item.id in disputed,
          "courseId": item.course_id, "course": courses.get(item.course_id),
          "files": files.get(item.id, []), "createdAt": item.created_at,
          "reason": item.review_reason if item.user_id == user else None}
@@ -158,6 +174,17 @@ def save(body: Preferences, db: DB, user: CurrentUser):
     return {"saved": True}
 
 
+@router.get("/my-circle-posts")
+def contributions(db: DB, user: CurrentUser):
+    # Even after a member leaves, they can retract their own contributions.
+    profile_for(db, user)
+    rows = db.scalars(select(Discussion).where(
+        Discussion.user_id == user, Discussion.circle_id.is_not(None),
+        Discussion.status != "withdrawn").order_by(Discussion.created_at.desc())).all()
+    return [{"id": r.id, "title": r.title or "我的评论", "status": r.status,
+             "reason": r.review_reason} for r in rows]
+
+
 @router.post("/posts", status_code=201)
 def post(body: Note, db: DB, user: CurrentUser):
     profile = profile_for(db, user, write=True)
@@ -197,13 +224,19 @@ def remove(post_id: str, db: DB, user: CurrentUser):
     return {"withdrawn": True}
 
 
+class Report(BaseModel):
+    reason: str = Field(default="", max_length=300, pattern=r"^[^\x00]*$")
+
+
 @router.post("/posts/{post_id}/report")
-def report(post_id: str, db: DB, user: CurrentUser):
-    profile_for(db, user, write=True)
+def report(post_id: str, db: DB, user: CurrentUser, body: Report | None = None):
     item = db.get(Discussion, post_id, with_for_update=True)
-    if not can_read(db, user, item) or item.user_id == user:
+    nominated = public_card(item) and db.get(CommunityReviewer, user)
+    if not nominated:
+        profile_for(db, user)
+    if not item or item.user_id == user or not (nominated or can_read(db, user, item) or public_visible(db, user, item)):
         raise HTTPException(404, "未找到可举报的内容。")
-    db.merge(FeedbackFlag(post_id=post_id, user_id=user))
+    db.merge(FeedbackFlag(post_id=post_id, user_id=user, reason=body.reason if body else None, resolved=False))
     db.commit()
     return {"hidden": True}
 
@@ -256,13 +289,15 @@ def save_resource(db, user, manifest, uploads):
     if (used or 0) + size > 50 * 1024 * 1024:
         raise HTTPException(413, "个人共享空间为 50 MB，请先撤回不再需要的分享。")
     post_id = uuid4().hex
+    card = prepare_card(db, user, manifest, selected_courses(user)) if manifest.stem else None
     db.add(Discussion(id=post_id, user_id=user, submission_id=manifest.submissionId,
                       title=manifest.title.strip(), text=manifest.description.strip(),
                       nickname=profile.nickname, licensed=True, course_id=manifest.courseId,
                       circle_id=cid, details={"category": manifest.category, "tags": manifest.tags,
-                          "allowImport": manifest.allowImport, "allowAI": manifest.allowImport and manifest.allowAI
+                          "allowImport": manifest.allowImport, "allowAI": manifest.allowImport and manifest.allowAI,
+                          "card": card
                       } if cid else None,
-                      fingerprint=fingerprint, status="submitted" if files else "published",
+                      fingerprint=fingerprint, status="submitted" if files or card else "published",
                       created_at=datetime.now(timezone.utc)))
     db.flush()
     for file in files:
@@ -325,7 +360,7 @@ def queue(db: DB, user: CurrentUser, circleId: str | None = None):
     if circleId:
         query = query.where(Discussion.circle_id == circleId)
     rows = db.scalars(query.order_by(Discussion.created_at)).all()
-    return render_posts(db, rows, user)
+    return render_posts(db, rows, user, reviewing=True)
 
 
 @router.post("/reviews/{post_id}")

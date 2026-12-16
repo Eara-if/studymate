@@ -28,6 +28,11 @@ class Manifest(BaseModel):
     tags: Tags = Field(default_factory=list)
     allowImport: bool = False
     allowAI: bool = False
+    stem: str = Field(default="", max_length=2000)
+    answer: str = Field(default="", max_length=5000)
+    jobId: str | None = Field(default=None, max_length=64)
+    itemId: str | None = Field(default=None, max_length=64)
+    publicCourseId: str | None = Field(default=None, max_length=64)
     title: str = Field(min_length=1, max_length=100)
     description: str = Field(default="", max_length=600)
     licensed: bool
@@ -55,10 +60,15 @@ async def parse_upload(request):
             count = len(files) + len(manifest.versions)
             if bool(manifest.courseId) == bool(manifest.circleId) or count > LIMIT:
                 raise ValueError()
-            if not count and (not manifest.circleId or not manifest.description.strip()):
+            if not count and (not manifest.circleId or not (manifest.description.strip() or manifest.stem.strip())):
                 raise ValueError()
+            if manifest.stem or manifest.answer or manifest.jobId or manifest.itemId or manifest.publicCourseId:
+                if (not manifest.circleId or manifest.category != "题库分享" or not manifest.stem.strip()
+                        or not manifest.answer.strip() or bool(manifest.jobId) != bool(manifest.itemId)):
+                    raise ValueError()
             fields = [manifest.title, manifest.description, manifest.courseId or "", manifest.circleId or "", manifest.submissionId,
-                      *manifest.paths, *manifest.versions]
+                      manifest.stem, manifest.answer, manifest.jobId or "", manifest.itemId or "",
+                      manifest.publicCourseId or "", *manifest.paths, *manifest.versions]
             if not manifest.title.strip() or any("\x00" in value for value in fields):
                 raise ValueError()
             if not manifest.licensed:

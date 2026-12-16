@@ -223,7 +223,8 @@ def feed(cid: str, db: DB, user: CurrentUser, q: str = Query("", max_length=80),
     for row in rows:
         if row.id in flags or row.parent_id or (category and row.details.get("category") != category):
             continue
-        score = relevance(query, row.title, row.details["tags"], row.text)
+        question = (row.details.get("card") or {}).get("stem", "")
+        score = relevance(query, row.title, row.details["tags"], row.text+" "+question)
         if not query or score:
             roots.append((score, row))
     visible = {r.id for _, r in roots if r.status == "published"}
