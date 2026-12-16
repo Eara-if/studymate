@@ -1,14 +1,20 @@
 """Run the AI worker independently of the API process."""
 import argparse
+import asyncio
+from contextlib import asynccontextmanager
+import logging
+import os
 from datetime import datetime, timezone
 from time import sleep
 from typing import Callable
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db import engine
+from .models import AiJob
 from .provider import OutcomeUnknown, Provider, RejectedRequest, get_provider
-from .service import authorize_send, claim, publish, reconcile, record_failure, record_reply
+from .service import authorize_send, claim, publish, reconcile, record_failure, record_reply, utc
 
 
 def now_utc() -> datetime:
@@ -36,6 +42,49 @@ def process_one(bind, provider: Provider | None, clock: Callable[[], datetime] =
         if record_reply(db, lease, invocation, reply, provider, clock()):
             publish(db, lease, clock())
     return True
+
+
+def drain(provider):
+    while process_one(engine, provider):
+        pass
+    with Session(engine) as db:
+        expiry = db.scalar(select(func.min(AiJob.leased_until)).where(
+            AiJob.status.in_(("running", "validating"))))
+    return max(1, (utc(expiry) - now_utc()).total_seconds()) if expiry else None
+
+
+async def run_embedded(provider, wake):
+    # A single Railway process can sleep between submissions without keeping Neon active.
+    while True:
+        wake.clear()
+        try:
+            delay = await asyncio.to_thread(drain, provider)
+            await asyncio.wait_for(wake.wait(), timeout=delay)
+        except asyncio.TimeoutError:
+            continue
+        except Exception:
+            # Never log a prompt, database parameters or provider headers.
+            logging.warning("AI worker interrupted, retrying after backoff")
+            await asyncio.sleep(5)
+
+
+@asynccontextmanager
+async def lifespan(app):
+    task = None
+    if os.getenv("STUDYMATE_AI_EMBEDDED_WORKER") == "1":
+        provider = get_provider()
+        if provider:
+            wake = asyncio.Event()
+            loop = asyncio.get_running_loop()
+            app.state.notify_ai = lambda: loop.call_soon_threadsafe(wake.set)
+            task = asyncio.create_task(run_embedded(provider, wake))
+    try:
+        yield
+    finally:
+        if task:
+            del app.state.notify_ai
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
 
 def main():

@@ -1,6 +1,6 @@
 # SM-06 受控 AI 任务
 
-本模块从当前学生可访问的资料版本提取片段，按 IF02 异步生成出题、解释、笔记或点评候选。带来源的候选只在所属任务里展示，初始核对状态为 `aiUnverified`。
+本模块从当前学生可访问的资料版本提取片段，按 IF02 异步生成出题、解释、笔记或点评候选。个人课程支持资料问答、生成简答题和主动收藏为私人参考练习，初始核对状态为 `aiUnverified`。见[接入说明](../../../docs/ai-study.md)。
 
 ## 本地联调
 
@@ -19,7 +19,7 @@ $env:STUDYMATE_AI_PROVIDER = "demo"
 .\.venv\Scripts\python.exe -m app.ai.worker
 ```
 
-1. 查询 `GET /api/ai/consents/disclosure`。确认告知内容后，用 `POST /api/ai/consents` 提交 `{"accepted":true,"disclosureVersion":1}`，取得 `consentId` 和 `version`。
+1. 查询 `GET /api/ai/consents/disclosure`。确认告知内容后，用 `POST /api/ai/consents` 提交 `{"accepted":true,"disclosureVersion":2}`，取得 `consentId` 和 `version`。告知版本变更后需要重新同意。
 2. 在 Swagger 调用 `POST /api/ai/jobs`。示例中的 ID 用当前课程、资料列表和同意接口的真实值替换。
 
 ```json

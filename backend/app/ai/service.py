@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+import os
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from uuid import uuid4
@@ -8,7 +9,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from ..access import accessible_course
-from ..models import User
+from ..models import Account, User
 from .budget import close_reservation, day_bounds, month_of, reserve
 from .candidates import validate_reply
 from .models import AiConsent, AiJob, ConsentResult, DISCLOSURE_VERSION, JobInput, JobResult
@@ -86,12 +87,22 @@ def stop_unsent(db: Session, job: AiJob, reason: str, *, status: str = "blocked"
     job.status, job.reason, job.leased_until = status, reason, None
 
 
+def trial_allowed(db, user, provider):
+    name = os.getenv("STUDYMATE_AI_TRIAL_USERNAME")
+    if not provider or provider.name != "DeepSeek" or name is None:
+        return True
+    account = db.get(Account, user)
+    return bool(name.strip() and account and account.username == name.strip().lower())
+
+
 def queue_job(db: Session, user: str, request: JobInput, provider: Provider | None, now: datetime) -> str:
-    payload = request.model_dump(mode="json")
+    payload = request.model_dump(mode="json", exclude={"question"} if request.question is None else set())
     request_hash = digest_json(payload)
     with write(db):
         db.get(User, user, with_for_update=True)
         accessible_course(db, user, request.course_id)
+        if not trial_allowed(db, user, provider):
+            raise HTTPException(403, "AI 功能正在限定账号试用。")
         existing = db.scalar(select(AiJob).where(AiJob.user_id == user, AiJob.purpose == request.purpose,
                                                   AiJob.submission_id == request.submission_id))
         if existing:
@@ -227,7 +238,7 @@ def authorize_send(db: Session, lease: Lease, provider: Provider | None, now: da
         if restriction:
             stop_unsent(db, job, restriction, status="cancelled")
             return None
-        if provider is None or job.provider != provider_identity(provider):
+        if provider is None or job.provider != provider_identity(provider) or not trial_allowed(db, lease.user_id, provider):
             stop_unsent(db, job, "providerUnavailable")
             return None
 

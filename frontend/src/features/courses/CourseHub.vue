@@ -4,13 +4,14 @@ import Icon from '../../Icon.vue'
 import SubjectArt from './SubjectArt.vue'
 import { api, explain } from '../../api'
 import MaterialImporter from '../materials/MaterialImporter.vue'
+import AiTutor from '../ai/AiTutor.vue'
 import PracticeRunner from '../practice/PracticeRunner.vue'
 import PlanningPage from '../planning/PlanningPage.vue'
 import WeekRecord from './WeekRecord.vue'
 import ReviewQueue from '../review/ReviewQueue.vue'
 
 type Course = { courseId: string; title: string; personal: boolean; selected: boolean }
-type Section = 'content' | 'planning' | 'review' | 'week'
+type Section = 'content' | 'planning' | 'review' | 'week' | 'ai'
 defineProps<{ userId: string; practiceCount:number }>()
 const topics: Record<string, string[]> = {
   'sample-course': ['函数与极限', '导数与微分', '不定积分'],
@@ -109,6 +110,11 @@ function remove(c: Course) {
         >
           <Icon name="book"/>{{ !activeCourse.personal ? '课程内容' : '课程资料' }}
         </button>
+        <button v-if="activeCourse.personal" class="workspace-tab"
+          :class="{ 'workspace-tab--current': activeSection === 'ai' }"
+          :aria-current="activeSection === 'ai' ? 'page' : undefined" @click="openSection('ai')">
+          <Icon name="pencil"/>AI 辅导
+        </button>
         <button
           type="button"
           class="workspace-tab"
@@ -133,6 +139,8 @@ function remove(c: Course) {
         </button>
       </nav>
 
+      <AiTutor v-if="activeSection==='ai' && activeCourse.personal" :key="activeCourse.courseId"
+        :course-id="activeCourse.courseId" @materials="openSection('content')"/>
       <WeekRecord v-if="activeSection === 'week'" :key="activeCourse.courseId" :course-id="activeCourse.courseId"
         @report="id => openSection('planning', id)" @planning="openSection('planning')" @review="openSection('review')"/>
       <KeepAlive>

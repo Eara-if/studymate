@@ -14,7 +14,7 @@ Status = Literal["queued", "running", "validating", "succeeded", "failed", "bloc
 UsageStatus = Literal["reserved", "settled", "unknown", "released"]
 TYPE_NAMES = {"single": "single", "multiple": "multiple", "fill": "fill",
               "true_false": "trueFalse", "short": "short"}
-DISCLOSURE_VERSION = 1
+DISCLOSURE_VERSION = 2
 
 
 class Schema(BaseModel):
@@ -23,7 +23,7 @@ class Schema(BaseModel):
 
 class ConsentInput(Schema):
     accepted: Literal[True]
-    disclosure_version: Literal[1]
+    disclosure_version: Literal[2]
 
 
 class ConsentResult(Schema):
@@ -41,6 +41,7 @@ class TypeCounts(Schema):
 
 
 class JobInput(Schema):
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=800)] | None = None
     course_id: Identifier
     purpose: Purpose
     material_version_ids: list[Identifier] = Field(min_length=1, max_length=20)
@@ -53,6 +54,9 @@ class JobInput(Schema):
 
     @model_validator(mode="after")
     def validate_request(self):
+        if self.question and (self.purpose not in ("questionGeneration", "explanation")
+                              or "\x00" in self.question):
+            raise ValueError("Invalid question")
         if len(set(self.material_version_ids)) != len(self.material_version_ids):
             raise ValueError("materialVersionIds must be unique")
         if len(set(self.knowledge_point_ids)) != len(self.knowledge_point_ids):
@@ -169,3 +173,12 @@ class AiJob(Base):
     invocation_id = mapped_column(String(64), unique=True)
     lease_version = mapped_column(Integer, nullable=False, default=0)
     leased_until = mapped_column(DateTime(timezone=True))
+
+
+class StudyMark(Base):
+    """A private reference only. Never copy answers into the shared course bank."""
+    __tablename__ = "ai_study_marks"
+    job_id = mapped_column(ForeignKey("ai_jobs.id"), primary_key=True)
+    item_id = mapped_column(String(64), primary_key=True)
+    feedback = mapped_column(String(16))
+    saved_at = mapped_column(DateTime(timezone=True))
