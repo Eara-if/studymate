@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, select, func, update
 
 from ..access import CurrentUser, DB
-from ..models import (CommunityFile, CommunityProfile, CommunityReview, CommunityReviewer,
+from ..models import (Circle, CircleMember, CommunityFile, CommunityProfile, CommunityReview, CommunityReviewer,
                       Contribution, Course, Discussion, Enrollment, FeedbackFlag, User)
 from .resources import parse_upload, snapshot
 
@@ -48,7 +48,7 @@ def record(db, item, delta):
 
 
 def withdraw(db, item):
-    if item.status == "published" and not item.parent_id:
+    if item.status == "published" and not item.parent_id and db.get(Contribution, (item.id, 1)):
         record(db, item, -1)
     item.status = "withdrawn"
     db.execute(delete(CommunityFile).where(CommunityFile.post_id == item.id))
@@ -82,7 +82,24 @@ def can_read(db, user, item):
         return False
     if item.course_id and not db.scalar(selected_courses(user).where(Course.id == item.course_id)):
         return False
+    if item.circle_id and not is_member(db, user, item.circle_id):
+        return False
     return not item.parent_id or can_read(db, user, db.get(Discussion, item.parent_id))
+
+
+def is_member(db, user, circle_id):
+    member = db.get(CircleMember, (circle_id, user))
+    if not member or member.status != "active":
+        return False
+    group = db.get(Circle, circle_id)
+    return bool(group and db.get(CommunityProfile, group.owner_id).enabled)
+
+
+def manages(db, user, cid):
+    if not cid:
+        return False
+    circle = db.get(Circle, cid)
+    return bool(circle and circle.owner_id == user and is_member(db, user, cid))
 
 
 def render_posts(db, rows, user):
@@ -95,7 +112,8 @@ def render_posts(db, rows, user):
     return [
         {"id": item.id, "parentId": item.parent_id, "own": item.user_id == user,
          "nickname": item.nickname, "text": item.text, "status": item.status,
-         "title": item.title, "courseId": item.course_id, "course": courses.get(item.course_id),
+         "title": item.title, "circleId": item.circle_id, "details": item.details,
+         "courseId": item.course_id, "course": courses.get(item.course_id),
          "files": files.get(item.id, []), "createdAt": item.created_at,
          "reason": item.review_reason if item.user_id == user else None}
         for item in rows
@@ -110,6 +128,7 @@ def dashboard(db: DB, user: CurrentUser):
         return {"enabled": False, "posts": [], "canReview": reviewer}
     flags = set(db.scalars(select(FeedbackFlag.post_id).where(FeedbackFlag.user_id == user)))
     rows = db.scalars(select(Discussion).where(
+        Discussion.circle_id.is_(None),
         (Discussion.user_id == user) | ((Discussion.status == "published") &
         (Discussion.course_id.is_(None) | Discussion.course_id.in_(selected_courses(user))))
     ).order_by(Discussion.created_at.desc())).all()
@@ -159,6 +178,7 @@ def post(body: Note, db: DB, user: CurrentUser):
     item = Discussion(id=uuid4().hex, user_id=user, submission_id=body.submissionId,
                       text=body.text, nickname=profile.nickname, parent_id=body.parentId,
                       course_id=parent.course_id if body.parentId else None,
+                      circle_id=parent.circle_id if body.parentId else None,
                       licensed=body.licensed, created_at=datetime.now(timezone.utc),
                       status="published" if body.parentId else "submitted")
     db.add(item)
@@ -192,6 +212,8 @@ def report(post_id: str, db: DB, user: CurrentUser):
 def exit_community(db: DB, user: CurrentUser, keep: bool = False):
     profile = profile_for(db, user, write=True)
     profile.enabled = profile.share = profile.comment = profile.ranking = False
+    db.execute(update(CircleMember).where(CircleMember.user_id == user, CircleMember.status == "active",
+        ~CircleMember.circle_id.in_(select(Circle.id).where(Circle.owner_id == user))).values(status="left"))
     for item in db.scalars(select(Discussion).where(Discussion.user_id == user).with_for_update()):
         if not keep or item.status == "submitted":
             withdraw(db, item)
@@ -209,10 +231,19 @@ async def share(request: Request, db: DB, user: CurrentUser):
 
 
 def save_resource(db, user, manifest, uploads):
-    if not db.scalar(selected_courses(user).where(Course.id == manifest.courseId)):
+    cid = manifest.circleId
+    if cid and not is_member(db, user, cid):
+        raise HTTPException(403, "请先加入学习圈。")
+    if not cid and not db.scalar(selected_courses(user).where(Course.id == manifest.courseId)):
         raise HTTPException(403, "请选择已加入的公共课程。")
     files, fingerprint, size = snapshot(db, user, manifest, uploads)
     profile = profile_for(db, user, write=True)
+    if cid:
+        member = db.get(CircleMember, (cid, user), populate_existing=True, with_for_update=True)
+        if not member or member.status != "active":
+            raise HTTPException(403, "成员资格已失效。")
+        if manifest.category == "PPT分享" and not any(f.path.lower().endswith(".pptx") for f in files):
+            raise HTTPException(422, "PPT 分享须附上 PPTX。")
     if not profile.share:
         raise HTTPException(403, "分享授权已关闭。")
     previous = db.scalar(select(Discussion).where(
@@ -228,7 +259,9 @@ def save_resource(db, user, manifest, uploads):
     db.add(Discussion(id=post_id, user_id=user, submission_id=manifest.submissionId,
                       title=manifest.title.strip(), text=manifest.description.strip(),
                       nickname=profile.nickname, licensed=True, course_id=manifest.courseId,
-                      fingerprint=fingerprint, status="submitted", created_at=datetime.now(timezone.utc)))
+                      circle_id=cid, details={"category": manifest.category, "tags": manifest.tags} if cid else None,
+                      fingerprint=fingerprint, status="submitted" if files else "published",
+                      created_at=datetime.now(timezone.utc)))
     db.flush()
     for file in files:
         file.post_id = post_id
@@ -250,10 +283,12 @@ def download(file_id: str, db: DB, user: CurrentUser):
     item = db.get(Discussion, file.post_id)
     if item.status not in ("submitted", "published"):
         raise missing
-    reviewing = db.get(CommunityReviewer, user) and (
+    reviewing = (db.get(CommunityReviewer, user) or manages(db, user, item.circle_id)) and (
         item.status == "submitted" or db.scalar(pending_flags().where(FeedbackFlag.post_id == item.id)))
     if not reviewing:
         profile_for(db, user)
+        if item.circle_id and not is_member(db, user, item.circle_id):
+            raise missing
         if item.user_id != user and not can_read(db, user, item):
             raise missing
     name = quote(file.path.rsplit("/", 1)[-1], safe="")
@@ -281,16 +316,21 @@ def review_query():
 
 
 @router.get("/reviews")
-def queue(db: DB, user: CurrentUser):
-    require_reviewer(db, user)
-    rows = db.scalars(review_query().order_by(Discussion.created_at)).all()
+def queue(db: DB, user: CurrentUser, circleId: str | None = None):
+    query = review_query()
+    if not manages(db, user, circleId):
+        require_reviewer(db, user)
+    if circleId:
+        query = query.where(Discussion.circle_id == circleId)
+    rows = db.scalars(query.order_by(Discussion.created_at)).all()
     return render_posts(db, rows, user)
 
 
 @router.post("/reviews/{post_id}")
 def review(post_id: str, body: Decision, db: DB, user: CurrentUser):
-    require_reviewer(db, user)
     item = db.get(Discussion, post_id, with_for_update=True)
+    if not item or not manages(db, user, item.circle_id):
+        require_reviewer(db, user)
     if not item or not db.scalar(review_query().where(Discussion.id == post_id)):
         raise HTTPException(409, "这条记录已处理，请刷新。")
     if item.user_id == user:
@@ -305,7 +345,12 @@ def review(post_id: str, body: Decision, db: DB, user: CurrentUser):
         if decision != "approve":
             item.review_reason = reason
     db.execute(update(FeedbackFlag).where(FeedbackFlag.post_id == post_id).values(resolved=True))
-    db.add(CommunityReview(id=uuid4().hex, post_id=post_id, reviewer_id=user,
-                           decision=decision, reason=reason, created_at=datetime.now(timezone.utc)))
+    if item.circle_id and not db.get(CommunityReviewer, user):
+        from ..models import CircleDecision
+        audit = CircleDecision
+    else:
+        audit = CommunityReview
+    db.add(audit(id=uuid4().hex, post_id=post_id, reviewer_id=user,
+                 decision=decision, reason=reason, created_at=datetime.now(timezone.utc)))
     db.commit()
     return {"saved": True}

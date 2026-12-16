@@ -1,10 +1,11 @@
 """Bounded, all-or-nothing snapshots. Never serve a private material URL."""
 from hashlib import sha256
+from typing import Annotated, Literal
 import unicodedata
 from uuid import uuid4
 
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import select
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
@@ -14,12 +15,17 @@ from ..materials.parse import MAX_BYTES, MAX_PAGES, MAX_SLIDES
 from ..models import CommunityFile, Course, Material, MaterialVersion
 
 LIMIT = 10
+Tag = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=24, pattern=r"^[^#\s,，\x00]+$")]
+Tags = Annotated[list[Tag], Field(max_length=6)]
 
 
 class Manifest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     submissionId: str = Field(min_length=1, max_length=64)
-    courseId: str = Field(min_length=1, max_length=64)
+    courseId: str | None = Field(default=None, min_length=1, max_length=64)
+    circleId: str | None = Field(default=None, min_length=1, max_length=32)
+    category: Literal["问题求助", "笔记分享", "题库分享", "教材分享", "PPT分享", "经验交流"] = "笔记分享"
+    tags: Tags = Field(default_factory=list)
     title: str = Field(min_length=1, max_length=100)
     description: str = Field(default="", max_length=600)
     licensed: bool
@@ -44,9 +50,12 @@ async def parse_upload(request):
             files = form.getlist("files")
             if len(files) != len(manifest.paths) or not all(isinstance(f, UploadFile) for f in files):
                 raise ValueError()
-            if not 1 <= len(files) + len(manifest.versions) <= LIMIT:
+            count = len(files) + len(manifest.versions)
+            if bool(manifest.courseId) == bool(manifest.circleId) or count > LIMIT:
                 raise ValueError()
-            fields = [manifest.title, manifest.description, manifest.courseId, manifest.submissionId,
+            if not count and (not manifest.circleId or not manifest.description.strip()):
+                raise ValueError()
+            fields = [manifest.title, manifest.description, manifest.courseId or "", manifest.circleId or "", manifest.submissionId,
                       *manifest.paths, *manifest.versions]
             if not manifest.title.strip() or any("\x00" in value for value in fields):
                 raise ValueError()
@@ -58,7 +67,7 @@ async def parse_upload(request):
     except MultiPartException as exc:
         raise HTTPException(413, "最多 10 份文件，合计不超过 20 MB。") from exc
     except ValueError as exc:
-        raise HTTPException(422, "请检查资料标题和文件清单，限 1 至 10 份。") from exc
+        raise HTTPException(422, "请检查标题、标签、正文或附件清单。") from exc
 
 
 def snapshot(db, user, manifest, uploads):
