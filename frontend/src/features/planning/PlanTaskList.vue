@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 
 import { KIND_LABEL, minutesLabel, weekdayOf } from './format'
 import type { PlanTask, UncoveredTask } from './types'
@@ -10,6 +10,7 @@ const props = defineProps<{
   title?: string
 }>()
 
+const titleId = useId()
 const grouped = computed(() => {
   const groups: { date: string; tasks: PlanTask[] }[] = []
   const ordered = props.tasks
@@ -36,8 +37,8 @@ const totalMinutes = computed(() =>
 </script>
 
 <template>
-  <section class="task-list" aria-labelledby="task-list-title">
-    <h3 id="task-list-title">
+  <section class="task-list" :aria-labelledby="titleId">
+    <h3 :id="titleId">
       {{ title ?? '本周任务' }}
       <span class="summary">
         共 {{ tasks.length }} 项 · {{ minutesLabel(totalMinutes) }}
@@ -65,9 +66,9 @@ const totalMinutes = computed(() =>
         <tbody>
           <tr v-for="task in group.tasks" :key="task.taskId">
             <td class="time">{{ task.start }}–{{ task.end }}</td>
-            <td>{{ KIND_LABEL[task.kind] }}</td>
-            <td>{{ task.topic }}</td>
-            <td>{{ minutesLabel(task.estimatedMinutes) }}</td>
+            <td class="kind">{{ KIND_LABEL[task.kind] }}</td>
+            <td class="topic">{{ task.topic }}</td>
+            <td class="duration">{{ minutesLabel(task.estimatedMinutes) }}</td>
             <td class="reason">
               {{ task.reason }}
               <span v-if="task.originalDueDate" class="due">
@@ -177,5 +178,30 @@ th {
 .uncovered .kind {
   margin-inline-start: 0.35rem;
   color: var(--color-muted);
+}
+
+@media (max-width: 640px) {
+  table, tbody { display: block; }
+  thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  tbody tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.3rem 0.5rem;
+    padding-block: 0.75rem;
+    border-top: 1px solid var(--color-rule);
+  }
+  tbody tr:last-child { padding-bottom: 0; }
+  td { border: 0; padding: 0; }
+  .time { font-weight: 650; color: var(--color-accent); }
+  .duration { grid-area: 1 / 2; color: var(--color-muted); }
+  .topic { grid-area: 2 / 1; font-weight: 650; }
+  .kind { grid-area: 2 / 2; font-size: 0.82rem; text-align: end; }
+  .reason { grid-column: 1 / -1; font-size: 0.82rem; }
 }
 </style>

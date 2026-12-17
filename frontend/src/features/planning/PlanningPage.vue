@@ -19,7 +19,7 @@ import {
   parseISODate,
   toISODate,
   toMinutes,
-  weekdayOf,
+  WEEKDAYS,
 } from './format'
 import type {
   ActivePlan,
@@ -64,7 +64,7 @@ watch(minutes,(n,_,cancel)=>{
   },200)
   cancel(()=>{ live=false; clearTimeout(timer) })
 },{immediate:true})
-const targetScoreText = ref('')
+const targetScore = ref<number | ''>('')
 const availability = ref<AvailabilityWindow[]>([])
 const reviewDemands = ref<ReviewDemand[]>([])
 const contentItems = ref<ContentItem[]>([])
@@ -77,8 +77,11 @@ const busy = ref(false)
 const status = ref<{ tone: 'info' | 'success' | 'error'; message: string } | null>(null)
 
 const edited = ref(false)
-watch([weekStart, examDate, scopeText, minutes, targetScoreText, availability, reviewDemands, contentItems],
-  ()=>{ if (draft.value?.status==='draft') edited.value = true }, {deep:true})
+watch([weekStart, examDate, scopeText, budgetHours, extraMinutes, targetScore, availability, reviewDemands, contentItems],
+  () => {
+    if (draft.value?.status === 'draft') edited.value = true
+    status.value = null
+  }, { deep: true })
 const canConfirm = computed(
   () => draft.value !== null && draft.value.status === 'draft' && !busy.value && !edited.value,
 )
@@ -94,19 +97,12 @@ function setStatus(tone: 'info' | 'success' | 'error', message: string) {
   status.value = { tone, message }
 }
 
-function parsedTargetScore(): number | null {
-  const text = targetScoreText.value.trim()
-  if (text === '') return null
-  const value = Number(text)
-  return Number.isFinite(value) ? value : null
-}
-
 function buildGoal(): PlanGoal {
   return {
     examDate: examDate.value,
     scope: scopeItems.value,
     weeklyBudgetMinutes: minutes.value,
-    targetScore: parsedTargetScore(),
+    targetScore: targetScore.value === '' ? null : targetScore.value,
     availability: availability.value,
   }
 }
@@ -115,19 +111,25 @@ function validate(): string | null {
   if (!weekStart.value) return '请选择计划周的周一。'
   if (!examDate.value) return '请填写考核日期。'
   if (examDate.value < toISODate(new Date())) return '考核日期不能早于今天。'
+  if (examDate.value < weekStart.value) return '考核日期不能早于计划周的周一。'
+  const lastExamDate = parseISODate(weekStart.value)
+  lastExamDate.setDate(lastExamDate.getDate() + 365)
+  if (examDate.value > toISODate(lastExamDate)) return '考核日期须在计划周开始后的 365 天内。'
   if (scopeItems.value.length === 0) return '请至少填写一项学习范围。'
+  if (new Set(scopeItems.value).size !== scopeItems.value.length) return '学习范围有重复项，请合并后再生成。'
   if (!Number.isInteger(budgetHours.value) || !Number.isInteger(extraMinutes.value) ||
       extraMinutes.value<0 || extraMinutes.value>59 || minutes.value<30 || minutes.value>10080) {
     return '请填写整小时及 0–59 分钟，每周合计 30 至 10080 分钟。'
   }
   if (props.reportId && !suggestion.value) return '请先等待周报建议加载。'
-  const score = parsedTargetScore()
-  if (score !== null && (score < 0 || score > 100)) {
-    return '目标成绩需要介于 0 与 100 之间。'
+  const score = targetScore.value
+  if (score !== '' && (!Number.isInteger(score) || score < 0 || score > 100)) {
+    return '目标成绩请填写 0 到 100 的整数，也可以留空。'
   }
   for (const window of availability.value) {
+    if (!window.start || !window.end) return `请补全${WEEKDAYS[window.weekday]}的开始和结束时间。`
     if (toMinutes(window.end) <= toMinutes(window.start)) {
-      return `${weekdayOf(weekStart.value)} 的 ${window.start}-${window.end} 结束时间必须晚于开始时间。`
+      return `${WEEKDAYS[window.weekday]} 的 ${window.start}-${window.end} 结束时间必须晚于开始时间。`
     }
   }
   for (const demand of reviewDemands.value) {
@@ -136,6 +138,11 @@ function validate(): string | null {
   }
   for (const item of contentItems.value) {
     if (!item.topic.trim()) return '待补内容需要填写知识点名称。'
+  }
+  for (const { topic, estimatedMinutes } of [...reviewDemands.value, ...contentItems.value]) {
+    if (!Number.isInteger(estimatedMinutes) || estimatedMinutes < 15 || estimatedMinutes > 180) {
+      return `“${topic}”的预计分钟请填写 15 到 180 的整数。`
+    }
   }
   return null
 }
@@ -183,7 +190,7 @@ async function submitDraft() {
 }
 
 async function confirmPlan() {
-  if (!draft.value || busy.value) return
+  if (!draft.value || !canConfirm.value) return
   if (draft.value.weeklyBudgetMinutes > 6720 && !confirm('这份草案每周超过 112 小时，请确认已考虑休息时间。仍要启用吗？')) return
   busy.value = true
   try {
@@ -310,18 +317,6 @@ onMounted(loadActivePlan)
       </p>
     </header>
 
-    <p
-      v-if="status"
-      class="status"
-      :class="`status-${status.tone}`"
-      role="status"
-    >
-      <span class="status-tone">
-        {{ status.tone === 'success' ? '成功' : status.tone === 'error' ? '需要处理' : '提示' }}：
-      </span>
-      {{ status.message }}
-    </p>
-
     <form class="goal-form" novalidate @submit.prevent="submitDraft">
       <fieldset>
         <legend>学习目标</legend>
@@ -332,7 +327,7 @@ onMounted(loadActivePlan)
               v-model="weekStart"
               type="date"
               :disabled="busy || !!reportId"
-              @change="weekStart = mondayOf(parseISODate(weekStart))"
+              @change="weekStart && (weekStart = mondayOf(parseISODate(weekStart)))"
             />
           </label>
 
@@ -360,7 +355,7 @@ onMounted(loadActivePlan)
           <label class="field">
             <span>目标成绩（可选，0–100）</span>
             <input
-              v-model="targetScoreText"
+              v-model.number="targetScore"
               type="number"
               min="0"
               max="100"
@@ -420,13 +415,12 @@ onMounted(loadActivePlan)
             <label class="field">
               <span>预计分钟</span>
               <input
-                :value="demand.estimatedMinutes"
+                v-model.number="demand.estimatedMinutes"
                 type="number"
                 min="15"
                 max="180"
                 step="15"
                 :disabled="busy"
-                @input="patchReviewDemand(index, { estimatedMinutes: Number(($event.target as HTMLInputElement).value) })"
               />
             </label>
             <button
@@ -451,7 +445,7 @@ onMounted(loadActivePlan)
           可以补充前置知识、薄弱知识点或未学内容，系统会在复习之后装载。
         </p>
         <ol v-else class="rows">
-          <li v-for="(item, index) in contentItems" :key="`${item.topic}-${index}`" class="row">
+          <li v-for="(item, index) in contentItems" :key="index" class="row">
             <label class="field">
               <span>知识点</span>
               <input
@@ -480,13 +474,12 @@ onMounted(loadActivePlan)
             <label class="field">
               <span>预计分钟</span>
               <input
-                :value="item.estimatedMinutes"
+                v-model.number="item.estimatedMinutes"
                 type="number"
                 min="15"
                 max="180"
                 step="15"
                 :disabled="busy"
-                @input="patchContentItem(index, { estimatedMinutes: Number(($event.target as HTMLInputElement).value) })"
               />
             </label>
             <button
@@ -505,7 +498,17 @@ onMounted(loadActivePlan)
         </button>
       </fieldset>
 
-      <p class="budget-note" v-if="edited && draft?.status==='draft'" role="status">输入已修改，请重新生成草案后再确认。</p>
+      <p v-if="status" class="status" :class="`status-${status.tone}`"
+         :role="status.tone === 'error' ? 'alert' : 'status'">
+        <span class="status-tone">
+          {{ status.tone === 'success' ? '成功' : status.tone === 'error' ? '需要处理' : '提示' }}：
+        </span>
+        {{ status.message }}
+      </p>
+      <p v-else-if="edited && draft?.status === 'draft'" class="budget-note" role="status">
+        输入已修改，请重新生成草案后再确认。
+      </p>
+      <p v-else-if="!draft" class="hint">手动填写后，先点“生成草案”预览安排，再点“确认计划”使其生效。</p>
       <div class="actions">
         <button type="submit" class="button-primary" :disabled="busy">
           {{ draft && draft.status === 'draft' ? '重新生成草案' : '生成草案' }}
@@ -639,6 +642,7 @@ legend {
 
 .field {
   display: grid;
+  min-width: 0;
   gap: 0.3rem;
 }
 
@@ -654,6 +658,7 @@ legend {
 input,
 select,
 textarea {
+  min-width: 0;
   min-block-size: 2.5rem;
   padding: 0.5rem 0.6rem;
   border: 1px solid var(--color-field);
