@@ -38,6 +38,60 @@ def test_topic_pairs_break_ties_after_exact_matches(study):
         assert [f.ref.location for f in sources.fragments[:2]] == ["page:12", "page:11"]
 
 
+def test_summary_and_blank_topic_cover_long_english_document(study):
+    with Session(study) as db:
+        doc = db.get(MaterialVersion, "version-a")
+        doc.pages = {str(i): "English lecture material. " * 160 for i in range(1, 14)}
+        doc.pages["1"] = "Cover title. " * 80 + " Abstract. " + doc.pages["1"]
+        doc.pages["12"] = "Closing part. " * 100 + " Conclusions. " + doc.pages["12"]
+        db.commit()
+        for purpose, question in [("explanation", "这篇论文主要讲解的是什么内容？"),
+                                  ("explanation", "这份讲义的主题是什么？"),
+                                  ("questionGeneration", None)]:
+            req = body(db, purpose=purpose).model_copy(update={
+                "knowledge_point_ids": [], "question": question})
+            prepared = prepare(req, load_sources(db, "a", req))
+            locations = [f.ref.location for f in prepared.fragments]
+            assert len(set(locations)) == len(locations) and len(locations) >= 3
+            assert {"page:1", "page:12"} <= set(locations)
+            assert any(5 <= int(loc.split(":")[1]) <= 8 for loc in locations)
+            data = json.loads(prepared.messages[1]["content"])
+            if not question:
+                assert "question" not in data
+                assert data["composition"]["true_false"] == 1
+                assert "Abstract" in data["sources"][0]["excerpt"]
+                assert "Conclusions" in data["sources"][1]["excerpt"]
+
+
+def test_specific_page_and_missing_page_never_fall_back_to_another_page(study):
+    with Session(study) as db:
+        doc = db.get(MaterialVersion, "version-a")
+        doc.pages = {"1": "Unrelated", "15": "Specific topic"}
+        db.commit()
+        req = body(db, purpose="explanation")
+        for text in ("解释第 15 页的内容", "summarize page 15"):
+            sources = load_sources(db, "a", req.model_copy(update={"question": text}))
+            assert [f.ref.location for f in sources.fragments] == ["page:15"]
+        missing = load_sources(db, "a", req.model_copy(update={"question": "第99页"}))
+        assert not missing.fragments and missing.warnings
+
+
+def test_summary_samples_across_files_within_input_budget(study):
+    from app.ai.provider import INPUT_LIMIT
+    with Session(study) as db:
+        doc = db.get(MaterialVersion, "version-a")
+        doc.pages = {"1": "介绍" * 3000, "2": "内容" * 3000, "3": "结论" * 3000}
+        db.add(MaterialVersion(id="second", material_id=doc.material_id, revision=2,
+                               filename=doc.filename, created_at=doc.created_at, original=b"",
+                               pages={"1": "另一份资料" * 200}, outcome=doc.outcome))
+        db.commit()
+        req = body(db, purpose="explanation").model_copy(update={
+            "knowledge_point_ids": [], "question": "总结全文", "material_version_ids": [doc.id, "second"]})
+        prepared = prepare(req, load_sources(db, "a", req))
+        assert {f.ref.material_version_id for f in prepared.fragments} == {doc.id, "second"}
+        assert sum(len(m["content"].encode()) for m in prepared.messages) + 256 <= INPUT_LIMIT
+
+
 def setup_job(c):
     source = "/api/courses/demo-a-course/materials"
     v = c.post(source+"?filename=m.pdf",content=pdf()).json()

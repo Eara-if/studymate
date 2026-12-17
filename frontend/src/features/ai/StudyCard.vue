@@ -1,12 +1,19 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import Icon from '../../Icon.vue'
-import type { Card, Material } from './types'
+import { questionTypes, type Card, type Material } from './types'
 import { api, explain } from '../../api'
 
 const props = defineProps<{ card:Card; materials:Material[]; practice:boolean }>()
 const emit = defineEmits<{ changed:[updated:Card] }>()
 const feedback = {helpful:'有帮助',unhelpful:'没帮助',incorrect:'答案有误'}
+const citations=computed(()=>{
+  const pages=new Map<string,Card['sourceRefs'][number]>()
+  for(const ref of props.card.sourceRefs) {
+    pages.set(ref.materialVersionId+':'+ref.location,ref)
+  }
+  return [...pages.values()]
+})
 const answer = computed(()=>{
   const value = props.card.answerOrPoints
   if (typeof value==='boolean') return value?'正确':'错误'
@@ -48,7 +55,7 @@ async function mark(body: {saved?:boolean; feedback?:string}) {
 <template>
   <article class="surface">
     <small>{{ card.demo?'本地演示 · 示例内容':'AI 生成 · 待核对' }}{{ card.feedback==='incorrect'?' · 已标记有误，已移出练习':'' }}</small>
-    <h3>{{ card.stem || card.question || '资料解读' }}</h3>
+    <h3><span v-if="card.type && questionTypes[card.type]">【{{ questionTypes[card.type] }}】</span>{{ card.stem || card.question || '资料解读' }}</h3>
     <ol v-if="card.options?.length" type="A"><li v-for="choice in card.options" :key="choice">{{ choice }}</li></ol>
     <template v-if="practice">
       <textarea v-model="attempt" aria-label="我的答案" placeholder="先试着回答，草稿仅在当前页面显示" rows="2" maxlength="2000"/>
@@ -57,8 +64,8 @@ async function mark(body: {saved?:boolean; feedback?:string}) {
     <template v-if="visible">
       <p class="answer">{{ answer }}</p>
       <div class="actions">
-        <button class="text-action" v-for="s in card.sourceRefs" :key="s.fragmentId" :disabled="busy" @click="showSource(s.materialVersionId,s.location)">
-          <Icon name="book" :size="16"/>{{ material(s.materialVersionId)?.name || '资料' }} · 第 {{ s.location.split(':')[1] }} 页
+        <button class="text-action" v-for="s in citations" :key="s.materialVersionId+':'+s.location" :disabled="busy" :aria-expanded="current===s.materialVersionId+s.location" @click="showSource(s.materialVersionId,s.location)">
+          <Icon name="book" :size="16"/>{{ material(s.materialVersionId)?.name || '资料' }} · 第 {{ s.location.split(':')[1] }} {{ s.location.startsWith('slide:')?'张':'页' }}
         </button>
       </div>
       <p v-if="page" class="excerpt">{{ page }}</p>
