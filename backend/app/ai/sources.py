@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from hashlib import sha256
+from itertools import zip_longest
 import json
 import re
 from uuid import NAMESPACE_URL, uuid5
@@ -12,6 +13,13 @@ from .models import JobInput, SourceRef
 
 FRAGMENT_CHARS = 480
 MAX_FRAGMENTS = 8
+OVERVIEW = re.compile(
+    r"主要(?:讲|内容|研究|介绍)|讲了什么|讲的是什么|主题是什么|全文|整篇|整份|主旨|大意"
+    r"|(?:概述|概括|总结|梳理).{0,8}(?:资料|讲义|论文|课件|文章|文档|内容)|^(?:概述|概括|总结)$"
+    r"|\b(?:overview|summari[sz]e|summary|main idea|what is (?:this|the) (?:paper|article) about)\b", re.I)
+PAGE = re.compile(r"第\s*([0-9]{1,5})\s*[页张]|\b(?:page|slide)\s*([0-9]{1,5})\b", re.I)
+INTRO = re.compile(r"\babstract\b|摘\s*要", re.I)
+ENDING = re.compile(r"\bconclusions?\b|结论|结语|总结与展望", re.I)
 
 
 class SourceUnavailable(Exception):
@@ -35,6 +43,51 @@ class Sources:
 def digest_json(value) -> str:
     return sha256(json.dumps(value, ensure_ascii=False, sort_keys=True,
                              separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def overview_pages(pages):
+    """Order one excerpt per readable page, keeping coverage even if the prompt is truncated."""
+    page_count = len(pages)
+    intro = next((i for i, f in enumerate(pages) if INTRO.search(f.text)), 0)
+    end = next((i for i in reversed(range(page_count)) if ENDING.search(pages[i].text)), page_count - 1)
+    order = list(dict.fromkeys([intro, end]))
+    while len(order) < min(page_count, MAX_FRAGMENTS):
+        # Prefer the page farthest from those already chosen.
+        order.append(max(range(page_count), key=lambda i: min(abs(i - j) for j in order)))
+    return [pages[i] for i in order]
+
+
+def select_fragments(ranked, overview):
+    if not ranked:
+        return ()
+    # Preserve targeted matches. Within a score tie, try each page before reusing one.
+    if not overview and any(score > (0, 0) for score, _ in ranked):
+        ranked.sort(key=lambda row: row[0], reverse=True)
+        seen, ordered = {}, []
+        for score, fragment in ranked:
+            key = (fragment.ref.material_version_id, fragment.ref.location)
+            count = seen.get(key, 0)
+            ordered.append(((score, -count), fragment))
+            seen[key] = count + 1
+        ordered.sort(key=lambda row: row[0], reverse=True)
+        return tuple(f for _, f in ordered[:MAX_FRAGMENTS])
+
+    documents = {}
+    for _, fragment in ranked:
+        by_page = documents.setdefault(fragment.ref.material_version_id, {})
+        location = fragment.ref.location
+        # The abstract or conclusion may start after the first chunk of its page.
+        if location not in by_page or INTRO.search(fragment.text) or ENDING.search(fragment.text):
+            by_page[location] = fragment
+    groups = [overview_pages(list(pages.values())) for pages in documents.values()]
+    chosen = [f for batch in zip_longest(*groups) for f in batch if f][:MAX_FRAGMENTS]
+    if len(chosen) < MAX_FRAGMENTS:
+        for _, fragment in ranked:
+            if fragment not in chosen:
+                chosen.append(fragment)
+                if len(chosen) == MAX_FRAGMENTS:
+                    break
+    return tuple(chosen)
 
 
 def load_sources(db: Session, user: str, request: JobInput, *, lock: bool = False) -> Sources:
@@ -62,6 +115,9 @@ def load_sources(db: Session, user: str, request: JobInput, *, lock: bool = Fals
              for i in range(len(word) - 1)}
     # Match Latin terms and overlapping Chinese pairs without sending a search to another service.
     terms = set()
+    requested_pages = {int(a or b) for a, b in PAGE.findall(request.question or "")}
+    overview = not requested_pages and not keywords and (
+        not request.question or OVERVIEW.search(request.question) is not None)
     if request.question:
         for word in re.findall(r"[\u4e00-\u9fff]+|[a-z0-9_]+", request.question.casefold()):
             if "\u4e00" <= word[0] <= "\u9fff":
@@ -80,6 +136,8 @@ def load_sources(db: Session, user: str, request: JobInput, *, lock: bool = Fals
         if outcome.get("processingStatus") != "completed":
             continue
         for page, content in sorted(pages.items(), key=lambda row: int(row[0])):
+            if requested_pages and int(page) not in requested_pages:
+                continue
             clean = " ".join(content.split())
             for offset in range(0, len(clean), FRAGMENT_CHARS):
                 excerpt = clean[offset:offset + FRAGMENT_CHARS].strip()
@@ -92,8 +150,11 @@ def load_sources(db: Session, user: str, request: JobInput, *, lock: bool = Fals
                 folded = excerpt.casefold()
                 score = sum(keyword in folded for keyword in keywords) + sum(t in folded for t in terms)
                 fragments.append(((score, sum(pair in folded for pair in pairs)), Fragment(ref, excerpt)))
-    fragments.sort(key=lambda row: row[0], reverse=True)
-    selected = tuple(fragment for _, fragment in fragments[:MAX_FRAGMENTS])
+    if requested_pages:
+        available = {int(f.ref.location.split(":")[1]) for _, f in fragments}
+        if requested_pages - available:
+            warnings.append("指定的页码中有页面不存在或未提取到文字。")
+    selected = select_fragments(fragments, overview)
     if len(fragments) > len(selected):
-        warnings.append("仅使用与本次任务相关的资料片段")
+        warnings.append("本次仅选取部分资料片段，未覆盖全文。")
     return Sources(digest_json(fingerprint), selected, tuple(failed), tuple(warnings))

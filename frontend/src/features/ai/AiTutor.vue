@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import Icon from '../../Icon.vue'
 import { api, explain, RequestError } from '../../api'
 import StudyCard from './StudyCard.vue'
-import type { Card, Material } from './types'
+import { questionTypes, type Card, type Material } from './types'
 
 interface Disclosure { provider:string; scope:string; disclosureVersion:number }
 interface Consent { active:boolean; consentId:string; version:number }
@@ -15,7 +15,23 @@ const consent=ref<Consent>()
 const materials=ref<Material[]>([])
 const selected=ref<string[]>([])
 const question=ref('')
+const topic=ref('')
 const generate=ref(false)
+type Kind = keyof typeof questionTypes
+const kinds=ref<Kind[]>(['short'])
+const count=ref(1)
+const promptText=computed(()=>(generate.value?topic.value:question.value).trim())
+const validCount=computed(()=>Number.isInteger(count.value)&&count.value>=kinds.value.length&&count.value<=30)
+const canAsk=computed(()=>selected.value.length>0 && (generate.value
+  ? kinds.value.length>0 && validCount.value : !!promptText.value))
+const composition=computed(()=>{
+  const n=kinds.value.length
+  if(!n||!validCount.value) return {}
+  return Object.fromEntries(kinds.value.map((kind,i)=>[kind,Math.floor(count.value/n)+(i<count.value%n?1:0)]))
+})
+watch(kinds, values=>{
+  if(values.length && count.value<values.length) count.value=values.length
+})
 const library=ref(false)
 const results=ref<Card[]>([])
 const bank=ref<Card[]>([])
@@ -33,6 +49,8 @@ function formatWarning(warning:string) {
 const reasons:Record<string,string>={
   insufficientSources:'资料里没有可读取的文字。',insufficientEvidence:'资料不足或有冲突，无法可靠回答。',
   inputLimit:'输入过长，请缩短问题。',budgetLimit:'本月预算已用完。',dailyExplanationLimit:'今日解释次数已用完。',
+  incompleteOutput:'模型输出超出单次长度或未完成。请减少题量或缩小范围后重试。',
+  invalidCandidate:'返回内容未通过题型或引用核对，请换个知识点或减少题量。',
   providerUnavailable:'模型服务暂不可用。',providerRejected:'模型服务拒绝了本次请求，请联系维护者。',
   consentRevoked:'授权已失效。',sourcesUnavailable:'资料已删除或不可访问。',sourcesChanged:'资料已变化。'
 }
@@ -41,14 +59,14 @@ const progress=computed(()=>{
   if (!j) return ''
   if (pending.value) return delayed.value?'已等待超过 15 秒，可以稍后回来查看，请勿重复提交。':'正在查找资料并整理回答…'
   if (j.status==='outcomeUnknown') return '本次调用结果未知，可能已经计费。请勿重复提交，联系维护者核对。'
-  if (j.status==='succeeded') return j.completionKind==='partial'?'部分结果未通过检查，仅展示可用内容。':''
+  if (j.status==='succeeded') return j.completionKind==='partial'?'本次只返回部分有效结果，仅展示通过检查的内容。':''
   return reasons[j.reason||''] || '暂时无法生成可靠结果，请查看原资料。'
 })
 let timer:number|undefined
 let active=true
 let serial=0
 let submission=crypto.randomUUID()
-watch([generate,question,selected],()=>{submission=crypto.randomUUID()},{deep:true})
+watch([generate,question,topic,selected,kinds,count],()=>{submission=crypto.randomUUID()},{deep:true})
 function stop() {
   serial++
   clearTimeout(timer)
@@ -106,14 +124,14 @@ async function authorize(allow:boolean) {
     if (!allow) {
       job.value=undefined
       results.value=bank.value=[]
-      question.value=''
+      question.value=topic.value=''
       notice.value='已撤回 AI 授权。'
     }
   } catch(e) { error.value=explain(e) }
   finally { busy.value=false }
 }
 async function ask() {
-  if (!consent.value?.active || busy.value || pending.value) return
+  if (!canAsk.value || !consent.value?.active || busy.value || pending.value) return
   stop()
   busy.value=true
   delayed.value=false
@@ -121,9 +139,10 @@ async function ask() {
   results.value=[]
   try {
     const task=await api<Job>('/ai/jobs','POST',{
-      courseId:props.courseId,materialVersionIds:selected.value,question:question.value.trim(),
+      courseId:props.courseId,materialVersionIds:selected.value,
+      ...(promptText.value?{question:promptText.value}:{}),
       purpose:generate.value?'questionGeneration':'explanation',
-      ...(generate.value?{questionCount:1,typeCounts:{short:1}}:{}),
+      ...(generate.value?{questionCount:count.value,typeCounts:composition.value}:{}),
       consentId:consent.value.consentId,expectedConsentVersion:consent.value.version,submissionId:submission
     })
     job.value=task
@@ -181,17 +200,36 @@ function changed(updated:Card) {
             </label>
             <div class="modes">
               <button type="button" :aria-pressed="!generate" @click="generate=false">解答疑问</button>
-              <button type="button" :aria-pressed="generate" @click="generate=true">生成简答题</button>
+              <button type="button" :aria-pressed="generate" @click="generate=true">生成练习题</button>
             </div>
-            <textarea v-model="question" rows="3" maxlength="800" aria-label="问题或知识点" :placeholder="generate?'想练习哪个知识点？':'结合选中的资料，你想弄懂什么？'"/>
-            <footer><span>{{ question.length }} / 800</span>
-              <button class="button-primary" :disabled="!selected.length || !question.trim()">{{ generate?'生成一道题':'提交问题' }} <Icon name="go"/></button>
+            <template v-if="generate">
+              <div class="options">
+                <div role="group" aria-label="题型" class="kinds">
+                  <label v-for="(name,key) in questionTypes" :key="key">
+                    <input type="checkbox" v-model="kinds" :value="key"/> {{ name }}
+                  </label>
+                </div>
+                <label>题目总数 <input type="number" v-model.number="count" :min="Math.max(1,kinds.length)" max="30" required/></label>
+                <p v-if="!kinds.length" role="status">请至少选择一种题型。</p>
+                <p v-else-if="!validCount" role="status">请输入 {{ kinds.length }} 至 30 之间的整数，每种题型至少一道。</p>
+                <p v-else class="muted">{{ kinds.map(k=>questionTypes[k]+' × '+composition[k]).join('　') }}</p>
+                <small v-if="demo">演示模式只提供一道简答题样例。</small>
+                <small v-else-if="count>5">单次输出有限，题量较大时可能无法生成完整题组。</small>
+              </div>
+              <label for="ai-topic">指定知识点（选填）</label>
+              <textarea id="ai-topic" v-model="topic" rows="2" maxlength="800" placeholder="留空即可根据所选资料自动出题"/>
+            </template>
+            <textarea v-else v-model="question" required rows="3" maxlength="800" aria-label="你的问题" placeholder="结合选中的资料，你想弄懂什么？"/>
+            <p v-if="!selected.length" role="status">请先勾选至少一份资料。</p>
+            <footer><span>{{ generate?topic.length:question.length }} / 800</span>
+              <button class="button-primary" :disabled="!canAsk">{{ generate?'开始生成':'提交问题' }} <Icon name="go"/></button>
             </footer>
           </fieldset>
         </form>
         <p role="status" v-if="progress">{{ progress }}</p>
         <p v-for="warning in job?.warnings" :key="warning" class="muted">{{ formatWarning(warning) }}</p>
       </div>
+      <p v-if="results[0]?.stem" role="status">本次生成 {{ results.length }} 道练习题，请对照原文核对答案。</p>
       <StudyCard v-for="item in results" :key="item.id" :card="item" :materials="materials" :practice="false" @changed="changed"/>
     </template>
   </section>
@@ -206,6 +244,10 @@ fieldset { border:0; border-top:1px solid var(--color-rule); padding:1rem 0 0; m
 legend { font-weight:650; padding-right:.6rem; }
 label { display:block; margin:.4rem 0; }
 .modes { justify-content:flex-start; margin:1rem 0 .6rem; }
+.options { background:#f5f8fe; padding:.8rem 1rem; border-radius:14px; margin-bottom:1rem; }
+.kinds { display:flex; flex-wrap:wrap; column-gap:1rem; }
+.options input[type=number] { width:5.5rem; margin-left:.4rem; }
+.options p { margin:.4rem 0; }
 [aria-pressed=true] { background:#e8efff; color:var(--color-accent); }
 textarea { width:100%; resize:vertical; margin-bottom:.6rem; }
 </style>
