@@ -8,6 +8,7 @@ import {
   confirmDraft,
   createDraft,
   readActivePlan,
+  readDueReviews,
   readDraft,
   rejectDraft,
   updateDraft,
@@ -304,7 +305,33 @@ function patchContentItem(index: number, change: Partial<ContentItem>) {
   )
 }
 
-onMounted(loadActivePlan)
+const reviewHint = ref('')
+
+async function loadDueReviews() {
+  try {
+    const tasks = await readDueReviews(courseId.value)
+    const known = new Set(reviewDemands.value.map((item) => item.taskId))
+    const added = tasks
+      .filter((task) => !known.has(task.taskId))
+      .map((task) => ({
+        taskId: task.taskId,
+        topic: task.knowledgePoint,
+        dueDate: task.due,
+        estimatedMinutes: 30,
+      }))
+    if (added.length) reviewDemands.value = [...reviewDemands.value, ...added]
+    reviewHint.value = tasks.length === 0
+      ? '当前没有到期复习任务，已安排前置补充与薄弱内容。'
+      : `已从复习任务载入 ${added.length} 项到期复习，共 ${tasks.length} 项。`
+  } catch {
+    reviewHint.value = '到期复习读取失败，可稍后重试或手动添加。'
+  }
+}
+
+onMounted(() => {
+  loadActivePlan()
+  loadDueReviews()
+})
 </script>
 
 <template>
@@ -389,6 +416,10 @@ onMounted(loadActivePlan)
 
       <fieldset>
         <legend>到期复习（来自复习策略）</legend>
+        <div class="review-sync">
+          <button type="button" class="secondary" :disabled="busy" @click="loadDueReviews">刷新到期复习</button>
+          <span class="hint" role="status">{{ reviewHint }}</span>
+        </div>
         <p v-if="reviewDemands.length === 0" class="hint">
           没有到期复习时，本周会优先安排前置补充与薄弱知识点。
         </p>

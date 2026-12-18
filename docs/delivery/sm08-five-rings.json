@@ -1,7 +1,7 @@
 {
   "scenario": "SM-08 五环回放（sqlite 本地库）",
-  "executedAt": "2026-12-14T13:39:07+0800",
-  "baseUrl": "http://127.0.0.1:51744",
+  "executedAt": "2026-12-18T10:08:48+0800",
+  "baseUrl": "http://127.0.0.1:63109",
   "steps": [
     {
       "ring": "鉴权",
@@ -21,14 +21,28 @@
       "note": "",
       "body": [
         {
+          "courseId": "data-structures",
+          "title": "数据结构",
+          "personal": false,
+          "selected": false
+        },
+        {
           "courseId": "demo-a-course",
-          "title": "Private demo-a",
-          "personal": true
+          "title": "个人学习示例",
+          "personal": true,
+          "selected": true
+        },
+        {
+          "courseId": "physics",
+          "title": "大学物理",
+          "personal": false,
+          "selected": false
         },
         {
           "courseId": "sample-course",
-          "title": "Sample course",
-          "personal": false
+          "title": "高等数学",
+          "personal": false,
+          "selected": false
         }
       ]
     },
@@ -40,7 +54,7 @@
       "note": "",
       "body": {
         "courseId": "sample-course",
-        "title": "Sample course",
+        "title": "高等数学",
         "personal": false
       }
     },
@@ -70,13 +84,13 @@
       "note": "",
       "body": {
         "submissionId": "sm08-wrong-1",
-        "attemptId": "5ea6d7293b194a019543468e49af849d",
+        "attemptId": "973bf73d9351456badc8a3404f222f37",
         "questionVersionId": "sample-v1",
         "category": "verified",
-        "score": 0,
+        "score": 0.0,
         "maximum": 1,
         "redoOf": null,
-        "reviewTaskId": "b2a84c631f714fc1ad581130d76c5b2c"
+        "reviewTaskId": "4db9165b6d51474e89b0a4e3c9fb820c"
       }
     },
     {
@@ -87,13 +101,13 @@
       "note": "应返回同一回执",
       "body": {
         "submissionId": "sm08-wrong-1",
-        "attemptId": "5ea6d7293b194a019543468e49af849d",
+        "attemptId": "973bf73d9351456badc8a3404f222f37",
         "questionVersionId": "sample-v1",
         "category": "verified",
-        "score": 0,
+        "score": 0.0,
         "maximum": 1,
         "redoOf": null,
-        "reviewTaskId": "b2a84c631f714fc1ad581130d76c5b2c"
+        "reviewTaskId": "4db9165b6d51474e89b0a4e3c9fb820c"
       }
     },
     {
@@ -114,10 +128,10 @@
       "note": "",
       "body": {
         "submissionId": "sm08-correct-1",
-        "attemptId": "49fccc15b4e44b09a93998415a14103b",
+        "attemptId": "de782a15a1cc49fbaaecb9731374e0ea",
         "questionVersionId": "sample-v1",
         "category": "verified",
-        "score": 1,
+        "score": 1.0,
         "maximum": 1,
         "redoOf": null
       }
@@ -130,11 +144,11 @@
       "note": "",
       "body": [
         {
-          "taskId": "b2a84c631f714fc1ad581130d76c5b2c",
+          "taskId": "4db9165b6d51474e89b0a4e3c9fb820c",
           "courseId": "sample-course",
           "knowledgePoint": "sample-topic",
-          "originalDue": "2026-12-15",
-          "due": "2026-12-15",
+          "originalDue": "2026-12-19",
+          "due": "2026-12-19",
           "status": "open",
           "streak": 0
         }
@@ -143,15 +157,15 @@
     {
       "ring": "复习",
       "step": "跨天推迟任务",
-      "request": "POST /api/reviews/b2a84c631f714fc1ad581130d76c5b2c/actions",
+      "request": "POST /api/reviews/4db9165b6d51474e89b0a4e3c9fb820c/actions",
       "status": 200,
       "note": "仍在 7 天内允许推迟",
       "body": {
-        "taskId": "b2a84c631f714fc1ad581130d76c5b2c",
+        "taskId": "4db9165b6d51474e89b0a4e3c9fb820c",
         "courseId": "sample-course",
         "knowledgePoint": "sample-topic",
-        "originalDue": "2026-12-15",
-        "due": "2026-12-17",
+        "originalDue": "2026-12-19",
+        "due": "2026-12-21",
         "status": "open",
         "streak": 0
       }
@@ -159,7 +173,7 @@
     {
       "ring": "复习",
       "step": "推迟超出七天",
-      "request": "POST /api/reviews/b2a84c631f714fc1ad581130d76c5b2c/actions",
+      "request": "POST /api/reviews/4db9165b6d51474e89b0a4e3c9fb820c/actions",
       "status": 422,
       "note": "应 422",
       "body": {
@@ -169,17 +183,18 @@
     {
       "ring": "复习",
       "step": "标记已回顾",
-      "request": "POST /api/reviews/b2a84c631f714fc1ad581130d76c5b2c/actions",
+      "request": "POST /api/reviews/4db9165b6d51474e89b0a4e3c9fb820c/actions",
       "status": 200,
       "note": "",
       "body": {
-        "taskId": "b2a84c631f714fc1ad581130d76c5b2c",
+        "taskId": "4db9165b6d51474e89b0a4e3c9fb820c",
         "courseId": "sample-course",
         "knowledgePoint": "sample-topic",
-        "originalDue": "2026-12-15",
-        "due": "2026-12-17",
+        "originalDue": "2026-12-19",
+        "due": "2026-12-21",
         "status": "completed",
-        "streak": 0
+        "streak": 0,
+        "reviewedOnly": true
       }
     },
     {
@@ -190,22 +205,23 @@
       "note": "",
       "body": [
         {
-          "taskId": "7651cc19138847779804769f27802866",
+          "taskId": "6007fee6acbc472096bcae6759d989ba",
           "courseId": "sample-course",
           "knowledgePoint": "sample-topic",
-          "originalDue": "2026-12-15",
-          "due": "2026-12-15",
+          "originalDue": "2026-12-19",
+          "due": "2026-12-19",
           "status": "open",
           "streak": 0
         },
         {
-          "taskId": "b2a84c631f714fc1ad581130d76c5b2c",
+          "taskId": "4db9165b6d51474e89b0a4e3c9fb820c",
           "courseId": "sample-course",
           "knowledgePoint": "sample-topic",
-          "originalDue": "2026-12-15",
-          "due": "2026-12-17",
+          "originalDue": "2026-12-19",
+          "due": "2026-12-21",
           "status": "completed",
-          "streak": 0
+          "streak": 0,
+          "reviewedOnly": true
         }
       ]
     },
@@ -224,7 +240,7 @@
       "status": 201,
       "note": "",
       "body": {
-        "draftId": "8ab7dd501f744b84b72d571d3ca5f721",
+        "draftId": "b0ed1a19d70c4eada5a3ae8ffe67fe7e",
         "courseId": "sample-course",
         "status": "draft",
         "draftRevision": 1,
@@ -232,12 +248,13 @@
         "dataRevision": "data-1",
         "policyVersion": "policy-greedy-1",
         "weekStart": "2026-12-21",
+        "weeklyBudgetMinutes": 300,
         "capacityMinutes": 300,
         "bufferMinutes": 60,
         "scheduledMinutes": 81,
         "tasks": [
           {
-            "taskId": "b2a84c631f714fc1ad581130d76c5b2c",
+            "taskId": "4db9165b6d51474e89b0a4e3c9fb820c",
             "date": "2026-12-21",
             "start": "20:00",
             "end": "20:15",
@@ -279,11 +296,11 @@
     {
       "ring": "计划",
       "step": "编辑草案",
-      "request": "PATCH /api/plan-drafts/8ab7dd501f744b84b72d571d3ca5f721",
+      "request": "PATCH /api/plan-drafts/b0ed1a19d70c4eada5a3ae8ffe67fe7e",
       "status": 200,
       "note": "",
       "body": {
-        "draftId": "8ab7dd501f744b84b72d571d3ca5f721",
+        "draftId": "b0ed1a19d70c4eada5a3ae8ffe67fe7e",
         "courseId": "sample-course",
         "status": "draft",
         "draftRevision": 2,
@@ -291,12 +308,13 @@
         "dataRevision": "data-1",
         "policyVersion": "policy-greedy-1",
         "weekStart": "2026-12-21",
+        "weeklyBudgetMinutes": 300,
         "capacityMinutes": 300,
         "bufferMinutes": 60,
         "scheduledMinutes": 81,
         "tasks": [
           {
-            "taskId": "b2a84c631f714fc1ad581130d76c5b2c",
+            "taskId": "4db9165b6d51474e89b0a4e3c9fb820c",
             "date": "2026-12-21",
             "start": "20:00",
             "end": "20:15",
@@ -338,7 +356,7 @@
     {
       "ring": "计划",
       "step": "旧草案版本再确认",
-      "request": "POST /api/plan-drafts/8ab7dd501f744b84b72d571d3ca5f721/confirm",
+      "request": "POST /api/plan-drafts/b0ed1a19d70c4eada5a3ae8ffe67fe7e/confirm",
       "status": 412,
       "note": "应 412",
       "body": {
@@ -351,20 +369,20 @@
     {
       "ring": "计划",
       "step": "确认计划",
-      "request": "POST /api/plan-drafts/8ab7dd501f744b84b72d571d3ca5f721/confirm",
+      "request": "POST /api/plan-drafts/b0ed1a19d70c4eada5a3ae8ffe67fe7e/confirm",
       "status": 201,
       "note": "",
       "body": {
         "planVersionId": 1,
         "courseId": "sample-course",
-        "draftId": "8ab7dd501f744b84b72d571d3ca5f721",
+        "draftId": "b0ed1a19d70c4eada5a3ae8ffe67fe7e",
         "supersededPlanVersionId": null,
         "expectedVersion": null,
         "dataRevision": "data-1",
         "policyVersion": "policy-greedy-1",
         "tasks": [
           {
-            "taskId": "b2a84c631f714fc1ad581130d76c5b2c",
+            "taskId": "4db9165b6d51474e89b0a4e3c9fb820c",
             "date": "2026-12-21",
             "start": "20:00",
             "end": "20:15",
@@ -398,7 +416,7 @@
           }
         ],
         "uncovered": [],
-        "confirmedAt": "2026-12-14T05:39:06.207739Z",
+        "confirmedAt": "2026-12-18T02:08:45.638789Z",
         "submissionId": "sm08-confirm-1",
         "replay": false
       }
@@ -410,7 +428,7 @@
       "status": 201,
       "note": "",
       "body": {
-        "draftId": "ebe33f06c61a4fc8a2275bfa05a0216d",
+        "draftId": "a3af3cf4b965439ba51a2d020260b3bb",
         "courseId": "sample-course",
         "status": "draft",
         "draftRevision": 1,
@@ -418,12 +436,13 @@
         "dataRevision": "data-1",
         "policyVersion": "policy-greedy-1",
         "weekStart": "2026-12-21",
+        "weeklyBudgetMinutes": 300,
         "capacityMinutes": 300,
         "bufferMinutes": 60,
         "scheduledMinutes": 81,
         "tasks": [
           {
-            "taskId": "b2a84c631f714fc1ad581130d76c5b2c",
+            "taskId": "4db9165b6d51474e89b0a4e3c9fb820c",
             "date": "2026-12-21",
             "start": "20:00",
             "end": "20:15",
@@ -465,33 +484,33 @@
     {
       "ring": "计划",
       "step": "现行版本冲突",
-      "request": "POST /api/plan-drafts/ebe33f06c61a4fc8a2275bfa05a0216d/confirm",
+      "request": "POST /api/plan-drafts/a3af3cf4b965439ba51a2d020260b3bb/confirm",
       "status": 409,
       "note": "应 409",
       "body": {
         "detail": {
           "code": "E_PLAN_VERSION_CONFLICT",
-          "message": "现行计划已被更新，请刷新后重新确认"
+          "message": "现行计划已更新，请重新生成草案"
         }
       }
     },
     {
       "ring": "计划",
       "step": "新版本替换在用计划",
-      "request": "POST /api/plan-drafts/ebe33f06c61a4fc8a2275bfa05a0216d/confirm",
+      "request": "POST /api/plan-drafts/a3af3cf4b965439ba51a2d020260b3bb/confirm",
       "status": 201,
       "note": "",
       "body": {
         "planVersionId": 2,
         "courseId": "sample-course",
-        "draftId": "ebe33f06c61a4fc8a2275bfa05a0216d",
+        "draftId": "a3af3cf4b965439ba51a2d020260b3bb",
         "supersededPlanVersionId": 1,
         "expectedVersion": 1,
         "dataRevision": "data-1",
         "policyVersion": "policy-greedy-1",
         "tasks": [
           {
-            "taskId": "b2a84c631f714fc1ad581130d76c5b2c",
+            "taskId": "4db9165b6d51474e89b0a4e3c9fb820c",
             "date": "2026-12-21",
             "start": "20:00",
             "end": "20:15",
@@ -525,7 +544,7 @@
           }
         ],
         "uncovered": [],
-        "confirmedAt": "2026-12-14T05:39:06.247826Z",
+        "confirmedAt": "2026-12-18T02:08:45.700817Z",
         "submissionId": "sm08-confirm-replace",
         "replay": false
       }
@@ -533,13 +552,13 @@
     {
       "ring": "计划",
       "step": "已确认草案再次确认",
-      "request": "POST /api/plan-drafts/ebe33f06c61a4fc8a2275bfa05a0216d/confirm",
+      "request": "POST /api/plan-drafts/a3af3cf4b965439ba51a2d020260b3bb/confirm",
       "status": 409,
       "note": "应 409 E_DRAFT_NOT_DRAFT",
       "body": {
         "detail": {
           "code": "E_DRAFT_NOT_DRAFT",
-          "message": "该草案已处理，不能再次编辑"
+          "message": "该草案已处理"
         }
       }
     },
@@ -557,7 +576,7 @@
         "policyVersion": "policy-greedy-1",
         "tasks": [
           {
-            "taskId": "b2a84c631f714fc1ad581130d76c5b2c",
+            "taskId": "4db9165b6d51474e89b0a4e3c9fb820c",
             "date": "2026-12-21",
             "start": "20:00",
             "end": "20:15",
@@ -595,12 +614,123 @@
     },
     {
       "ring": "周报",
-      "step": "周报接口探测",
-      "request": "GET /api/reports",
-      "status": 404,
-      "note": "SM-05 未合入，预期 404",
+      "step": "读取个人周报",
+      "request": "GET /api/reports/weekly?courseId=sample-course",
+      "status": 200,
+      "note": "",
       "body": {
-        "detail": "Not Found"
+        "verified": {
+          "count": 2,
+          "earned": 1.0,
+          "possible": 2.0,
+          "correct": 1,
+          "percent": 50.0
+        },
+        "reference": {
+          "count": 0,
+          "earned": 0.0,
+          "possible": 0.0,
+          "correct": 0,
+          "percent": null
+        },
+        "selfAssessments": 0,
+        "skipped": 0,
+        "redone": 0,
+        "review": {
+          "completed": 1,
+          "due": 2,
+          "percent": 50.0
+        },
+        "recentPerformance": [
+          {
+            "topic": "导数与微分",
+            "sample": {
+              "count": 1,
+              "distinctQuestions": 1,
+              "correct": 0,
+              "percent": null
+            }
+          }
+        ],
+        "trend": {
+          "current": {
+            "count": 1,
+            "distinctQuestions": 1,
+            "correct": 0,
+            "percent": null
+          },
+          "previous": {
+            "count": 0,
+            "distinctQuestions": 0,
+            "correct": 0,
+            "percent": null
+          },
+          "changePoints": null
+        },
+        "attempts": [
+          {
+            "attemptId": "973bf73d9351456badc8a3404f222f37",
+            "questionVersionId": "sample-v1",
+            "topic": "导数与微分",
+            "submittedAt": "2026-12-18T02:08:45.216114Z",
+            "revision": 1,
+            "redoOf": null,
+            "category": "verified",
+            "score": 0.0,
+            "maximum": 1.0,
+            "answerSeen": false,
+            "selfAssessment": null
+          },
+          {
+            "attemptId": "de782a15a1cc49fbaaecb9731374e0ea",
+            "questionVersionId": "sample-v1",
+            "topic": "导数与微分",
+            "submittedAt": "2026-12-18T02:08:45.297143Z",
+            "revision": 1,
+            "redoOf": null,
+            "category": "verified",
+            "score": 1.0,
+            "maximum": 1.0,
+            "answerSeen": false,
+            "selfAssessment": null
+          }
+        ],
+        "reviews": [
+          {
+            "taskId": "4db9165b6d51474e89b0a4e3c9fb820c",
+            "topic": "导数与微分",
+            "originalDue": "2026-12-19",
+            "due": "2026-12-21",
+            "status": "completed",
+            "completedByWeekEnd": true
+          },
+          {
+            "taskId": "6007fee6acbc472096bcae6759d989ba",
+            "topic": "导数与微分",
+            "originalDue": "2026-12-19",
+            "due": "2026-12-19",
+            "status": "pending",
+            "completedByWeekEnd": false
+          }
+        ],
+        "adjustments": [
+          {
+            "kind": "weak",
+            "topic": "导数与微分",
+            "reason": "verified_below_60",
+            "taskId": null,
+            "originalDue": null
+          }
+        ],
+        "aggregateId": "c2408fca2745430393fa7ee9674d4e00",
+        "courseId": "sample-course",
+        "weekStart": "2026-12-14",
+        "weekEnd": "2026-12-20",
+        "dataCutoff": "2026-12-18T02:08:45.795645Z",
+        "dataRevision": 4,
+        "ruleVersion": "if04-weekly-v2",
+        "version": 1,
+        "supersedesAggregateId": null
       }
     },
     {
@@ -611,22 +741,23 @@
       "note": "重启前 2 条",
       "body": [
         {
-          "taskId": "7651cc19138847779804769f27802866",
+          "taskId": "6007fee6acbc472096bcae6759d989ba",
           "courseId": "sample-course",
           "knowledgePoint": "sample-topic",
-          "originalDue": "2026-12-15",
-          "due": "2026-12-15",
+          "originalDue": "2026-12-19",
+          "due": "2026-12-19",
           "status": "open",
           "streak": 0
         },
         {
-          "taskId": "b2a84c631f714fc1ad581130d76c5b2c",
+          "taskId": "4db9165b6d51474e89b0a4e3c9fb820c",
           "courseId": "sample-course",
           "knowledgePoint": "sample-topic",
-          "originalDue": "2026-12-15",
-          "due": "2026-12-17",
+          "originalDue": "2026-12-19",
+          "due": "2026-12-21",
           "status": "completed",
-          "streak": 0
+          "streak": 0,
+          "reviewedOnly": true
         }
       ]
     },
@@ -635,14 +766,48 @@
       "step": "重启后读取在用计划",
       "request": "GET /api/courses/sample-course/active-plan",
       "status": 200,
-      "note": "计划存储仍在内存，重启后应无在用计划（已知限制）",
+      "note": "同一账号应恢复已确认的版本",
       "body": {
         "courseId": "sample-course",
-        "hasActivePlan": false,
-        "planVersionId": null,
-        "dataRevision": null,
-        "policyVersion": null,
-        "tasks": [],
+        "hasActivePlan": true,
+        "planVersionId": 2,
+        "dataRevision": "data-1",
+        "policyVersion": "policy-greedy-1",
+        "tasks": [
+          {
+            "taskId": "4db9165b6d51474e89b0a4e3c9fb820c",
+            "date": "2026-12-21",
+            "start": "20:00",
+            "end": "20:15",
+            "kind": "review",
+            "topic": "sample-topic",
+            "estimatedMinutes": 15,
+            "reason": "到期复习，原定 2026-12-21",
+            "originalDueDate": "2026-12-21"
+          },
+          {
+            "taskId": "content-weak-sample-topic",
+            "date": "2026-12-21",
+            "start": "20:15",
+            "end": "20:45",
+            "kind": "weak",
+            "topic": "sample-topic",
+            "estimatedMinutes": 30,
+            "reason": "薄弱知识点",
+            "originalDueDate": null
+          },
+          {
+            "taskId": "practice-2026-12-21",
+            "date": "2026-12-21",
+            "start": "20:45",
+            "end": "21:21",
+            "kind": "practice",
+            "topic": "错题处理",
+            "estimatedMinutes": 36,
+            "reason": "错题处理练习组：15 题初始估时约 36 分钟，每天最多一组",
+            "originalDueDate": null
+          }
+        ],
         "uncovered": []
       }
     },
@@ -656,7 +821,7 @@
     }
   ],
   "databaseFacts": {
-    "courses": 3,
+    "courses": 5,
     "attempts": 2,
     "grades": 2,
     "receipts": 2,
@@ -668,19 +833,19 @@
       "before": 2,
       "after": 2
     },
-    "planVersionId": null,
-    "planStorage": "in-memory",
+    "planVersionId": 2,
+    "planStorage": "database",
     "material": "一致",
     "anonymousAfterRestart": 401
   },
   "rings": {
     "鉴权": "计划接口已要求会话并做课程归属校验",
     "课程": "已接通",
-    "资料": "已接通读取与隔离；上传接口尚未提供",
+    "资料": "已接通读取与隔离；上传另由浏览器脚本验证",
     "练习": "已接通提交、重试、同 ID 冲突与重做",
     "复习": "已接通列表、到期筛选、跨天推迟、完成与后续任务",
     "计划": "已接通草案、编辑、确认、412/409、版本替换与在用计划",
     "重启": "同一 sqlite 库换进程后资料、复习与在用计划一致",
-    "周报": "未接通（SM-05 未合入，GET /api/reports 返回 404）"
+    "周报": "已读取本人预置课周报"
   }
 }

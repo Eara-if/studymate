@@ -1,6 +1,6 @@
 # 验证和演示
 
-当前已执行 P01 与 P04 的部分内容，见下方「已有执行记录」。其余业务用例初始状态为待执行。当前的 CI 用于运行后端健康检查、前端构建和仓库任务检查。
+当前 P01 与 P04 已按最新 `main` 复跑并有执行记录（见下方「已有执行记录」），P04 覆盖接口回放与浏览器端到端走查。其余业务用例初始状态为待执行。当前的 CI 用于运行后端健康检查、前端构建和仓库任务检查。
 
 ## 基础闭环演示
 
@@ -25,9 +25,10 @@
 | --- | --- | --- | --- |
 | P01 / SM-04 | 已执行，硬约束违规 0 | 2026-12-09，规则基线与分层贪心的 24 组边界时间表 × 216 组合，逐组容量、预留、已排入与未覆盖见交付记录 | [`backend/tests/test_planning.py`](../backend/tests/test_planning.py)、[`backend/scripts/p01_matrix.py`](../backend/scripts/p01_matrix.py)、[交付记录](delivery/plan-confirmation.md) |
 | P04 / SM-08 | 部分执行 | 2026-12-09，重复提交、乱序重试、拒绝草案、冲突（412/409）、版本替换、保存回滚与投影一致性通过；更正、跨周推迟与 Worker 重启未通过（依赖 SM-03/SM-05，且计划为内存存储） | [`backend/tests/test_planning_e2e.py`](../backend/tests/test_planning_e2e.py)、[交付记录](delivery/plan-confirmation.md) |
-
 | 前端构建 / SM-04 | 已执行 | 2026-12-09，`vue-tsc --noEmit` 0 错误、`vite build` 成功（产物 JS 87.57 kB / gzip 33.79 kB）；浏览器交互未走查 | `frontend/`、[交付记录](delivery/plan-confirmation.md) |
 | 五环回放 / SM-08 | 部分执行（接口层） | 2026-12-14，基线 `3eb30a0`，sqlite 本地库、真实 HTTP 回放 28 步 0 非预期失败：鉴权 401、课程、资料（读取与隔离）、练习（错答/重试同回执/409/正确）、复习（推迟到 +3 天、超出 7 天 422、完成并生成后续任务）、计划（201/200/412/409、已确认草案再确认 409、版本替换 `planVersionId=2` 取代 1、在用计划）、重启（复习与资料一致，计划内存存储丢失）；查库 2 次作答 = 2 条回执；周报 404 未接通。Postgres 并发用例因驱动被本机应用程序控制策略拦截而跳过，后端测试 250 passed / 1 skipped | [`backend/scripts/sm08_replay.py`](../backend/scripts/sm08_replay.py)、[证据 JSON](delivery/sm08-five-rings.json)、[交付记录](delivery/sm08-five-rings.md) |
 | 计划接口鉴权 / SM-04 | 已执行 | 2026-12-14，计划端点无会话 401；私有课程跨用户访问草案、在用计划与新建草案均 404；`test_planning_auth.py` 4 条用例通过 | [`backend/tests/test_planning_auth.py`](../backend/tests/test_planning_auth.py)、[交付记录](delivery/plan-confirmation.md) |
+| SM-04 计划回归 / P01 | 已执行 | 2026-12-18，基线 `8e1f63c`：P01 矩阵 24 组 × 216 组合硬约束违规 0；新增 `test_planning_sm04.py` 15 条（异常时间/预算、跨课程冲突、拒绝后重新生成、计划与到期复习及周报联动、跨月与逾期复习）；计划/周报相关测试合计 257 passed | [`backend/tests/test_planning_sm04.py`](../backend/tests/test_planning_sm04.py)、[`backend/scripts/p01_matrix.py`](../backend/scripts/p01_matrix.py)、[交付记录](delivery/sm08-five-rings.md) |
+| SM-08 端到端联调 / P04 | 已执行（接口 + 浏览器） | 2026-12-18，基线 `8e1f63c`：五环回放 28 步 0 非预期失败（鉴权 401、资料隔离、幂等与 409、7 天推迟与 422、412/409、版本替换、周报 200、重启后计划版本 2 保留与匿名 401 仍生效）；浏览器 `course_smoke.mjs` 全流程 PASS（注册/选课/PDF 上传/练习/复习/周报/计划等，29 张截图）；前端构建成功（JS 218.47 kB / gzip 77.50 kB）；全量后端测试 347 passed、3 failed（`experiments/sm09/test_scoring.py` FileNotFoundError，见问题汇总）、2 skipped（含 Postgres 并发） | [`backend/scripts/sm08_replay.py`](../backend/scripts/sm08_replay.py)、[证据 JSON](delivery/sm08-five-rings.json)、[交付记录](delivery/sm08-five-rings.md)、[问题汇总](delivery/issues-summary.md)、[证据截图](evidence/sm08-final/) |
 
-上述五环回放保留当时的基线和结果。#18 合入资料上传，#19 扩展多空作答和独立复习。基于 #19 的[后续走查](delivery/wjw-followup.md)覆盖 PDF 上传与来源、键盘操作、两账号隔离、简答自评及本周记录到计划的跳转，并复跑 PostgreSQL 并发用例。[后续集成验证](delivery/personal-plans.md)已覆盖正式周报、计划重启持久化与无邮箱注册。P06 真人试用仍待执行。
+上述五环回放保留当时的基线和结果。#18 合入资料上传，#19 扩展多空作答和独立复习。基于 #19 的[后续走查](delivery/wjw-followup.md)覆盖 PDF 上传与来源、键盘操作、两账号隔离、简答自评及本周记录到计划的跳转，并复跑 PostgreSQL 并发用例。[后续集成验证](delivery/personal-plans.md)已覆盖正式周报、计划重启持久化与无邮箱注册。P06 真人试用仍待执行。未处理问题与负责人分工见[系统测试问题汇总](delivery/issues-summary.md)。
