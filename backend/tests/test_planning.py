@@ -30,6 +30,31 @@ from app.seed import issue_session, seed
 WEEK_START = date(2026, 1, 5)  # 周一
 
 
+def test_spread_across_four_available_evenings():
+    goal = _goal([AvailabilityWindow(weekday=i, start="19:00", end="21:00")
+                  for i in range(4)], hours=5.5)
+    reviews = [ReviewDemand(task_id="jacobian", topic="雅各比矩阵",
+                            due_date=WEEK_START + timedelta(days=6), estimated_minutes=120)]
+    items = [ContentItem(topic=str(i), kind="weak", estimated_minutes=m)
+             for i, m in enumerate([60, 30, 30, 30])]
+    result = scheduler.build_schedule(goal, WEEK_START, reviews, items, [])
+    assert result.scheduled_minutes == 270
+    shorter = scheduler.build_schedule(goal, WEEK_START, reviews, items[:-1], [])
+    assert len({t.task_date for t in shorter.tasks}) == 4
+    assert [sum(t.estimated_minutes for t in result.tasks if t.task_date.weekday() == i)
+            for i in range(4)] == [60, 60, 30, 120]
+
+
+def test_balancing_must_not_displace_a_long_task():
+    goal = _goal([AvailabilityWindow(weekday=i, start="19:00", end="21:00")
+                  for i in range(2)])
+    items = [ContentItem(topic=str(i), kind=k, estimated_minutes=m)
+             for i, (k, m) in enumerate([("weak", 60), ("weak", 60), ("new", 120)])]
+    result = scheduler.build_schedule(goal, WEEK_START, [], items, [])
+    assert not result.uncovered
+    assert result.scheduled_minutes == 240
+
+
 @pytest.fixture()
 def client(tmp_path) -> TestClient:
     engine = create_engine("sqlite:///" + str(tmp_path / "planning.db"))

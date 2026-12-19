@@ -378,7 +378,7 @@ onActivated(loadDueReviews)
       <h2 id="planning-title" tabindex="-1">学习计划</h2>
       <p class="subtitle">
         填写考核日期、学习范围与每周可用时段，系统先排到期复习，再排前置、薄弱和未学内容，
-        并预留 20% 时间处理错题。草案确认后才会替换在用计划。
+        尽量分散到不同日期，并预留约 20% 时间处理错题。可用时段是可选时间，任务较少时无需填满。确认后才会替换在用计划。
       </p>
     </header>
 
@@ -630,6 +630,7 @@ onActivated(loadDueReviews)
         <div>
           <dt>已排入</dt>
           <dd>{{ draft.scheduledMinutes }} 分钟</dd>
+          <dd>已安排 {{ new Set(draft.tasks.map(t => t.date)).size }} 天</dd>
         </div>
         <div>
           <dt>草案版本</dt>

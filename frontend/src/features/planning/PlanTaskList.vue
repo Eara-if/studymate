@@ -64,6 +64,7 @@ const totalMinutes = computed(() =>
     <div v-for="group in grouped" :key="group.date" class="group">
       <h4>
         {{ group.date }}（{{ weekdayOf(group.date) }}）
+        · {{ minutesLabel(group.tasks.reduce((sum, task) => sum + task.estimatedMinutes, 0)) }}
       </h4>
       <table>
         <thead>
