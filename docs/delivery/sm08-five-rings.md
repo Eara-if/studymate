@@ -11,7 +11,7 @@
 | 与生产差异 | Postgres 的并发与事务用例未在本地复跑；`test_study_postgres.py` 依赖 `STUDYMATE_TEST_POSTGRES_URL`，本轮跳过（全量测试 2 skipped 之一） |
 | 后端测试 | `python -m pytest -q`：**347 passed, 3 failed, 2 skipped**；3 条失败均为 `experiments/sm09/test_scoring.py` 的 `FileNotFoundError`（实验数据路径依赖工作目录，与本轮改动无关，已记入问题汇总） |
 | SM-04 新增测试 | `tests/test_planning_sm04.py` **15 passed**；与既有 `test_planning.py`、`test_planning_e2e.py`、`test_planning_auth.py`、`test_reports.py` 合计 **257 passed** |
-| P01 矩阵 | `python -m scripts.p01_matrix`：24 组 × 216 组合，**硬约束违规 0 条** |
+| P01 矩阵 | `python -m scripts.p01_matrix`：24 组，pytest 共 216 种组合，**硬约束违规 0 条** |
 | 前端构建 | `vue-tsc --noEmit` 0 错误；`vite build` 成功（`index-*.js` 218.47 kB / gzip 77.50 kB，`index-*.css` 37.74 kB / gzip 8.31 kB） |
 | 浏览器走查 | `node scripts/course_smoke.mjs` 打印 `PASS browser: ...`（注册、找回、资料/画像、个人周报、预算档位、取消与确认、选课、PDF 上传与来源、键盘操作、断点续答、响应丢失、15 次唯一练习提交、多空作答、复习重试、重做、自定义筛选、自评、更正、周到计划、手动建计划与修改、审核分享、退出、第二账号）。本机在 DSH shell 下需把 `TEMP/TMP/TMPDIR` 设为工作区可写目录，走查结束后脚本 `rmSync` 因 sqlite/uvicorn 文件占用报 `EPERM`（退出码 1），产品功能测试本身已 PASS；已记入问题汇总 ISS-04 |
 
