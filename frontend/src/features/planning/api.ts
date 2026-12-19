@@ -115,6 +115,7 @@ export function readActivePlan(courseId: string): Promise<ActivePlan> {
 }
 
 export interface DueReviewTask {
+  originalDue: string
   taskId: string
   knowledgePoint: string
   due: string

@@ -103,12 +103,13 @@ def build_schedule(
     )
     review_days: set[date] = set()
     for demand in ordered_reviews:
+        original_due = demand.original_due_date or demand.due_date
         if scheduled + demand.estimated_minutes > capacity:
             uncovered.append(
                 UncoveredTask(
                     topic=demand.topic,
                     kind="review",
-                    original_due_date=demand.due_date,
+                    original_due_date=original_due,
                     reason="本周预算已满，本周未覆盖",
                 )
             )
@@ -135,11 +136,11 @@ def build_schedule(
                     topic=demand.topic,
                     estimated_minutes=demand.estimated_minutes,
                     reason=(
-                        f"逾期复习，原定 {demand.due_date.isoformat()}"
+                        f"逾期复习，原定 {original_due.isoformat()}"
                         if overdue
-                        else f"到期复习，原定 {demand.due_date.isoformat()}"
+                        else f"到期复习，原定 {original_due.isoformat()}"
                     ),
-                    original_due_date=demand.due_date,
+                    original_due_date=original_due,
                 )
             )
             placed = True
@@ -149,7 +150,7 @@ def build_schedule(
                 UncoveredTask(
                     topic=demand.topic,
                     kind="review",
-                    original_due_date=demand.due_date,
+                    original_due_date=original_due,
                     reason=(
                         f"截止 {demand.due_date.isoformat()} 前没有足够连续时段，"
                         "已保留原复习截止日"

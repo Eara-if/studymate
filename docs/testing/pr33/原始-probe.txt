@@ -1,0 +1,15 @@
+{"name":"过滤未来、他人和其他课程","want":["r1","r2"],"actual":["r1","r2"],"result":"PASS"}
+{"name":"进入计划自动导入","want":2,"actual":2,"result":"PASS"}
+{"name":"高数知识点中文名","want":"导数与微分","actual":"sample-topic","result":"FAIL"}
+{"name":"重复刷新按 ID 去重","want":2,"actual":2,"result":"PASS"}
+{"name":"周报建议预算及调度基准","want":[18,[15],1,[15]],"actual":[18,[15],1,[15]],"result":"PASS"}
+{"name":"周报未手动添加时沿用建议时长与条数","want":[15],"actual":[30,30],"result":"FAIL"}
+{"name":"推迟后保留最初截止日","want":"2026-12-17","actual":"2026-12-19","result":"FAIL"}
+{"name":"手填和修改在刷新后保留","want":["已编辑","极限","手填保留"],"actual":["已编辑","极限","手填保留"],"result":"PASS"}
+{"name":"完成与推迟后接口到期数","want":0,"actual":0,"result":"PASS"}
+{"name":"刷新后仅保留手填项或提示解决冲突","want":["手填保留"],"actual":["已编辑","极限","手填保留"],"result":"FAIL"}
+{"name":"草案不再排入已完成或已推迟的任务","want":[],"actual":["r1","r2"],"result":"FAIL"}
+{"name":"读取失败后允许手填","want":["网络中断手填"],"actual":["网络中断手填"],"result":"PASS"}
+{"name":"故障后能重试且手填项仍在","want":true,"actual":true,"result":"PASS"}
+{"name":"模拟刷新结果在生成中到达，草案缺项时应阻止确认","want":false,"actual":true,"result":"FAIL"}
+{"name":"前端未捕获异常","want":[],"actual":[],"result":"PASS"}

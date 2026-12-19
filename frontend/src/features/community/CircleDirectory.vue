@@ -4,7 +4,7 @@ import Icon from '../../Icon.vue'
 import { api, explain } from '../../api'
 import { tags, type Circle } from './circles'
 
-const props = defineProps<{current?:Circle}>()
+const props = defineProps<{current?:Circle; syncing?:boolean}>()
 const emit = defineEmits<{selected:[circle:Circle|undefined]}>()
 const url='/community/circles'
 const list=ref<Circle[]>([])
@@ -144,7 +144,7 @@ function changeMember(id:string,blocked:boolean) {
           <small v-if="mode==='为你推荐'&&g.matched.length">与你的课程「{{ g.matched[0] }}」相关</small>
           <small>{{ g.members }} 人 · {{ g.posts }} 篇帖子 {{ g.owner?' · 我创建的':'' }}</small>
           <label v-if="joining===g.id">{{ g.question }}<input v-model="answer" maxlength="80" placeholder="输入入圈答案" @keydown.enter="enter(g)"/></label>
-          <button class="button-secondary" :disabled="busy||g.blocked" @click="enter(g)">{{ g.blocked?'加入受限':g.joined?'进入圈子':joining===g.id?'确认加入':g.question?'验证加入':'直接加入' }}</button>
+          <button class="button-secondary" :disabled="busy||syncing||g.blocked" @click="enter(g)">{{ g.blocked?'加入受限':g.joined?'进入圈子':joining===g.id?'确认加入':g.question?'验证加入':'直接加入' }}</button>
         </article>
       </div>
     </template>

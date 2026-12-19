@@ -279,7 +279,7 @@ def test_due_review_link_to_plan_and_weekly_report(env):
     assert task["knowledgePoint"] == "夹逼定理" and task["due"] == TODAY.isoformat()
 
     # 计划草案直接带入到期复习，排在待补内容之前并保留原截止日。
-    body = payload()
+    body = payload(availability=[{"weekday": 0, "start": "19:00", "end": "21:00"}])
     body["reviewDemands"] = [
         {
             "taskId": task["taskId"],
@@ -383,6 +383,25 @@ def test_review_due_date_across_month_boundary(env):
     assert review_tasks[0]["date"] in ("2026-03-30", "2026-03-31")
     assert review_tasks[0]["originalDueDate"] == "2026-04-01"
     assert draft.json()["uncovered"] == []
+
+
+def test_postponed_review_uses_current_deadline_and_preserves_history(env):
+    client, tokens, _ = env
+    client.cookies.set("session", tokens["demo-a"])
+    body = payload()  # Only Tuesday is available.
+    original = WEEK_START.isoformat()
+    body["reviewDemands"] = [{
+        "taskId": "moved", "topic": "微分", "originalDueDate": original,
+        "dueDate": (WEEK_START + timedelta(days=1)).isoformat(), "estimatedMinutes": 30,
+    }]
+    url = "/api/courses/sample-course/plan-drafts"
+    result = client.post(url, json=body).json()
+    review = next(t for t in result["tasks"] if t["kind"] == "review")
+    assert review["date"] == body["reviewDemands"][0]["dueDate"]
+    assert review["originalDueDate"] == original
+    body["goal"]["availability"] = []
+    missing = client.post(url, json=body).json()["uncovered"]
+    assert next(t for t in missing if t["kind"] == "review")["originalDueDate"] == original
 
 
 def test_overdue_review_scheduled_at_earliest_day(env):

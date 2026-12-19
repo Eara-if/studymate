@@ -589,5 +589,5 @@ with Session(engine) as db, db.begin():
   await browser?.close()
   await server?.close()
   if (backend && backend.exitCode===null) { backend.kill(); await once(backend,'exit') }
-  rmSync(dir,{recursive:true,force:true})
+  rmSync(dir,{recursive:true,force:true,maxRetries:8})
 }

@@ -108,6 +108,7 @@ class ReviewDemand(BaseSchema):
     task_id: str = Field(min_length=1)
     topic: str = Field(min_length=1)
     due_date: date
+    original_due_date: date | None = None
     estimated_minutes: int = Field(default=15, ge=SLOT_STEP_MINUTES, le=180)
 
 
