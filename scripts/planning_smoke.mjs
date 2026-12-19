@@ -110,6 +110,36 @@ with Session(engine) as db, db.begin():
   }
   const due=await api(dueURL)
   test('过滤未来、他人和其他课程',['r1','r2'],due.map(t=>t.taskId))
+  const pet=button('我的学习搭子')
+  await pet.click()
+  await see('还有 2 项错题复习')
+  await shot('companion-due')
+  await page.locator('.reminder').filter({hasText:'还有 2 项错题复习'}).getByRole('button',{name:'去复习 →'}).click()
+  await page.locator('#review-title').waitFor()
+  const rect=await pet.boundingBox()
+  await page.mouse.move(rect.x+20,rect.y+20)
+  await page.mouse.down()
+  await page.mouse.move(100,250,{steps:8})
+  await page.mouse.up()
+  assert((await pet.boundingBox()).x < 150)
+  await pet.click()
+  await button('设置').click()
+  await button('恢复默认位置').click()
+  await button('收起学习搭子').click()
+  const checks=await page.evaluate(async()=>{
+    const {reminders,beijing}=await import('/src/features/companion/reminders.ts')
+    const time=Date.parse('2026-12-19T10:50:00Z')
+    const task={version:1,index:0,date:'2026-12-19',courseId:'c',start:'19:00',end:'19:30',state:'pending'}
+    const data={tasks:[task],exams:[{courseId:'c',date:'2026-12-22'}],due:{},streak:7,courses:{c:'高数'}}
+    const keys=now=>reminders(data,now,3).map(r=>r.id)
+    const result=[keys(time),keys(time+30*60000)]
+    task.state='done'
+    return [...result,keys(time),beijing(Date.parse('2026-12-19T16:00:00Z')).slice(0,10)]
+  })
+  assert(checks[0].includes('1-0-soon') && checks[0].includes('welcome') && checks[0].includes('streak'))
+  assert(checks[0].includes('exam-c-2026-12-22') && checks[1].includes('1-0-ending'))
+  assert(checks[2].includes('complete') && checks[3]==='2026-12-20')
+  console.log('PASS companion: due review navigation, drag, start/end, exam, return, streak, completion, midnight')
   await button('本周记录').click()
   await button('用周报规划下周').click()
   await see('从个人周报带入建议')
