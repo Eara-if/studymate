@@ -6,7 +6,7 @@ export interface Task {
   state:'done'|'inactive'|'pending'; linked:boolean
 }
 export interface Snapshot {
-  userId:string; day:string; tasks:Task[]; courses:Record<string,string>; due:Record<string,number>
+  userId:string; day:string; completedToday:number; tasks:Task[]; courses:Record<string,string>; due:Record<string,number>
   exams:{courseId:string;date:string}[]; streak:number
 }
 export type Destination = {courseId:string; section:'planning'|'review'}

@@ -97,6 +97,15 @@ const scopeItems = computed(() =>
     .filter(Boolean),
 )
 
+// Weekly reports already supply their own budgeted recommendations.
+const scheduledContent = computed<ContentItem[]>(() => {
+  if (props.reportId) return contentItems.value
+  const explicit = new Set([...reviewDemands.value, ...contentItems.value].map(item => item.topic.trim()))
+  return [...contentItems.value, ...scopeItems.value
+    .filter(topic => !explicit.has(topic))
+    .map(topic => ({ topic, kind: 'new' as const, estimatedMinutes: 30 }))]
+})
+
 function setStatus(tone: 'info' | 'success' | 'error', message: string) {
   status.value = { tone, message }
 }
@@ -167,7 +176,7 @@ async function submitDraft() {
         {
           goal,
           reviewDemands: reviewDemands.value,
-          contentItems: contentItems.value,
+          contentItems: scheduledContent.value,
         },
         draft.value.draftRevision,
       )
@@ -177,7 +186,7 @@ async function submitDraft() {
         weekStart: weekStart.value,
         goal,
         reviewDemands: reviewDemands.value,
-        contentItems: contentItems.value,
+        contentItems: scheduledContent.value,
         dataRevision: draft.value?.dataRevision ?? 'data-1',
         policyVersion: draft.value?.policyVersion ?? 'policy-greedy-1',
       }, props.reportId)
@@ -441,6 +450,8 @@ onActivated(loadDueReviews)
         </label>
       </fieldset>
 
+      <p class="hint" v-if="reportId">周报模式按建议和手填任务排程，学习范围仅记录目标。</p>
+      <p class="hint" v-else>范围内每个知识点默认安排 30 分钟。同名的到期复习或待补内容沿用你填写的时长，不重复添加。排不下的会列在草案下方。</p>
       <AvailabilityEditor v-model="availability" :disabled="busy" />
 
       <fieldset>
