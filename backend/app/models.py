@@ -293,6 +293,19 @@ class PlanVersionRow(Base):
     confirmed_at = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class PlanCheck(Base):
+    __tablename__ = "plan_checks"
+    version_id = mapped_column(ForeignKey("plan_versions.id"), primary_key=True)
+    position = mapped_column(Integer, primary_key=True)
+    studied_on = mapped_column(Date, nullable=False)
+
+
+class CompanionVisit(Base):
+    __tablename__ = "companion_visits"
+    user_id = mapped_column(ForeignKey("users.id"), primary_key=True)
+    last_day = mapped_column(Date, nullable=False)
+
+
 class SnapshotRow(Base):
     __tablename__ = "weekly_report_snapshots"
     __table_args__ = (

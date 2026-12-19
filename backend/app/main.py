@@ -11,6 +11,7 @@ from .community.questions import router as questions_router
 from .materials.api import router as materials_router
 from .courses.api import router as catalog_router
 from .planning.router import router as planning_router
+from .planning.companion import router as companion_router
 from .access import router as access_router
 from .practice.records import router as records_router
 from .practice.preview import router as preview_router
@@ -20,6 +21,7 @@ from .reports.router import router as reports_router
 
 app = FastAPI(title="StudyMate", openapi_url=None if public_mode() else "/openapi.json", lifespan=lifespan)
 app.include_router(planning_router)
+app.include_router(companion_router)
 
 
 @app.get("/api/health", tags=["system"])
