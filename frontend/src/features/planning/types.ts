@@ -21,6 +21,7 @@ export interface PlanGoal {
 }
 
 export interface ReviewDemand {
+  originalDueDate?: string
   taskId: string
   topic: string
   dueDate: string

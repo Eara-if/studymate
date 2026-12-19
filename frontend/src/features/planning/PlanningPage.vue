@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onActivated, onMounted, ref, watch } from 'vue'
 
 import AvailabilityEditor from './AvailabilityEditor.vue'
 import PlanTaskList from './PlanTaskList.vue'
@@ -75,6 +75,7 @@ const activePlan = ref<ActivePlan | null>(null)
 const confirmed = ref<ConfirmedPlan | null>(null)
 const submissionId = ref<string | null>(null)
 const busy = ref(false)
+const syncing = ref(false)
 const status = ref<{ tone: 'info' | 'success' | 'error'; message: string } | null>(null)
 
 const edited = ref(false)
@@ -84,7 +85,7 @@ watch([weekStart, examDate, scopeText, budgetHours, extraMinutes, targetScore, a
     status.value = null
   }, { deep: true })
 const canConfirm = computed(
-  () => draft.value !== null && draft.value.status === 'draft' && !busy.value && !edited.value,
+  () => draft.value !== null && draft.value.status === 'draft' && !busy.value && !syncing.value && !edited.value,
 )
 
 const scopeItems = computed(() =>
@@ -149,7 +150,7 @@ function validate(): string | null {
 }
 
 async function submitDraft() {
-  if (busy.value) return
+  if (busy.value || syncing.value) return
   const problem = validate()
   if (problem) {
     setStatus('error', problem)
@@ -279,6 +280,8 @@ function addReviewDemand() {
 }
 
 function removeReviewDemand(index: number) {
+  const id = reviewDemands.value[index].taskId
+  if (imported.has(id)) excluded.add(id)
   reviewDemands.value = reviewDemands.value.filter((_, current) => current !== index)
 }
 
@@ -307,31 +310,45 @@ function patchContentItem(index: number, change: Partial<ContentItem>) {
 
 const reviewHint = ref('')
 
+// Keep manual rows and explicit removals across activations of the cached form.
+let imported = new Set<string>()
+const excluded = new Set<string>()
+
 async function loadDueReviews() {
+  // The weekly report endpoint already merges its budgeted suggestions.
+  if (props.reportId || busy.value || syncing.value) return
+  syncing.value = true
   try {
     const tasks = await readDueReviews(courseId.value)
-    const known = new Set(reviewDemands.value.map((item) => item.taskId))
+    const current = new Set(tasks.map(t => t.taskId))
+    const retained = reviewDemands.value.filter(row => !imported.has(row.taskId) || current.has(row.taskId))
+    const removed = reviewDemands.value.length - retained.length
+    const known = new Set(retained.map(row => row.taskId))
     const added = tasks
-      .filter((task) => !known.has(task.taskId))
+      .filter((task) => !known.has(task.taskId) && !excluded.has(task.taskId))
       .map((task) => ({
         taskId: task.taskId,
-        topic: task.knowledgePoint,
+        topic: courseId.value === 'sample-course' && task.knowledgePoint === 'sample-topic'
+          ? '导数与微分' : task.knowledgePoint,
+        originalDueDate: task.originalDue,
         dueDate: task.due,
         estimatedMinutes: 30,
       }))
-    if (added.length) reviewDemands.value = [...reviewDemands.value, ...added]
+    imported = current
+    if (added.length || removed) reviewDemands.value = [...retained, ...added]
     reviewHint.value = tasks.length === 0
-      ? '当前没有到期复习任务，已安排前置补充与薄弱内容。'
+      ? '当前没有到期复习任务。'
       : `已从复习任务载入 ${added.length} 项到期复习，共 ${tasks.length} 项。`
+    if (removed) reviewHint.value += `已移除 ${removed} 项不再到期的自动任务。`
   } catch {
     reviewHint.value = '到期复习读取失败，可稍后重试或手动添加。'
+  } finally {
+    syncing.value = false
   }
 }
 
-onMounted(() => {
-  loadActivePlan()
-  loadDueReviews()
-})
+onMounted(loadActivePlan)
+onActivated(loadDueReviews)
 </script>
 
 <template>
@@ -416,11 +433,13 @@ onMounted(() => {
 
       <fieldset>
         <legend>到期复习（来自复习策略）</legend>
-        <div class="review-sync">
-          <button type="button" class="secondary" :disabled="busy" @click="loadDueReviews">刷新到期复习</button>
+        <p v-if="reportId" class="hint">周报建议按上方预算自动排入。这里仅填写额外复习任务。</p>
+        <div v-else class="review-sync">
+          <span v-if="syncing" role="status">正在同步到期复习…</span>
+          <button type="button" class="button-secondary" :disabled="busy || syncing" @click="loadDueReviews">刷新到期复习</button>
           <span class="hint" role="status">{{ reviewHint }}</span>
         </div>
-        <p v-if="reviewDemands.length === 0" class="hint">
+        <p v-if="!reportId && reviewDemands.length === 0" class="hint">
           没有到期复习时，本周会优先安排前置补充与薄弱知识点。
         </p>
         <ol v-else class="rows">
@@ -435,7 +454,7 @@ onMounted(() => {
               />
             </label>
             <label class="field">
-              <span>原复习截止日</span>
+              <span>{{ demand.originalDueDate ? '当前复习截止日' : '原复习截止日' }}</span>
               <input
                 :value="demand.dueDate"
                 type="date"
@@ -541,7 +560,7 @@ onMounted(() => {
       </p>
       <p v-else-if="!draft" class="hint">手动填写后，先点“生成草案”预览安排，再点“确认计划”使其生效。</p>
       <div class="actions">
-        <button type="submit" class="button-primary" :disabled="busy">
+        <button type="submit" class="button-primary" :disabled="busy || syncing">
           {{ draft && draft.status === 'draft' ? '重新生成草案' : '生成草案' }}
         </button>
         <button type="button" class="button-primary" :disabled="!canConfirm" @click="confirmPlan">
