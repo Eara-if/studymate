@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
@@ -38,6 +39,7 @@ class _Day:
 
     day: date
     free: list[list[int]] = field(default_factory=list)
+    used: int = 0
 
     def allocate(self, minutes: int, earliest: int = 0) -> int | None:
         for index, interval in enumerate(self.free):
@@ -51,6 +53,7 @@ class _Day:
             if interval[1] > end:
                 replacement.append([end, interval[1]])
             self.free[index : index + 1] = replacement
+            self.used += minutes
             return start
         return None
 
@@ -88,6 +91,20 @@ def build_schedule(
     content_items: list[ContentItem],
     warnings: list[str],
 ) -> ScheduleResult:
+    result = _place(goal, week_start, review_demands, content_items, warnings.copy(), True)
+    if result.uncovered:
+        # Splitting short items across days can consume the only long window.
+        packed = _place(goal, week_start, review_demands, content_items, warnings.copy(), False)
+        def covered(plan):
+            return Counter((t.task_id, t.estimated_minutes) for t in plan.tasks if t.kind != "practice")
+
+        if not covered(packed) <= covered(result):
+            result = packed
+    warnings[:] = result.warnings
+    return result
+
+
+def _place(goal, week_start, review_demands, content_items, warnings, balance):
     capacity = goal.weekly_budget_minutes
     buffer_minutes = _floor(capacity * BUFFER_RATIO)
     learnable = capacity - buffer_minutes
@@ -116,8 +133,9 @@ def build_schedule(
             continue
         deadline = max(demand.due_date, week_start)
         placed = False
-        # 从截止日往前找最近的可行日，让复习尽量落在到期窗口末尾。
-        for day in reversed(days):
+        # 同等负荷优先靠近截止日。
+        candidates = sorted(reversed(days), key=lambda d: d.used) if balance else reversed(days)
+        for day in candidates:
             if day.day > deadline:
                 continue
             start = day.allocate(demand.estimated_minutes)
@@ -166,11 +184,11 @@ def build_schedule(
     for item in ordered_items:
         if scheduled + item.estimated_minutes > learnable:
             uncovered.append(
-                UncoveredTask(topic=item.topic, kind=item.kind, reason="超出可用时段，本周未覆盖")
+                UncoveredTask(topic=item.topic, kind=item.kind, reason="扣除错题预留后，本周剩余预算不足")
             )
             continue
         placed = False
-        for day in days:
+        for day in sorted(days, key=lambda d: d.used) if balance else days:
             start = day.allocate(item.estimated_minutes)
             if start is None:
                 continue
@@ -191,7 +209,7 @@ def build_schedule(
             break
         if not placed:
             uncovered.append(
-                UncoveredTask(topic=item.topic, kind=item.kind, reason="超出可用时段，本周未覆盖")
+                UncoveredTask(topic=item.topic, kind=item.kind, reason="考核日期内没有足够长的连续可用时段")
             )
 
     # 第三层后半：错题处理练习组，只用预留时间，每天最多一组。
