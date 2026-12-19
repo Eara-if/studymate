@@ -1,0 +1,7 @@
+2026-12-14 周一 FAIL assert tasks and tasks[0]["kind"] == "review" and tasks[0]["topic"] == "夹逼定理" 首份草案(已排, 未覆盖) [(['weak'], ['review'])]
+2026-12-15 周二 PASS 首份草案(已排, 未覆盖) [(['review', 'weak', 'practice'], [])]
+2026-12-16 周三 PASS 首份草案(已排, 未覆盖) [(['review', 'weak', 'practice'], [])]
+2026-12-17 周四 PASS 首份草案(已排, 未覆盖) [(['review', 'weak', 'practice'], [])]
+2026-12-18 周五 PASS 首份草案(已排, 未覆盖) [(['review', 'weak', 'practice'], [])]
+2026-12-19 周六 PASS 首份草案(已排, 未覆盖) [(['review', 'weak', 'practice'], [])]
+2026-12-20 周日 PASS 首份草案(已排, 未覆盖) [(['review', 'weak', 'practice'], [])]

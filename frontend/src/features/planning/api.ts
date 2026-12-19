@@ -113,3 +113,16 @@ export function readActivePlan(courseId: string): Promise<ActivePlan> {
     `/api/courses/${encodeURIComponent(courseId)}/active-plan`,
   )
 }
+
+export interface DueReviewTask {
+  originalDue: string
+  taskId: string
+  knowledgePoint: string
+  due: string
+}
+
+/** 读取当前课程到期的复习任务，用于带入计划草案的复习需求。 */
+export function readDueReviews(courseId: string): Promise<DueReviewTask[]> {
+  const query = new URLSearchParams({ courseId, dueOnly: 'true' })
+  return request<DueReviewTask[]>(`/api/reviews?${query.toString()}`)
+}

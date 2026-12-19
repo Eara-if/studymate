@@ -217,7 +217,7 @@ async function leave(keep:boolean) {
         </div>
       </section>
       <ReferenceBank v-if="data.enabled&&bank" @updated="update()"/>
-      <CircleDirectory v-if="data.enabled&&!bank&&!legacy&&(!reviewing||circle)" ref="directory" :current="circle" @selected="choose"/>
+      <CircleDirectory v-if="data.enabled&&!bank&&!legacy&&(!reviewing||circle)" ref="directory" :current="circle" :syncing="busy" @selected="choose"/>
       <nav v-if="circle">
         <button v-if="!reviewing" class="button-primary" :disabled="busy" @click="data.share ? composing=!composing : openSettings('publish')"><Icon name="plus"/>{{ composing?'取消发帖':'发帖子' }}</button>
         <button v-if="circle.owner" :disabled="busy" class="button-secondary" @click="choose(circle,false,!reviewing)">{{ reviewing?'返回帖子':'圈内审核 · '+queue.length }}</button>

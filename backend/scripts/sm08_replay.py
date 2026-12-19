@@ -146,7 +146,7 @@ def main() -> int:
             assert "sample-course" in ids and "demo-a-course" in ids, ids
             summary = rec.step("课程", "读取课程", "GET", "/api/courses/sample-course",
                                client.get("/api/courses/sample-course"))
-            rec.expect("读取课程", summary, "title", "Sample course")
+            rec.expect("读取课程", summary, "title", "高等数学")
 
             # ---------- 环 2：资料 ----------
             material = rec.step("资料", "读取本人资料", "GET",
