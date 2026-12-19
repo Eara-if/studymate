@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onActivated, onMounted, ref, watch } from 'vue'
+import { computed, onActivated, nextTick, ref, watch } from 'vue'
 
 import AvailabilityEditor from './AvailabilityEditor.vue'
 import PlanTaskList from './PlanTaskList.vue'
+import { useCompanion } from '../companion/state'
+const companion = useCompanion()
 import {
   ApiFailure, readSuggestion, type Suggestion,
   confirmDraft,
@@ -208,6 +210,7 @@ async function confirmPlan() {
     confirmed.value = result
     draft.value = { ...draft.value, status: 'confirmed' }
     await loadActivePlan()
+    void companion.refresh()
     setStatus(
       'success',
       result.replay ? '该提交此前已确认过，返回既有的计划版本。' : '计划已确认并生效。',
@@ -347,7 +350,16 @@ async function loadDueReviews() {
   }
 }
 
-onMounted(loadActivePlan)
+let loadingPlan: Promise<void> | undefined
+onActivated(() => {
+  if (draft.value?.status !== 'draft') loadingPlan = loadActivePlan()
+})
+async function showProgress() {
+  await loadingPlan
+  await nextTick()
+  document.querySelector('.active-plan')?.scrollIntoView({ block: 'start' })
+}
+defineExpose({ showProgress })
 onActivated(loadDueReviews)
 </script>
 
@@ -631,7 +643,7 @@ onActivated(loadDueReviews)
           版本 {{ activePlan.planVersionId }} · {{ activePlan.tasks.length }} 项任务 ·
           数据版本 {{ activePlan.dataRevision }}
         </p>
-        <PlanTaskList :tasks="activePlan.tasks" :uncovered="activePlan.uncovered" title="在用任务" />
+        <PlanTaskList :version="activePlan.planVersionId" :tasks="activePlan.tasks" :uncovered="activePlan.uncovered" title="在用任务" />
       </template>
     </section>
 

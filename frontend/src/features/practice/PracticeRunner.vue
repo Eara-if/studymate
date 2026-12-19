@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useCompanion } from '../companion/state'
+const companion=useCompanion()
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { api, explain, RequestError } from '../../api'
 import QuestionInput from './QuestionInput.vue'
@@ -135,6 +137,7 @@ async function send() {
       save()
     }
     state.value.phase = 'result'
+    void companion.refresh()
     save()
     focus()
     await loadAssessments()
@@ -161,7 +164,7 @@ function reset() {
 </script>
 
 <template>
-  <div class="runner">
+  <div class="runner" :data-studying="state?.phase==='answer'||state?.phase==='pending'">
     <p v-if="storageWarning" role="status">{{ storageWarning }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="historyError" role="alert">{{ historyError }} <button class="text-action" @click="loadAssessments">重新加载自评</button></p>

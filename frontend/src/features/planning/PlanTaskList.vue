@@ -3,18 +3,25 @@ import { computed, useId } from 'vue'
 
 import { KIND_LABEL, minutesLabel, weekdayOf } from './format'
 import type { PlanTask, UncoveredTask } from './types'
+import { useCompanion } from '../companion/state'
+const {data, saving, toggle, error, refresh} = useCompanion()
+const marks = computed(()=>data.value?.tasks.filter(t=>t.version===props.version) ?? [])
+const counted = computed(()=>marks.value.filter(t=>t.state!=='inactive'))
+const finished = computed(()=>counted.value.filter(t=>t.state==='done').length)
+type Row = PlanTask & { position:number }
 
 const props = defineProps<{
   tasks: PlanTask[]
   uncovered?: UncoveredTask[]
   title?: string
+  version?: number | null
 }>()
 
 const titleId = useId()
 const grouped = computed(() => {
-  const groups: { date: string; tasks: PlanTask[] }[] = []
+  const groups: { date: string; tasks: Row[] }[] = []
   const ordered = props.tasks
-    .slice()
+    .map((task,position)=>({...task,position}))
     .sort((left, right) =>
       left.date === right.date
         ? left.start.localeCompare(right.start)
@@ -45,6 +52,11 @@ const totalMinutes = computed(() =>
       </span>
     </h3>
 
+    <div v-if="version && counted.length" class="completion">
+      <span>已完成 {{ finished }} / {{ counted.length }}</span>
+      <progress :max="counted.length" :value="finished" aria-label="在用计划完成进度" />
+    </div>
+    <p v-if="version && error" role="alert">{{ error }} <button @click="refresh">刷新进度</button></p>
     <p v-if="tasks.length === 0" class="empty">
       本周没有能排入的任务。可以补充可用时段，或减少学习范围。
     </p>
@@ -64,10 +76,18 @@ const totalMinutes = computed(() =>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="task in group.tasks" :key="task.taskId">
+          <tr v-for="task in group.tasks" :key="task.position">
             <td class="time">{{ task.start }}–{{ task.end }}</td>
             <td class="kind">{{ KIND_LABEL[task.kind] }}</td>
-            <td class="topic">{{ task.topic }}</td>
+            <td class="topic"><span>{{ task.topic }}</span>
+              <template v-for="mark in marks.filter(m=>m.index===task.position)" :key="mark.index">
+                <small v-if="mark.linked">{{ mark.state==='inactive'?'已调整，不计进度':mark.state==='done'?'已复习':'请到错题复习完成' }}</small>
+                <button v-else class="check" :aria-pressed="mark.state==='done'" :disabled="saving"
+                  :aria-label="(mark.state==='done'?'撤销完成 ':'完成任务 ')+task.topic" @click="toggle(mark)">
+                  {{ mark.state==='done'?'✓ 已完成 · 撤销':'标记完成' }}
+                </button>
+              </template>
+            </td>
             <td class="duration">{{ minutesLabel(task.estimatedMinutes) }}</td>
             <td class="reason">
               {{ task.reason }}
@@ -95,6 +115,11 @@ const totalMinutes = computed(() =>
 </template>
 
 <style scoped>
+.completion{display:flex;gap:12px;align-items:center;color:#16695d}
+progress{accent-color:#148175;flex:1;min-width:0}
+.topic small,.check{display:block;font-size:.8rem;margin-top:.35rem;color:#3454a7}
+.check{background:#e9efff;padding:.35rem .55rem;border-radius:.55rem}
+.check[aria-pressed=true]{color:#14604c;background:#dcf6ea}
 .task-list {
   display: grid;
   gap: 0.75rem;

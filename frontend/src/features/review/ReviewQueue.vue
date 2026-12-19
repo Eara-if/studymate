@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useCompanion } from '../companion/state'
+const companion=useCompanion()
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import ReviewQuestion from './ReviewQuestion.vue'
 
@@ -15,6 +17,8 @@ type Review = {
 const activeTask = ref('')
 const message = ref('')
 function finishReview(result: string) {
+  companion.celebration.value='又完成了一项复习，辛苦啦！'
+  void companion.refresh()
   activeTask.value = ''
   message.value = result
   void load()
@@ -92,7 +96,11 @@ async function act(taskId: string, action: 'postpone' | 'ignore' | 'complete', d
       signal,
     })
     if (!response.ok) throw new Error('复习操作保存失败，请重试。')
-    if (!signal.aborted) await load()
+    if (!signal.aborted) {
+      await load()
+      if(action==='complete') companion.celebration.value='又完成了一项复习，辛苦啦！'
+      void companion.refresh()
+    }
   } catch (cause) {
     if (!signal.aborted) error.value = cause instanceof Error ? cause.message : '请求失败。'
   } finally {
@@ -121,7 +129,7 @@ onBeforeUnmount(() => request?.abort())
 </script>
 
 <template>
-  <section aria-label="错题复习" :aria-busy="busy">
+  <section aria-label="错题复习" :aria-busy="busy" :data-studying="!!activeTask">
     <h2 id="review-title" tabindex="-1">错题复习</h2>
     <p v-if="message" class="outcome" role="status">{{ message }}</p>
     <p v-if="error" role="alert">{{ error }}</p>

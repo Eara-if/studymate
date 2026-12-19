@@ -7,6 +7,16 @@ import AccountPanel from './AccountPanel.vue'
 import SignIn from './SignIn.vue'
 import CourseHub from './features/courses/CourseHub.vue'
 import CommunityPanel from './features/community/CommunityPanel.vue'
+import Companion from './features/companion/Companion.vue'
+import { provideCompanion, type Destination } from './features/companion/state'
+
+const companion = provideCompanion()
+const hub = ref<InstanceType<typeof CourseHub>>()
+const pet = ref<InstanceType<typeof Companion>>()
+async function jump(to: Destination) {
+  await navigate('courses')
+  await hub.value?.jump(to)
+}
 
 const view = ref<'courses' | 'community' | 'profile'>('courses')
 const me = ref<{userId:string; displayName:string; demo:boolean; practiceCount:number}>()
@@ -34,6 +44,7 @@ async function logout() {
   try {
     await api('/session', 'DELETE')
     me.value = undefined
+    companion.reset()
     error.value = ''
     view.value = 'courses'
   } catch (e) { error.value = explain(e) }
@@ -65,7 +76,9 @@ onMounted(() => {
       </div>
     </header>
     <p v-if="error" role="alert" class="page-width">{{ error }}</p>
-    <KeepAlive><CourseHub v-if="view === 'courses'" :key="me.userId" :user-id="me.userId" :practice-count="me.practiceCount" /></KeepAlive>
+    <KeepAlive><CourseHub ref="hub" v-if="view === 'courses'" :key="me.userId" :user-id="me.userId" :practice-count="me.practiceCount" /></KeepAlive>
+    <Companion :key="me.userId" ref="pet" :user="me.userId" @jump="jump" />
+    <button v-if="view==='profile'" class="button-secondary pet-settings" @click="pet?.settings()">学习搭子设置</button>
     <AccountPanel v-if="view==='profile'" :demo="me.demo" :binding="binding" @saved="identify"
       @bound="binding=''; identify()" @courses="navigate('courses')" @community="navigate('community')"/>
     <main v-if="view === 'community'" id="main-content" tabindex="-1" class="page-width community-view">
@@ -78,6 +91,7 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.pet-settings { align-self:center; margin-top:1rem }
 .splash { display: grid; min-height: 100dvh; place-content: center; justify-items: center; gap: 1rem; }
 .app-shell { min-height: 100dvh; display: flex; flex-direction: column; }
 .site-header { background: white; border-bottom: 1px solid var(--color-rule); }

@@ -9,6 +9,19 @@ import PracticeRunner from '../practice/PracticeRunner.vue'
 import PlanningPage from '../planning/PlanningPage.vue'
 import WeekRecord from './WeekRecord.vue'
 import ReviewQueue from '../review/ReviewQueue.vue'
+import { useCompanion, type Destination } from '../companion/state'
+const planning = ref<InstanceType<typeof PlanningPage>>()
+const companion = useCompanion()
+async function jump(to:Destination){
+  const course = courses.value.find(c=>c.courseId===to.courseId && c.selected)
+  if (!course) { await update(); }
+  const target = courses.value.find(c=>c.courseId===to.courseId && c.selected)
+  if (!target) { await companion.refresh(); return }
+  activeCourse.value=target
+  await openSection(to.section)
+  if(to.section==='planning') await planning.value?.showProgress()
+}
+defineExpose({jump})
 
 type Course = { courseId: string; title: string; personal: boolean; selected: boolean }
 type Section = 'content' | 'planning' | 'review' | 'week' | 'ai'
@@ -62,6 +75,7 @@ async function update(action?: () => Promise<void>) {
   try {
     await action?.()
     courses.value = await api<Course[]>('/courses')
+    if (action) void companion.refresh()
   } catch (e) { error.value = explain(e) }
   finally { busy.value = false }
 }
@@ -144,7 +158,7 @@ function remove(c: Course) {
       <WeekRecord v-if="activeSection === 'week'" :key="activeCourse.courseId" :course-id="activeCourse.courseId"
         @report="id => openSection('planning', id)" @planning="openSection('planning')" @review="openSection('review')"/>
       <KeepAlive>
-        <PlanningPage :report-id="reportId" v-if="activeSection === 'planning'" :key="activeCourse.courseId + reportId" :course-id="activeCourse.courseId" />
+        <PlanningPage ref="planning" :report-id="reportId" v-if="activeSection === 'planning'" :key="activeCourse.courseId + reportId" :course-id="activeCourse.courseId" />
       </KeepAlive>
 
       <ReviewQueue class="surface" v-if="activeSection === 'review'" :course-id="activeCourse.courseId" />
