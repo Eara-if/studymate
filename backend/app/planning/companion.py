@@ -31,6 +31,17 @@ def visit(db: DB, user: CurrentUser):
     return {"gap": max(gap, 0), "day": day}
 
 
+def completions_today(db, user, day):
+    # Count actions even if a newer plan was confirmed later that day.
+    checks = db.scalar(select(func.count()).select_from(PlanCheck).join(PlanVersionRow)
+                       .where(PlanVersionRow.user_id == user, PlanCheck.studied_on == day))
+    start = datetime.combine(day, datetime.min.time(), SHANGHAI).astimezone(timezone.utc)
+    reviews = db.scalar(select(func.count()).select_from(Event).where(
+        Event.user_id == user, Event.kind == "reviewComplete",
+        Event.occurred_at >= start, Event.occurred_at < start + timedelta(days=1)))
+    return checks + reviews
+
+
 def streak(db, user, day):
     days = set(db.scalars(select(PlanCheck.studied_on).join(PlanVersionRow)
                           .where(PlanVersionRow.user_id == user).distinct()))
@@ -90,6 +101,7 @@ def summary(db: DB, user: CurrentUser, response: Response):
                           "date": task.task_date, "start": task.start, "end": task.end,
                           "topic": task.topic, "state": state, "linked": bool(linked)})
     return {"userId": user, "day": day, "courses": selected, "tasks": items,
+            "completedToday": completions_today(db, user, day),
             "due": due, "exams": exams, "streak": streak(db, user, day)}
 
 

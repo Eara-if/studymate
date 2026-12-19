@@ -159,10 +159,13 @@ onUnmounted(()=>{
         <p v-else-if="!snapshot">正在查看学习进度…</p>
         <template v-else>
           <div class="stats">
-            <span>今日完成 <b>{{completed}} / {{tasks.length}}</b></span>
+            <span>今日实际完成 <b>{{snapshot.completedToday}} 项</b></span>
             <span>连续学习 <b>{{snapshot.streak}} 天</b></span>
+            <span v-if="tasks.length">今日排程已完成 {{completed}} / {{tasks.length}}</span>
+            <span v-else>今天没有排定任务</span>
             <progress v-if="tasks.length" :max="tasks.length" :value="completed" aria-label="今日任务进度"/>
           </div>
+          <small>实际完成按打卡和复习日期统计，含提前完成与补做。</small>
           <p v-if="silent">主动提醒已静音</p>
           <p v-if="!cards.length">{{greeting}} 今天暂无待提醒的安排。</p>
           <div v-for="card in cards" :key="card.id" class="reminder">

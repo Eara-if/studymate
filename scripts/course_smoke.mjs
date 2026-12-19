@@ -419,6 +419,8 @@ with Session(engine) as db, db.begin():
   await button('撤销完成 洛必达法则').waitFor()
   await button('我的学习搭子').click()
   await see('今日学习')
+  await page.locator('.stats').getByText(/今日实际完成\s*[1-9]\d* 项/).waitFor()
+  await shot('actual-progress')
   await button('设置').click()
   await button('爱丝琳').click()
   await page.getByLabel('主动提醒',{exact:true}).selectOption('always')
