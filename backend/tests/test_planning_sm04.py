@@ -354,6 +354,58 @@ def test_due_review_link_to_plan_and_weekly_report(env):
     assert [item["topic"] for item in review_tasks] == ["夹逼定理"]
 
 
+def test_companion_private_versioned_checks_and_streak(env, monkeypatch):
+    from app.planning import companion
+    client, tokens, _ = env
+    path = "/api/companion"
+    assert client.get(path).status_code == 401
+    client.cookies.set("session", tokens["demo-a"])
+    assert client.post(path + "/visit").json()["gap"] == 0
+    body = payload()
+    body["contentItems"] *= 2
+    url = "/api/courses/demo-a-course/plan-drafts"
+    draft = client.post(url, json=body).json()
+    assert not client.get(path).json()["tasks"]
+    version = confirm(client, draft)["planVersionId"]
+    mark = f"{path}/tasks/{version}/0"
+    for _ in range(2):
+        assert client.put(mark, json={"done": True}).status_code == 200
+    data = client.get(path).json()
+    assert data["streak"] == 1
+    assert [t["state"] for t in data["tasks"][:2]] == ["done", "pending"]
+    assert data["exams"][0]["date"] == body["goal"]["examDate"]
+    client.cookies.set("session", tokens["demo-b"])
+    assert client.put(mark, json={"done": False}).status_code == 404
+    assert not client.get(path).json()["tasks"]
+    client.cookies.set("session", tokens["demo-a"])
+    client.put(mark, json={"done": False})
+    assert client.get(path).json()["streak"] == 0
+    other = client.post(url, json=body).json()
+    assert client.post("/api/plan-drafts/" + other["draftId"] + "/confirm",
+                       headers={"If-Match": "1"}, json={"submissionId": "next", "expectedVersion": version}).status_code == 201
+    assert client.put(mark, json={"done": True}).status_code == 409
+    monkeypatch.setattr(companion, "today", lambda: TODAY + timedelta(days=7))
+    assert client.post(path + "/visit").json()["gap"] == 7
+    assert client.post(path + "/visit").json()["gap"] == 0
+
+
+def test_companion_linked_review(env):
+    client, tokens, engine = env
+    client.cookies.set("session", tokens["demo-a"])
+    with Session(engine) as db, db.begin():
+        db.add(ReviewTask(id="linked", user_id="demo-a", course_id="demo-a-course",
+                          knowledge_point="微分", original_due=TODAY, due=TODAY, status="open", streak=0))
+    body = payload(availability=[{"weekday": 0, "start": "19:00", "end": "21:00"}])
+    body["reviewDemands"] = [{"taskId": "linked", "topic": "微分", "dueDate": TODAY.isoformat()}]
+    version = confirm(client, client.post("/api/courses/demo-a-course/plan-drafts", json=body).json())["planVersionId"]
+    assert client.get("/api/companion").json()["due"] == {"demo-a-course": 1}
+    assert client.put(f"/api/companion/tasks/{version}/0", json={"done": True}).status_code == 409
+    assert client.post("/api/reviews/linked/actions", json={"action": "complete"}).status_code == 200
+    data = client.get("/api/companion").json()
+    assert data["tasks"][0]["state"] == "done" and not data["due"]
+    assert data["streak"] == 1
+
+
 def test_review_due_date_across_month_boundary(env):
     client, tokens, _ = env
     client.cookies.set("session", tokens["demo-a"])
