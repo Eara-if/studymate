@@ -71,4 +71,9 @@ def feedback(attempt_id: str, db: DB, user: CurrentUser):
         raise HTTPException(404, "Attempt not found")
     accessible_course(db, user, practice.course_id)
     question = db.get(QuestionVersion, attempt.question_id)
-    return {"reference": None if attempt.skipped else question.answer}
+    if attempt.skipped:
+        return {"reference": None}
+    result = {"reference": question.answer}
+    if explanation := (question.prompt or {}).get("explanation"):
+        result["explanation"] = explanation
+    return result

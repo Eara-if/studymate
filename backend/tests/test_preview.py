@@ -6,7 +6,7 @@ def test_preview_and_feedback(catalog):
     c, tokens = catalog
     path = "/api/practice/preview?courseId="
     assert c.get(path + "demo-b-course").status_code == 404
-    assert c.get(path + "physics").json()["questions"] == []
+    assert c.get(path + "demo-a-course").json()["questions"] == []
     data = c.get(path + "sample-course").json()
     questions = data["questions"]
     assert len({q["questionVersionId"] for q in questions}) == 15
