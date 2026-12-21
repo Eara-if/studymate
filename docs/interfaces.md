@@ -34,6 +34,7 @@
 - 提交含 `courseId`、`practiceId`、`questionVersionId`、答案或 `skipped` 与 `submissionId`。后端从练习和题目版本映射练习项。重试沿用原 ID，同 ID 同请求返回原结果，变更同一提交的请求内容返回 409。主动重做采用新作答并关联原作答。
 - 作答、评分、错题、复习更新、提交回执和相应事件同事务持久化。既有作答保留原题目版本，纠错追加评分修订。
 - 题目预览返回 `blankCount`。多空按顺序提交等长字符串数组，部分留空用空串占位，整题空白按 `skipped` 提交。单空仍接受字符串。回执分数按满分 1 分换算。
+- 预览中讲义来源 `source` 保留 `title`、`page`、`text`。考点改编题的 `source` 提供 `title`、`year`、`number` 和 `url`，分别标明试卷、年份、原题号与来源链接。预览不含参考答案和解析。已作答用户通过 `GET /api/practice/attempts/{attempt_id}/feedback` 获取 `reference` 和可选的 `explanation`，跳过题目只返回空的 `reference`。
 - 独立答题使用 `GET /api/practice/preview?courseId=…&reviewTaskId=…` 选取同知识点、近 24 小时未作答的已核对客观题。没有合格题时返回空列表，允许仅标记回顾。提交在原有字段之外携带 `reviewTaskId`，事务内完成评分和复习安排，回执增加 `nextReview`，其中包含 `taskId`、`due` 和 `streak`。同一提交重试不会额外创建复习任务。
 - 已有作答可继续通过复习操作传 `attemptId`。作答需晚于任务创建和最近一次有效错题合并，方可增加连续答对次数。阅读回顾不增加次数。
 - 纠错版本的 `root_version_id` 必须指向原题的首个版本。评分更正后按有效错题、完成及推迟事件更新未结束任务，保留历史回执与原定日期。

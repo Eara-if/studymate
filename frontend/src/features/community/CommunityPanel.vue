@@ -7,6 +7,8 @@ import CircleDirectory from './CircleDirectory.vue'
 import ReferenceBank from './ReferenceBank.vue'
 import { categories, type Circle } from './circles'
 
+defineEmits<{ catalog: [] }>()
+
 interface Post {
   id:string; parentId:string|null; status:'submitted'|'published'|'rejected'|'withdrawn'
   text:string; own:boolean; nickname:string
@@ -197,6 +199,11 @@ async function leave(keep:boolean) {
         <button :disabled="busy" :class="legacy?'button-primary':'button-secondary'" @click="choose(undefined,true)">课程共享</button>
         <button v-if="data.canReview" :disabled="busy" :class="reviewing&&!circle?'button-primary':'button-secondary'" @click="choose(undefined,false,true)"><Icon name="review"/> 审核中心{{ circle?'':' · '+queue.length }}</button>
       </nav>
+      <section v-if="bank" class="surface">
+        <h2><Icon name="book"/> 考研练习题库</h2>
+        <p>在「数据结构」和「大学物理」的课程练习中，可按年份选做 408 和高校物理考点改编题，提交后查看解析。无需开启社群。</p>
+        <button class="button-secondary" @click="$emit('catalog')">前往课程列表 <Icon name="go"/></button>
+      </section>
       <section v-if="!data.enabled&&!reviewing" class="welcome surface">
         <template v-if="bank">
           <h2><Icon name="book"/> 公共参考题库</h2>

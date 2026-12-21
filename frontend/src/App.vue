@@ -18,6 +18,11 @@ async function jump(to: Destination) {
   await hub.value?.jump(to)
 }
 
+async function showCatalog() {
+  await navigate('courses')
+  await hub.value?.showCatalog()
+}
+
 const view = ref<'courses' | 'community' | 'profile'>('courses')
 const me = ref<{userId:string; displayName:string; demo:boolean; practiceCount:number}>()
 const binding = ref(location.hash.match(/^#bind=([\w-]+)$/)?.[1] ?? '')
@@ -82,7 +87,7 @@ onMounted(() => {
     <AccountPanel v-if="view==='profile'" :demo="me.demo" :binding="binding" @saved="identify"
       @bound="binding=''; identify()" @courses="navigate('courses')" @community="navigate('community')"/>
     <main v-if="view === 'community'" id="main-content" tabindex="-1" class="page-width community-view">
-      <CommunityPanel />
+      <CommunityPanel @catalog="showCatalog"/>
     </main>
     <footer class="page-width"><span>StudyMate</span>
       <button @click="checkHealth" title="重新检查连接"><i :class="{online}"></i>{{ online ? '服务已连接' : '连接中断，点击重试' }}</button>

@@ -2,29 +2,34 @@
 import { computed, ref, watch } from 'vue'
 import Icon from '../../Icon.vue'
 import VerificationBadge from './VerificationBadge.vue'
-import { labels, verification, type Kind, type Question } from './question'
+import { labels, sourceLabel, verification, type Kind, type Question } from './question'
 
 const props = defineProps<{ questions: Question[]; practiceCount:number }>()
 defineEmits<{ start: [ids: string[]] }>()
-const kinds = Object.keys(labels) as Kind[]
+const kinds = (Object.keys(labels) as Kind[]).filter(k => props.questions.some(q => q.type === k))
 const topics = computed(() => [...new Set(props.questions.map(q => q.topic))])
+const years = computed(() => [...new Set(props.questions.flatMap(q => q.source?.year ? [q.source.year] : []))]
+  .sort((a, b) => b - a))
+const year = ref<number | ''>('')
 const chosenTopics = ref([...topics.value])
 const chosenKinds = ref([...kinds])
 const count = ref<number | string>(props.practiceCount)
 watch(() => props.practiceCount, n => { count.value = n })
 const valid = computed(() => Number.isSafeInteger(count.value) && Number(count.value) > 0)
 function reset() {
+  year.value = ''
   chosenTopics.value = [...topics.value]
   chosenKinds.value = [...kinds]
   count.value = props.practiceCount
 }
+const pool = computed(() => props.questions.filter(q => !q.paused
+  && (!year.value || q.source?.year === year.value)
+  && chosenTopics.value.includes(q.topic) && chosenKinds.value.includes(q.type)))
 const selected = computed(() => {
   if (!valid.value) return []
-  const pool = props.questions.filter(q => !q.paused && chosenTopics.value.includes(q.topic)
-    && chosenKinds.value.includes(q.type))
   const quota = { single: 4, multiple: 3, fill: 3, trueFalse: 3, short: 2 }
   const first: Question[] = [], extra: Question[] = []
-  for (const q of pool) (quota[q.type]-- > 0 ? first : extra).push(q)
+  for (const q of pool.value) (quota[q.type]-- > 0 ? first : extra).push(q)
   return first.concat(extra).slice(0, Number(count.value))
 })
 const breakdown = computed(() => kinds.map(type => ({
@@ -40,6 +45,15 @@ const statusCounts = computed(() => {
 <template>
   <div class="setup">
     <div class="configuration">
+      <div v-if="years.length" class="amount">
+        <label>试卷年份
+          <select v-model="year">
+            <option value="">全部年份</option>
+            <option v-for="y in years" :key="y" :value="y">{{ y }} 年</option>
+          </select>
+        </label>
+        <small>考点改编 · 符合条件 {{ pool.length }} / {{ questions.length }} 题</small>
+      </div>
       <fieldset v-for="part in (['topic','kind'] as const)" :key="part">
         <legend>{{ part === 'topic' ? '知识点' : '题型' }} <small>可多选</small></legend>
         <div v-if="part === 'topic'" class="options">
@@ -77,7 +91,7 @@ const statusCounts = computed(() => {
     </div>
   </div>
   <details v-if="selected.length"><summary>查看题目来源</summary>
-    <p v-for="(q,i) in selected" :key="q.questionVersionId">{{ i+1 }} · {{ q.topic }} · {{ q.source ? q.source.title + ' 第 ' + q.source.page + ' 页' : '暂无来源' }}
+    <p v-for="(q,i) in selected" :key="q.questionVersionId">{{ i+1 }} · {{ q.topic }} · {{ sourceLabel(q.source) }}
       <VerificationBadge :question="q"/></p>
   </details>
 </template>
@@ -94,6 +108,7 @@ small { color:var(--color-muted); font-weight:400; }
 .options label:has(:checked),.amount [aria-pressed=true] { background:var(--color-accent-wash); color:var(--color-accent); border-color:var(--color-field); }
 .options input { width:1rem; height:1rem; margin:0; }
 .amount input { width:5rem; }
+.amount select { width:auto; margin-left:.35rem; }
 .amount label { font-weight:650; }
 .amount button { font-size:.9rem; padding-inline:.55rem; }
 .preview { display:flex; flex-direction:column; justify-content:space-between; gap:.8rem; background:var(--color-page);
@@ -114,6 +129,7 @@ summary { cursor:pointer; color:var(--color-accent); font-weight:650; }
 @media(max-width:480px){
   .amount { display:grid; grid-template-columns:repeat(3,1fr); }
   .amount label { grid-column:1 / -1; display:flex; justify-content:space-between; align-items:center; }
+  .amount small { grid-column:1 / -1; }
   .amount input { width:55%; }
   .amount button { border-color:var(--color-rule); }
 }

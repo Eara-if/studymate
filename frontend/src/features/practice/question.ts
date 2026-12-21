@@ -1,10 +1,25 @@
 export type Answer = string | string[]
 export type Kind = 'single' | 'multiple' | 'fill' | 'trueFalse' | 'short'
+export interface Source {
+  title: string
+  page?: number
+  text?: string
+  year?: number
+  number?: string
+  url?: string
+}
+
+export function sourceLabel(source?: Source) {
+  if (!source) return '暂无来源'
+  if (source.year) return `${source.year} 年 ${source.title} · ${source.number} · 考点改编`
+  return source.page ? `${source.title} · 第 ${source.page} 页` : source.title
+}
+
 export interface Question {
   questionVersionId: string; stem: string; type: Kind; options: string[]; topic: string
   checkedAt?: string; checkedBy?: string; paused?: boolean; reportAttemptId?: string
   verification: string; recent: boolean; due: boolean; blankCount?: number
-  source?: { title: string; page: number; text: string }
+  source?: Source
 }
 export interface Preview { practiceId: string | null; questions: Question[] }
 

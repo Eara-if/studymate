@@ -4,6 +4,7 @@ const companion=useCompanion()
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { api, explain, RequestError } from '../../api'
 import QuestionInput from './QuestionInput.vue'
+import QuestionSource from './QuestionSource.vue'
 import { cleanAnswer, displayAnswer, displayReference, emptyAnswer, hasAnswer } from './question'
 import { labels, localDate, type Answer, type Assessment, type Preview, type Reference } from './question'
 import PracticeSetup from './PracticeSetup.vue'
@@ -43,7 +44,7 @@ const sending = ref(false)
 const error = ref('')
 const storageWarning = ref('')
 const heading = ref<HTMLElement>()
-const feedback = ref<Record<string,string>>({})
+const feedback = ref<Record<string, { reference: string; explanation?: string }>>({})
 const items = computed(() => bank.value.questions)
 const paused = computed(() => items.value.filter(q => q.paused && q.reportAttemptId))
 const byId = computed(() => new Map(items.value.map(q => [q.questionVersionId,q])))
@@ -150,8 +151,8 @@ async function showFeedback(entry: Entry) {
   error.value = ''
   try {
     const id = entry.receipt!.attemptId
-    const result = await api<{reference: Reference}>('/practice/attempts/' + id + '/feedback')
-    feedback.value[id] = displayReference(result.reference)
+    const result = await api<{reference: Reference; explanation?: string}>('/practice/attempts/' + id + '/feedback')
+    feedback.value[id] = {reference: displayReference(result.reference), explanation: result.explanation}
     entry.viewed = true
     save()
   } catch (e) { error.value = explain(e) }
@@ -173,7 +174,7 @@ function reset() {
       <h3 ref="heading" tabindex="-1">练习准备</h3>
       <PracticeSetup :practice-count="practiceCount" v-if="items.length" :questions="items" @start="ids => start(ids)"/>
       <template v-else>
-        <p v-if="!error">这门课暂时没有可用题目。可切换至高等数学练习，或稍后刷新。</p>
+        <p v-if="!error">这门课暂时没有可用题目。可切换至预置课程练习，或稍后刷新。</p>
         <div class="line"><button class="button-secondary" @click="load">重新加载练习</button>
         <button class="text-action" @click="$emit('back')">更换课程</button></div>
       </template>
@@ -195,7 +196,7 @@ function reset() {
       </nav>
       <QuestionInput :key="question.questionVersionId" :question="question"
         :model-value="current.answer" @update:model-value="value => { current.answer = value; change() }"/>
-      <details v-if="question.source" :key="question.questionVersionId"><summary>{{ question.source.title }} · 第 {{ question.source.page }} 页</summary>{{ question.source.text }}</details>
+      <QuestionSource :key="'source-' + question.questionVersionId" :source="question.source"/>
       <div class="line">
         <button class="button-secondary" :disabled="state.index===0" @click="go(state.index-1)">上一题</button>
         <button class="button-secondary" :disabled="state.index===entries.length-1" @click="go(state.index+1)">下一题</button>
@@ -226,12 +227,13 @@ function reset() {
         <p>{{ e.skipped ? '未答' : e.redoOf ? (e.correction ? '看答案后订正' : '重复练习') : '首次作答' }} · {{ e.skipped ? '不计错' : displayAnswer(e.answer) }}
           <span v-if="e.receipt?.score != null"> · {{ e.receipt.category==='reference' ? '参考分' : '得分' }} {{ e.receipt.score }}</span>
           <span v-if="e.receipt?.reviewTaskId"> · 已加入错题复习</span></p>
-        <details v-if="byId.get(e.questionVersionId)?.source"><summary>来源第 {{ byId.get(e.questionVersionId)?.source?.page }} 页</summary>{{ byId.get(e.questionVersionId)?.source?.text }}</details>
+        <QuestionSource :source="byId.get(e.questionVersionId)?.source"/>
         <template v-if="e.receipt && !e.skipped">
           <button class="text-action" @click="showFeedback(e)">查看参考答案</button>
           <div v-if="feedback[e.receipt.attemptId]" class="reference">
-            <strong>参考答案</strong> {{ feedback[e.receipt.attemptId] }}
-            <p v-if="byId.get(e.questionVersionId)?.source">对照资料 · {{ byId.get(e.questionVersionId)?.source?.text }}</p>
+            <strong>参考答案</strong> {{ feedback[e.receipt.attemptId].reference }}
+            <p v-if="feedback[e.receipt.attemptId].explanation">解析 · {{ feedback[e.receipt.attemptId].explanation }}</p>
+            <p v-else-if="byId.get(e.questionVersionId)?.source?.text">对照资料 · {{ byId.get(e.questionVersionId)?.source?.text }}</p>
           </div>
           <AssessmentEditor v-if="records.has(e.receipt.attemptId)" :record="records.get(e.receipt.attemptId)!"
             @saved="updateAssessment" @reload="loadAssessments" @review="$emit('review')"/>

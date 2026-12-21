@@ -28,6 +28,17 @@ Copy-Item .env.example .env
 
 若已有 .env，保留本地配置并核对 DATABASE_URL。样例初始化可重复运行。另开终端，从 backend 目录执行 `$token = & .\.venv\Scripts\python.exe -m app.demo_session demo-a` 生成八小时演示会话，第二名用户为 demo-b。此命令仅供本地合成数据演示。使用 `curl.exe -b "session=$token" http://127.0.0.1:8000/api/courses` 验证身份与课程。团队正式登录入口可以复用 app.access.current_user。前端启动命令见仓库首页。
 
+## 考研练习题库
+
+年份和题号用于定位原题。课程练习采用重新设计的题面和答案，部分综合题拆出一个可独立练习的步骤。考研 408 和高校自命题物理分别归入「数据结构」和「大学物理」。
+
+| 课程 | 覆盖范围 | 考点参考 |
+| --- | --- | --- |
+| 数据结构 | 2009–2026 年，每年 4 题 | 2009–2017 年按 [BrushUP 分年卷](https://bu.cnies.org/posts/graduate-entrance/408/real/2009-408/) 核对，2018–2026 年按 [PGCode 分年卷](https://pgcode.cn/exams/408/years/2026/preview) 核对 |
+| 大学物理 | 力学、振动和波、热学、电磁学、光学、近代物理各 6 题 | [江苏工业学院 2009](https://gs.cczu.edu.cn/_upload/article/files/05/24/128bc4b347a1b65c3995e6157e69/f418eea5-91d3-4e9f-adee-ceb96785ac19.pdf)、南京理工大学 [2018 A](https://gs.njust.edu.cn/_upload/article/files/d9/e2/9918b2a7477490e47e792883c166/0ce939f3-8fd6-448e-8096-8bb5ec94ec54.pdf)、[2021 A](https://gs.njust.edu.cn/_upload/article/files/5f/c5/7548303f436597689a6e7ed77163/30176e0f-b6d4-42c6-8687-090846381381.pdf)、[2021 B](https://gs.njust.edu.cn/_upload/article/files/5f/c5/7548303f436597689a6e7ed77163/4dca76af-d2ff-482a-a7b6-9e2fa66564a3.pdf)、[南昌航空大学 2023](https://cgxy.nchu.edu.cn/upload/cgxy/pdf/2023/08/04/881%E5%A4%A7%E5%AD%A6%E7%89%A9%E7%90%86%EF%BC%88%E5%85%89%E5%AD%A6%E5%92%8C%E7%94%B5%E7%A3%81%E5%AD%A6%E9%83%A8%E5%88%86%EF%BC%892023%281%29.pdf) |
+
+本地执行迁移后运行 `python -m app.seed`。公网启动入口 `app.launch` 会在迁移后调用 `seed_catalog`，为已有用户补齐缺失的练习和题目关联。注册时复用同一分配流程。重复运行保留已有题目版本、作答和选课状态。新增题目需要独立版本 ID，修正旧答案请遵循下方评分修订流程。
+
 ## 作答和复习联调
 
 - 升级已有数据库时，在 backend 目录运行 `python -m alembic upgrade head` 至 0010。原有版本的 `root_version_id` 为空，沿用其自身 ID。旧样例保留单空题 sample-v10，空库初始化的高等数学样例包含双空题 sample-v10-pair。
@@ -49,7 +60,7 @@ Copy-Item .env.example .env
 
 ## 邮箱注册
 
-更新依赖后执行 `python -m alembic upgrade head` 和 `python -m app.seed`。迁移 0007 增加账号与一次性邮件链接表。原会话码登录继续可用。新账号验证成功后才会创建，拥有独立的学习记录。先初始化高数题库再注册可直接练习。
+更新依赖后执行 `python -m alembic upgrade head` 和 `python -m app.seed`。迁移 0007 增加账号与一次性邮件链接表。原会话码登录继续可用。新账号验证成功后才会创建，拥有独立的学习记录。初始化课程题库后可直接练习。
 
 - 本机演示设置 `STUDYMATE_LOCAL_MAIL=1`。模拟邮件仅写入后端用户的 `~/.studymate-mail`，可通过 STUDYMATE_MAIL_DIR 指定其他非公开路径。此模式不验证外部邮箱所有权，不能用于对外部署。
 - 实际发信时关闭本机模式，配置 STUDYMATE_WEB_URL（HTTPS 前端根地址）、STUDYMATE_SMTP_HOST、STUDYMATE_SMTP_FROM、STUDYMATE_SMTP_USER、STUDYMATE_SMTP_PASSWORD。使用 SMTP over TLS 465。仅在服务器私有配置中保存凭据。未配置时注册和找回会给出错误，已有账户仍能登录。

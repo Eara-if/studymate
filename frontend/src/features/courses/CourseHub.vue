@@ -21,15 +21,15 @@ async function jump(to:Destination){
   await openSection(to.section)
   if(to.section==='planning') await planning.value?.showProgress()
 }
-defineExpose({jump})
+defineExpose({jump, showCatalog: () => openCourse(null)})
 
 type Course = { courseId: string; title: string; personal: boolean; selected: boolean }
 type Section = 'content' | 'planning' | 'review' | 'week' | 'ai'
 defineProps<{ userId: string; practiceCount:number }>()
 const topics: Record<string, string[]> = {
   'sample-course': ['函数与极限', '导数与微分', '不定积分'],
-  physics: ['运动学', '力与能量', '电磁学'],
-  'data-structures': ['线性表', '树与图', '排序与查找'],
+  physics: ['力学与热学', '振动、波与光学', '电磁学与近代物理'],
+  'data-structures': ['算法与线性结构', '树与图', '排序与查找'],
 }
 const courses = ref<Course[]>([])
 const activeCourse = ref<Course | null>(null)

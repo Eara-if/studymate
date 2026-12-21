@@ -1,13 +1,22 @@
-"""Install synthetic data and create short-lived local session cookies."""
+"""Install the public catalog and, for local demos only, synthetic users."""
 from datetime import datetime, timedelta, timezone
 from secrets import token_urlsafe
+from uuid import uuid4
 
+from sqlalchemy import exists, func, insert, select
 from sqlalchemy.orm import Session
 
+from .practice import ds_early, ds_recent, physics
 from .practice.bank import ITEMS, SOURCES
 from .access import token_digest
 from .db import engine
 from .models import Course, LoginSession, Material, Practice, PracticeItem, QuestionVersion, User
+
+
+EXAM_BANKS = {
+    "data-structures": ds_early.ITEMS + ds_recent.ITEMS,
+    "physics": physics.ITEMS,
+}
 
 
 def sample_keys(db):
@@ -39,7 +48,20 @@ def seed_catalog(db: Session):
         if question.prompt is None:
             question.prompt = {"topic": topic, "stem": stem, "options": choices,
                            "source": {"page": page, "text": text, "title": "高等数学 · 课程讲义"}}
+    exam_ids = [q.id for bank in EXAM_BANKS.values() for q in bank]
+    existing = set(db.scalars(select(QuestionVersion.id).where(QuestionVersion.id.in_(exam_ids))))
+    for course, bank in EXAM_BANKS.items():
+        for q in bank:
+            if q.id in existing:
+                continue
+            db.add(QuestionVersion(
+                id=q.id, course_id=course, knowledge_point=q.topic, kind=q.kind,
+                verification="verified", answer={"value": q.answer} if q.kind == "fill" else q.answer,
+                prompt={"topic": q.topic, "stem": q.stem, "options": q.options,
+                        "source": q.source, "explanation": q.explanation},
+            ))
     db.flush()
+    ensure_practice(db)
     return keys
 
 
@@ -47,7 +69,7 @@ def seed(db: Session):
     for user in ("demo-a", "demo-b"):
         db.merge(User(id=user))
     db.flush()
-    keys = seed_catalog(db)
+    seed_catalog(db)
     for user in ("demo-a", "demo-b"):
         if db.get(Course, user + "-course") is None:
             db.add(Course(id=user + "-course", title="个人学习示例", owner_id=user))
@@ -55,22 +77,37 @@ def seed(db: Session):
     for user in ("demo-a", "demo-b"):
         db.merge(Material(id=user + "-file", course_id=user + "-course", owner_id=user,
                           filename="example.txt", content="Synthetic file for " + user))
-        db.merge(Practice(id=user + "-practice", course_id="sample-course", user_id=user))
-    for user in ("demo-a", "demo-b"):
-        for key in keys:
-            db.merge(PracticeItem(practice_id=user + "-practice", question_id=key))
 
 
-def ensure_practice(db: Session, user_id: str):
-    """Reuse the seeded public question bank, never another student's attempts."""
-    if not db.get(Course, "sample-course"):
-        return
-    practice_id = user_id + "-practice"
-    db.add(Practice(id=practice_id, course_id="sample-course", user_id=user_id))
-    db.flush()
-    for key in sample_keys(db):
-        if db.get(QuestionVersion, key):
-            db.add(PracticeItem(practice_id=practice_id, question_id=key))
+def ensure_practice(db: Session, user_id: str | None = None):
+    """Assign missing items on signup or backfill all learners during catalog bootstrap."""
+    banks = {"sample-course": sample_keys(db)}
+    banks.update({course: [q.id for q in bank] for course, bank in EXAM_BANKS.items()})
+    for course, keys in banks.items():
+        public = db.get(Course, course)
+        if not public or public.owner_id is not None or public.archived:
+            continue
+        missing = select(User.id).where(~exists().where(
+            Practice.user_id == User.id, Practice.course_id == course))
+        if user_id is not None:
+            missing = missing.where(User.id == user_id)
+        for uid in db.scalars(missing):
+            # Retain legacy demo IDs used by stored submissions and local clients.
+            key = uid + "-practice" if course == "sample-course" and len(uid) <= 55 else uuid4().hex
+            db.add(Practice(id=key, course_id=course, user_id=uid))
+        db.flush()
+
+        # Use the same first practice per learner as /preview. Never attach other versions
+        # (e.g. corrections or private drafts) merely because their course matches.
+        active = select(func.min(Practice.id)).where(Practice.course_id == course)
+        if user_id is not None:
+            active = active.where(Practice.user_id == user_id)
+        pairs = (select(Practice.id, QuestionVersion.id)
+                 .join(QuestionVersion, QuestionVersion.course_id == Practice.course_id)
+                 .where(Practice.id.in_(active.group_by(Practice.user_id)), QuestionVersion.id.in_(keys),
+                        ~exists().where(PracticeItem.practice_id == Practice.id,
+                                        PracticeItem.question_id == QuestionVersion.id)))
+        db.execute(insert(PracticeItem).from_select(["practice_id", "question_id"], pairs))
 
 
 def issue_session(db: Session, user_id: str) -> str:
