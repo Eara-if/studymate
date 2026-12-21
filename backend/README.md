@@ -28,7 +28,7 @@ Copy-Item .env.example .env
 
 若已有 .env，保留本地配置并核对 DATABASE_URL。样例初始化可重复运行。另开终端，从 backend 目录执行 `$token = & .\.venv\Scripts\python.exe -m app.demo_session demo-a` 生成八小时演示会话，第二名用户为 demo-b。此命令仅供本地合成数据演示。使用 `curl.exe -b "session=$token" http://127.0.0.1:8000/api/courses` 验证身份与课程。团队正式登录入口可以复用 app.access.current_user。前端启动命令见仓库首页。
 
-## 考研练习题库
+## 课程练习题库
 
 年份和题号用于定位原题。课程练习采用重新设计的题面和答案，部分综合题拆出一个可独立练习的步骤。考研 408 和高校自命题物理分别归入「数据结构」和「大学物理」。
 

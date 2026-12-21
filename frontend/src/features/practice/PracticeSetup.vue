@@ -22,9 +22,15 @@ function reset() {
   chosenKinds.value = [...kinds]
   count.value = props.practiceCount
 }
-const pool = computed(() => props.questions.filter(q => !q.paused
+const available = computed(() => props.questions.filter(q => !q.paused
   && (!year.value || q.source?.year === year.value)
-  && chosenTopics.value.includes(q.topic) && chosenKinds.value.includes(q.type)))
+  && chosenKinds.value.includes(q.type)))
+const topicCounts = computed(() => {
+  const counts = new Map<string, number>()
+  for (const q of available.value) counts.set(q.topic, (counts.get(q.topic) ?? 0) + 1)
+  return counts
+})
+const pool = computed(() => available.value.filter(q => chosenTopics.value.includes(q.topic)))
 const selected = computed(() => {
   if (!valid.value) return []
   const quota = { single: 4, multiple: 3, fill: 3, trueFalse: 3, short: 2 }
@@ -57,7 +63,9 @@ const statusCounts = computed(() => {
       <fieldset v-for="part in (['topic','kind'] as const)" :key="part">
         <legend>{{ part === 'topic' ? '知识点' : '题型' }} <small>可多选</small></legend>
         <div v-if="part === 'topic'" class="options">
-          <label v-for="t in topics" :key="t"><input type="checkbox" v-model="chosenTopics" :value="t"/>{{ t }}</label>
+          <label v-for="t in topics" :key="t"><input type="checkbox" v-model="chosenTopics" :value="t"/>{{ t }}
+            <small v-if="years.length">{{ topicCounts.get(t) ?? 0 }} 题</small>
+          </label>
         </div>
         <div v-else class="options">
           <label v-for="k in kinds" :key="k"><input type="checkbox" v-model="chosenKinds" :value="k"/>{{ labels[k] }}</label>

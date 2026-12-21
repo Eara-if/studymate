@@ -16,6 +16,14 @@ PREVIEW = "/api/practice/preview?courseId="
 SUBMIT = "/api/practice/submissions"
 
 
+@pytest.mark.parametrize("answer,score", [
+    ("-16", 1), ("−16", 1), ("－16.0", 1), ("16", 0), ("−−16", 0), ("-16 μJ", 0),
+])
+def test_numeric_minus_signs(answer, score):
+    question = QuestionVersion(kind="fill", verification="verified", answer={"value": "-16"})
+    assert grade_question(question, answer, False) == ("verified", score, 1)
+
+
 def test_exam_coverage_and_keys():
     ds, physics = EXAM_BANKS["data-structures"], EXAM_BANKS["physics"]
     assert Counter(q.source["year"] for q in ds) == {year: 4 for year in range(2009, 2027)}

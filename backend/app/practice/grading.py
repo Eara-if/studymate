@@ -44,7 +44,8 @@ def _matches_blank(answer: str, expected: str | dict) -> bool:
     if "value" not in expected:
         return False
     try:
-        value, target = Decimal(answer), Decimal(expected["value"])
+        numeric = answer.replace("−", "-").replace("－", "-")
+        value, target = Decimal(numeric), Decimal(expected["value"])
         tolerance = Decimal(expected.get("tolerance", "0"))
         if not all(number.is_finite() for number in (value, target, tolerance)):
             return False

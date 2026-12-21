@@ -21,15 +21,16 @@ async function jump(to:Destination){
   await openSection(to.section)
   if(to.section==='planning') await planning.value?.showProgress()
 }
-defineExpose({jump, showCatalog: () => openCourse(null)})
+defineExpose({jump})
 
 type Course = { courseId: string; title: string; personal: boolean; selected: boolean }
 type Section = 'content' | 'planning' | 'review' | 'week' | 'ai'
 defineProps<{ userId: string; practiceCount:number }>()
-const topics: Record<string, string[]> = {
-  'sample-course': ['函数与极限', '导数与微分', '不定积分'],
-  physics: ['力学与热学', '振动、波与光学', '电磁学与近代物理'],
-  'data-structures': ['算法与线性结构', '树与图', '排序与查找'],
+const mathTopics = ['函数与极限', '导数与微分', '不定积分']
+const summaries: Record<string, string> = {
+  'sample-course': mathTopics.join(' · '),
+  physics: '高校物理试卷改编 · 可按年份和知识点练习',
+  'data-structures': '408 试卷改编 · 可按年份和知识点练习',
 }
 const courses = ref<Course[]>([])
 const activeCourse = ref<Course | null>(null)
@@ -163,11 +164,11 @@ function remove(c: Course) {
 
       <ReviewQueue class="surface" v-if="activeSection === 'review'" :course-id="activeCourse.courseId" />
 
-      <section v-if="activeSection === 'content'" class="workspace surface" aria-labelledby="workspace-title">
+      <section v-if="activeSection === 'content' && (activeCourse.personal || activeCourse.courseId === 'sample-course')" class="workspace surface" aria-labelledby="workspace-title">
         <template v-if="!activeCourse.personal">
           <h2 id="workspace-title"><Icon name="book"/>课程内容</h2>
           <ul class="topic-list">
-            <li v-for="(topic,i) in topics[activeCourse.courseId]" :key="topic"><b>0{{ i+1 }}</b>{{ topic }}</li>
+            <li v-for="(topic,i) in mathTopics" :key="topic"><b>0{{ i+1 }}</b>{{ topic }}</li>
           </ul>
         </template>
         <template v-else>
@@ -177,7 +178,7 @@ function remove(c: Course) {
       </section>
 
       <section v-if="activeSection === 'content'" class="practice surface" aria-labelledby="practice-title">
-        <h2 id="practice-title"><Icon name="pencil"/>练习</h2>
+        <h2 id="practice-title"><Icon name="pencil"/>课程练习</h2>
         <PracticeRunner :practice-count="practiceCount" :key="activeCourse.courseId" :course-id="activeCourse.courseId" :user-id="userId"
           @review="openSection('review')" @back="openCourse(null)" />
       </section>
@@ -203,7 +204,7 @@ function remove(c: Course) {
             </div>
             <div class="card-body">
               <h3>{{ title(c) }}</h3>
-              <p>{{ topics[c.courseId]?.join(' · ') || '个人课件与学习计划' }}</p>
+              <p>{{ summaries[c.courseId] || '个人课件与学习计划' }}</p>
               <div class="actions">
                 <button v-if="c.selected" class="button-secondary" :disabled="busy" @click="openCourse(c)">进入课程 <Icon name="go" :size="16"/></button>
                 <button v-if="!c.personal" :class="c.selected ? 'subtle' : 'button-secondary'" :disabled="busy" @click="select(c)"><Icon :name="c.selected?'close':'plus'" :size="17"/>{{ c.selected ? '移除' : '加入课程' }}</button>
