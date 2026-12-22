@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { recommend, byType } from './recommend'
 import Icon from '../../Icon.vue'
 import VerificationBadge from './VerificationBadge.vue'
 import { labels, sourceLabel, verification, type Kind, type Question } from './question'
@@ -13,11 +14,13 @@ const years = computed(() => [...new Set(props.questions.flatMap(q => q.source?.
 const year = ref<number | ''>('')
 const chosenTopics = ref([...topics.value])
 const chosenKinds = ref([...kinds])
+const smart = ref(false)
 const count = ref<number | string>(props.practiceCount)
 watch(() => props.practiceCount, n => { count.value = n })
 const valid = computed(() => Number.isSafeInteger(count.value) && Number(count.value) > 0)
 function reset() {
   year.value = ''
+  smart.value = false
   chosenTopics.value = [...topics.value]
   chosenKinds.value = [...kinds]
   count.value = props.practiceCount
@@ -33,10 +36,8 @@ const topicCounts = computed(() => {
 const pool = computed(() => available.value.filter(q => chosenTopics.value.includes(q.topic)))
 const selected = computed(() => {
   if (!valid.value) return []
-  const quota = { single: 4, multiple: 3, fill: 3, trueFalse: 3, short: 2 }
-  const first: Question[] = [], extra: Question[] = []
-  for (const q of pool.value) (quota[q.type]-- > 0 ? first : extra).push(q)
-  return first.concat(extra).slice(0, Number(count.value))
+  if (smart.value) return recommend(pool.value, Number(count.value), 'adaptive')
+  return byType(pool.value, Number(count.value))
 })
 const breakdown = computed(() => kinds.map(type => ({
   type, total: selected.value.filter(q => q.type === type).length,
@@ -51,6 +52,11 @@ const statusCounts = computed(() => {
 <template>
   <div class="setup">
     <div class="configuration">
+      <div class="amount">
+        <button :aria-pressed="!smart" @click="smart=false">自主选题</button>
+        <button :aria-pressed="smart" @click="smart=true">智能推荐</button>
+      </div>
+      <p v-if="smart">优先选到期、近期表现较弱的知识点，兼顾新题与不同考点。记录不足时按到期和多样性选题。</p>
       <div v-if="years.length" class="amount">
         <label>试卷年份
           <select v-model="year">
@@ -86,6 +92,12 @@ const statusCounts = computed(() => {
           <span v-for="r in breakdown" :key="r.type"><i :class="r.type"></i>{{ labels[r.type] }} {{ r.total }}</span>
         </div>
         <small>{{ statusCounts }}</small>
+        <ul v-if="smart && selected.length">
+          <li v-for="topic in new Set(selected.map(q=>q.topic))" :key="topic">
+            {{ topic }} · {{ selected.filter(q=>q.topic===topic).length }} 题
+            · {{ selected.find(q=>q.topic===topic)?.hint }}
+          </li>
+        </ul>
         <p v-if="!valid">请输入大于零的整数。</p>
         <p v-else-if="!chosenTopics.length || !chosenKinds.length">请至少选择一个知识点和一种题型。</p>
         <p v-else-if="!selected.length">当前组合没有可用题目，请调整选择。</p>

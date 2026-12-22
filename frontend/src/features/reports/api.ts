@@ -39,7 +39,7 @@ export interface Review {
 export interface Adjustment {
   kind: 'review' | 'weak'
   topic: string
-  reason: 'review_due' | 'verified_below_60'
+  reason: 'review_due' | 'verified_below_60' | 'topic_below_60' | 'recent_miss'
   taskId: string | null
   originalDue: string | null
 }

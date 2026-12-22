@@ -8,6 +8,9 @@ from sqlalchemy.orm import Session
 
 from ..access import CurrentUser, DB
 from ..models import Course, PlanDraftRow, PlanVersionRow, User
+from ..learning import diagnostics
+from ..reports.aggregation import SHANGHAI
+from .adaptive import adaptive
 from . import scheduler
 from .models import (
     MAX_WEEKLY_MINUTES, ActivePlanOut, ConfirmRequest, ConfirmedPlanOut, DraftCreateRequest,
@@ -57,8 +60,15 @@ class PlanStore:
     def _schedule(self, course_id, request):
         goal = request.goal
         warnings = validate_goal(goal, request.week_start)
-        result = scheduler.build_schedule(goal, request.week_start, request.review_demands,
-                                          request.content_items, warnings)
+        args = goal, request.week_start, request.review_demands, request.content_items, warnings
+        if request.policy_version == "adaptive-v1":
+            now = utc_now()
+            local = now.astimezone(SHANGHAI)
+            cutoff = ((local.date()-request.week_start).days*1440 + local.hour*60 + local.minute
+                      + int(bool(local.second or local.microsecond)))
+            result = adaptive(*args, cutoff=cutoff, mastery=diagnostics(self.db, self.user, course_id, now))
+        else:
+            result = scheduler.build_schedule(*args)
         # Only compare this learner's current plans for the same calendar week.
         seen = set()
         total = goal.weekly_budget_minutes
@@ -143,6 +153,8 @@ class PlanStore:
                     raise PlanConflict(409, "E_SUBMISSION_CONFLICT", "该提交编号已用于其他确认请求")
             else:
                 self._check(draft, if_match)
+                if draft.request.policy_version == "adaptive-v1" and not draft.result.tasks:
+                    raise PlanConflict(409, "E_EMPTY_PLAN", "没有排入任务，请调整时段后重新生成。")
                 if payload.plan_version_id not in (None, draft.base):
                     raise PlanConflict(409, "E_PLAN_VERSION_MISMATCH", "计划版本与草案不一致")
                 active = self._active(row.course_id)

@@ -16,6 +16,8 @@ export function sourceLabel(source?: Source) {
 }
 
 export interface Question {
+  mastery?: number | null
+  hint?: string
   questionVersionId: string; stem: string; type: Kind; options: string[]; topic: string
   checkedAt?: string; checkedBy?: string; paused?: boolean; reportAttemptId?: string
   verification: string; recent: boolean; due: boolean; blankCount?: number

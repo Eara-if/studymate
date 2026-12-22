@@ -167,7 +167,12 @@ with Session(engine) as db, db.begin():
   await fields.first().fill('已编辑')
   await button('添加到期复习').click()
   await fields.last().fill('手填保留')
-  const date=await page.getByLabel('计划周（周一）').inputValue()
+  // Exercise a whole future week regardless of weekday/time on the test runner.
+  const week = page.getByLabel('计划周（周一）')
+  const future = new Date(await week.inputValue())
+  future.setUTCDate(future.getUTCDate()+7)
+  const date = future.toISOString().slice(0,10)
+  await week.fill(date)
   await page.getByLabel('原复习截止日').last().fill(date)
   await refresh()
   test('手填和修改在刷新后保留',['已编辑','极限','手填保留'],await names())
@@ -216,6 +221,7 @@ with Session(engine) as db, db.begin():
   test('读取失败后允许手填',['网络中断手填'],await names())
   await refresh()
   test('故障后能重试且手填项仍在',true,(await page.locator('.review-sync .hint').innerText()).includes('没有到期'))
+  await week.fill(date)
   await page.getByLabel('原复习截止日').fill(date)
   await fillGoal()
   await page.evaluate(task=>{

@@ -68,7 +68,7 @@ class ReviewProgress(ReportModel):
 class Adjustment(ReportModel):
     kind: Literal["review", "weak"]
     topic: str
-    reason: Literal["review_due", "verified_below_60"]
+    reason: Literal["review_due", "verified_below_60", "topic_below_60", "recent_miss"]
     task_id: str | None = None
     original_due: date | None = None
 

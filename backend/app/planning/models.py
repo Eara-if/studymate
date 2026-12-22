@@ -120,6 +120,8 @@ class ContentItem(BaseSchema):
     """第三层装入的内容：前置补充、薄弱知识点或未学内容。"""
 
     topic: str = Field(min_length=1)
+    auto_estimate: bool = False
+    allow_split: bool = True
     kind: ContentKind
     estimated_minutes: int = Field(default=30, ge=SLOT_STEP_MINUTES, le=180)
 

@@ -87,7 +87,7 @@ watch([weekStart, examDate, scopeText, budgetHours, extraMinutes, targetScore, a
     status.value = null
   }, { deep: true })
 const canConfirm = computed(
-  () => draft.value !== null && draft.value.status === 'draft' && !busy.value && !syncing.value && !edited.value,
+  () => draft.value !== null && draft.value.tasks.length > 0 && draft.value.status === 'draft' && !busy.value && !syncing.value && !edited.value,
 )
 
 const scopeItems = computed(() =>
@@ -103,7 +103,7 @@ const scheduledContent = computed<ContentItem[]>(() => {
   const explicit = new Set([...reviewDemands.value, ...contentItems.value].map(item => item.topic.trim()))
   return [...contentItems.value, ...scopeItems.value
     .filter(topic => !explicit.has(topic))
-    .map(topic => ({ topic, kind: 'new' as const, estimatedMinutes: 30 }))]
+    .map(topic => ({ topic, kind: 'new' as const, estimatedMinutes: 30, autoEstimate: true }))]
 })
 
 function setStatus(tone: 'info' | 'success' | 'error', message: string) {
@@ -188,7 +188,7 @@ async function submitDraft() {
         reviewDemands: reviewDemands.value,
         contentItems: scheduledContent.value,
         dataRevision: draft.value?.dataRevision ?? 'data-1',
-        policyVersion: draft.value?.policyVersion ?? 'policy-greedy-1',
+        policyVersion: 'adaptive-v1',
       }, props.reportId)
       submissionId.value = createSubmissionId()
       confirmed.value = null
@@ -378,7 +378,7 @@ onActivated(loadDueReviews)
       <h2 id="planning-title" tabindex="-1">学习计划</h2>
       <p class="subtitle">
         填写考核日期、学习范围与每周可用时段，系统先排到期复习，再排前置、薄弱和未学内容，
-        尽量分散到不同日期，并预留约 20% 时间处理错题。可用时段是可选时间，任务较少时无需填满。确认后才会替换在用计划。
+        尽量分散到不同日期，按需安排错题练习（最多 20%），跳过已过去的北京时间。可用时段是可选时间，任务较少时无需填满。确认后才会替换在用计划。
       </p>
     </header>
 
@@ -451,7 +451,7 @@ onActivated(loadDueReviews)
       </fieldset>
 
       <p class="hint" v-if="reportId">周报模式按建议和手填任务排程，学习范围仅记录目标。</p>
-      <p class="hint" v-else>范围内每个知识点默认安排 30 分钟。同名的到期复习或待补内容沿用你填写的时长，不重复添加。排不下的会列在草案下方。</p>
+      <p class="hint" v-else>默认每项 30 分钟，近 30 天有至少三道不同题的有效记录时按表现估时 15–45 分钟。同名的到期复习或待补内容沿用你填写的时长，不重复添加。排不下的会列在草案下方。</p>
       <AvailabilityEditor v-model="availability" :disabled="busy" />
 
       <fieldset>
@@ -555,6 +555,8 @@ onActivated(loadDueReviews)
                 :disabled="busy"
               />
             </label>
+            <label><input type="checkbox" :checked="item.allowSplit !== false" :disabled="busy"
+              @change="item.allowSplit = item.allowSplit === false" /> 允许分段</label>
             <button
               type="button"
               class="button-secondary button-remove"
@@ -582,6 +584,7 @@ onActivated(loadDueReviews)
         输入已修改，请重新生成草案后再确认。
       </p>
       <p v-else-if="!draft" class="hint">手动填写后，先点“生成草案”预览安排，再点“确认计划”使其生效。</p>
+      <p class="hint" v-if="draft && !draft.tasks.length && !edited">没有排入任务，请调整学习时段或改选下一周再生成。</p>
       <div class="actions">
         <button type="submit" class="button-primary" :disabled="busy || syncing">
           {{ draft && draft.status === 'draft' ? '重新生成草案' : '生成草案' }}
@@ -624,7 +627,7 @@ onActivated(loadDueReviews)
           <dd>{{ draft.capacityMinutes }} 分钟</dd>
         </div>
         <div>
-          <dt>错题预留</dt>
+          <dt>错题练习已占用</dt>
           <dd>{{ draft.bufferMinutes }} 分钟</dd>
         </div>
         <div>
