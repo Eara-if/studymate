@@ -8,6 +8,7 @@ from time import perf_counter
 import json
 import sys
 import subprocess
+from hashlib import sha256
 
 from app.planning import scheduler
 from app.planning.models import ContentItem, PlanGoal, ReviewDemand, to_minutes, to_hhmm
@@ -83,7 +84,8 @@ def plan(case, mode):
     elif mode == 'baseline':
         out = scheduler.build_schedule(*args)
     else:
-        out = scheduler.adaptive(*args, cutoff=now)
+        from app.planning.adaptive import adaptive
+        out = adaptive(*args, cutoff=now)
     ms = (perf_counter()-start)*1000
     load, done, bad, past = Counter(), Counter(), 0, 0
     ends = Counter()
@@ -112,6 +114,7 @@ def run(root, mode):
         assert mode == 'baseline'
         data.write_text(json.dumps(fixtures()), encoding='utf8')
     f = json.loads(data.read_text(encoding='utf8'))
+    assert sha256(data.read_bytes()).hexdigest() == '61701bf56c9ecf1154814af614c7a40dfe184fd0ddf8917be166f14d16b28984'
     assert f == fixtures(), 'dataset changed'
     plans = {s:[plan(c,s) for c in f['plans']] for s in (
         ['packed','baseline'] if mode=='baseline' else ['candidate'])}
