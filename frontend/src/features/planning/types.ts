@@ -29,6 +29,8 @@ export interface ReviewDemand {
 }
 
 export interface ContentItem {
+  allowSplit?: boolean
+  autoEstimate?: boolean
   topic: string
   kind: ContentKind
   estimatedMinutes: number

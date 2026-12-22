@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="410" viewBox="0 0 900 410">
+<rect width="900" height="410" fill="#f3f6ff" rx="20"/>
+<g font-family="Microsoft YaHei, sans-serif" fill="#193650" font-size="19">
+<text x="40" y="48" font-size="24" font-weight="bold">StudyMate　模拟实验对照</text>
+<text x="610" y="48" fill="#637796">● 原版</text><text x="740" y="48" fill="#007e78">● 改进版</text>
+<text x="40" y="110">完整覆盖率</text>
+<rect x="220" y="85" width="396.7726582559011" height="17" rx="4" fill="#637796"/><text x="626.7726582559011" y="101">62.00%</text>
+<rect x="220" y="109" width="435.7227727889585" height="17" rx="4" fill="#007e78"/><text x="665.7227727889585" y="125">68.08%</text>
+<text x="40" y="189">时间利用率</text>
+<rect x="220" y="164" width="459.88013764013766" height="17" rx="4" fill="#637796"/><text x="689.8801376401377" y="180">71.86%</text>
+<rect x="220" y="188" width="534.0704806304807" height="17" rx="4" fill="#007e78"/><text x="764.0704806304807" y="204">83.45%</text>
+<text x="40" y="268">近期重复题占比</text>
+<rect x="220" y="243" width="65.49333333333334" height="17" rx="4" fill="#637796"/><text x="295.49333333333334" y="259">10.23%</text>
+<rect x="220" y="267" width="1" height="17" rx="4" fill="#007e78"/><text x="231" y="283">0.10%</text>
+<text x="40" y="347">薄弱考点题占比</text>
+<rect x="220" y="322" width="218.88000000000002" height="17" rx="4" fill="#637796"/><text x="448.88" y="338">34.20%</text>
+<rect x="220" y="346" width="289.49333333333334" height="17" rx="4" fill="#007e78"/><text x="519.4933333333333" y="362">45.23%</text>
+</g></svg>

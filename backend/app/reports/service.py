@@ -13,7 +13,7 @@ from .models import (
     SnapshotRow, WeeklyMetrics, WeeklySnapshot,
 )
 
-RULE_VERSION = "if04-weekly-v2"
+RULE_VERSION = "if04-weekly-v3"
 ADJUSTMENT_MINUTES = 15
 
 

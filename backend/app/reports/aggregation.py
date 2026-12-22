@@ -95,13 +95,19 @@ def calculate(
                    task_id=row.task_id, original_due=row.original_due)
         for row in outstanding
     ]
-    if verified.count and verified.correct * 5 < verified.count * 3:
-        scheduled_topics = {row.topic for row in adjustments}
-        for row in reversed(first_attempts):
-            if (row.category == "verified" and row.score is not None and row.maximum
-                    and row.score < row.maximum and row.topic not in scheduled_topics):
-                scheduled_topics.add(row.topic)
-                adjustments.append(Adjustment(kind="weak", topic=row.topic, reason="verified_below_60"))
+    scheduled_topics = {row.topic for row in adjustments}
+    for topic in sorted(recent, key=lambda r: r.sample.percent if r.sample.percent is not None else 101):
+        if (topic.topic not in scheduled_topics and topic.sample.percent is not None
+                and topic.sample.percent < 60):
+            adjustments.append(Adjustment(kind="weak", topic=topic.topic, reason="topic_below_60"))
+
+    # A recent miss merits practice even before we have enough evidence to diagnose.
+    sparse = {r.topic for r in recent if r.sample.percent is None}
+    for row in eligible:
+        if (start <= row.submitted_at < end and row.topic in sparse
+                and row.topic not in scheduled_topics and row.score < row.maximum):
+            scheduled_topics.add(row.topic)
+            adjustments.append(Adjustment(kind="weak", topic=row.topic, reason="recent_miss"))
 
     return WeeklyMetrics(
         verified=verified, reference=reference,

@@ -57,6 +57,8 @@ const performanceLabel = (value: number | null) => {
 }
 const reason = (item: Adjustment) => item.reason === 'review_due'
   ? `复习待完成，原定 ${item.originalDue}`
+  : item.reason === 'recent_miss' ? '本周有错题，建议再练，样本不足以判断掌握度'
+  : item.reason === 'topic_below_60' ? '该知识点近 30 天有效样本的完整答对率低于 60%'
   : '本周已核对客观题的完整答对率低于 60%'
 
 watch(() => props.courseId, () => { historyId.value = null }, { flush: 'sync' })

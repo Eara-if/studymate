@@ -1,0 +1,159 @@
+"""Capacity-aware scheduling. All offsets are in Shanghai minutes from Monday."""
+
+from math import ceil
+
+from .models import (
+    PRACTICE_SET_MINUTES,
+    SLOT_STEP_MINUTES,
+    PlanTask,
+    ScheduleResult,
+    UncoveredTask,
+    to_hhmm,
+)
+from .scheduler import _build_days, _KIND_ORDER, _KIND_REASON
+
+STEP = SLOT_STEP_MINUTES
+
+
+def adaptive(goal, week_start, review_demands, content_items, warnings, *, cutoff, mastery=None):
+    mastery = mastery or {}
+    days = _build_days(goal, week_start)
+    sizes = {}
+    tasks, missing = [], []
+    left = goal.weekly_budget_minutes
+    for i, day in enumerate(days):
+        first = ceil((cutoff - 1440 * i) / STEP) * STEP
+        day.free = [[max(a, first), b] for a, b in day.free if b - max(a, first) >= STEP]
+        sizes[day.day] = sum(b - a for a, b in day.free)
+    if cutoff > 0:
+        warnings.append("已排除北京时间当前时刻之前的时段。")
+    if sum(sizes.values()) < left:
+        warnings.append("考核日前本周剩余可用时间不足，建议调整时段或选择下一周。")
+
+    def ordered(review=False):
+        return sorted(
+            days,
+            key=lambda d: (d.used / max(1, sizes[d.day]), (-1 if review else 1) * d.day.toordinal()),
+        )
+
+    def add(day, key, kind, topic, minutes, reason, due=None):
+        nonlocal left
+        start = day.allocate(minutes)
+        assert start is not None and minutes <= left
+        left -= minutes
+        tasks.append(
+            PlanTask(
+                task_id=key,
+                task_date=day.day,
+                start=to_hhmm(start),
+                end=to_hhmm(start + minutes),
+                kind=kind,
+                topic=topic,
+                estimated_minutes=minutes,
+                reason=reason,
+                original_due_date=due,
+            )
+        )
+
+    review_days = set()
+    for r in sorted(review_demands, key=lambda t: (t.due_date, -t.estimated_minutes, t.task_id)):
+        due = r.original_due_date or r.due_date
+        # Old deadlines may be made up on the first remaining study day.
+        earliest = next((d.day for d in days if sizes[d.day]), week_start)
+        overdue = (r.due_date - week_start).days < max(0, cutoff // 1440)
+        limit = max(r.due_date, earliest) if overdue else r.due_date
+        for d in ordered(True):
+            if (
+                d.day <= limit
+                and r.estimated_minutes <= left
+                and any(b - a >= r.estimated_minutes for a, b in d.free)
+            ):
+                add(
+                    d,
+                    r.task_id,
+                    "review",
+                    r.topic,
+                    r.estimated_minutes,
+                    ("逾期补复习" if d.day > due else "到期复习") + f"，原定 {due}",
+                    due,
+                )
+                review_days.add(d.day)
+                break
+        else:
+            missing.append(
+                UncoveredTask(
+                    topic=r.topic,
+                    kind="review",
+                    original_due_date=due,
+                    reason="剩余预算不足" if left < r.estimated_minutes else "截止前无连续复习时段",
+                )
+            )
+
+    # Reserve only a complete practice set that can actually run.
+    reserved = 0
+    for d in ordered():
+        if (
+            d.day in review_days
+            and reserved + PRACTICE_SET_MINUTES <= goal.weekly_budget_minutes // 5
+            and left >= PRACTICE_SET_MINUTES
+            and any(b - a >= PRACTICE_SET_MINUTES for a, b in d.free)
+        ):
+            add(
+                d,
+                "practice-" + str(d.day),
+                "practice",
+                "错题处理",
+                PRACTICE_SET_MINUTES,
+                "复习日专项练习",
+            )
+            reserved += PRACTICE_SET_MINUTES
+
+    def duration(item):
+        if item.auto_estimate and item.topic in mastery:
+            return STEP * ceil(30 * (1.5 - mastery[item.topic]) / STEP)
+        return item.estimated_minutes
+
+    def priority(item):
+        return (_KIND_ORDER[item.kind], mastery.get(item.topic, 0.6), -duration(item), item.topic)
+
+    for index, item in enumerate(sorted(content_items, key=priority)):
+        minutes = duration(item)
+        if minutes > left:
+            missing.append(UncoveredTask(topic=item.topic, kind=item.kind, reason="剩余预算不足"))
+            continue
+        pieces = []
+        for day in ordered():
+            if any(b - a >= minutes for a, b in day.free):
+                pieces = [(day, minutes)]
+                break
+        if not pieces and item.allow_split and minutes % STEP == 0:
+            # Simulate first, so a failed split cannot silently consume capacity.
+            remaining = minutes
+            for day in ordered():
+                for a, b in day.free:
+                    take = min(remaining, (b - a) // STEP * STEP)
+                    if take:
+                        pieces.append((day, take))
+                        remaining -= take
+            if remaining:
+                pieces = []
+        if not pieces:
+            missing.append(
+                UncoveredTask(topic=item.topic, kind=item.kind, reason="没有足够可用时间或连续时段")
+            )
+        reason = _KIND_REASON[item.kind]
+        if item.auto_estimate and item.topic in mastery:
+            reason += f" · 按近期表现估时 {minutes} 分钟"
+        for j, (d, m) in enumerate(sorted(pieces, key=lambda p: p[0].day), 1):
+            part = f" · 第 {j}/{len(pieces)} 段" if len(pieces) > 1 else ""
+            add(d, f"learn-{index}-{j}", item.kind, item.topic, m, reason + part)
+    if missing:
+        warnings.append(f"本周有 {len(missing)} 项任务未覆盖，请调整计划。")
+    return ScheduleResult(
+        tasks=sorted(tasks, key=lambda t: (t.task_date, t.start)),
+        uncovered=missing,
+        warnings=warnings,
+        capacity_minutes=goal.weekly_budget_minutes,
+        buffer_minutes=reserved,
+        scheduled_minutes=goal.weekly_budget_minutes - left,
+    )

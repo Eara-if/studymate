@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 
 from ..access import CurrentUser, DB, accessible_course
+from ..learning import diagnostics
 from ..review.progress import recent_questions
 from .grading import VERIFIED
 from .flags import question_states
@@ -47,6 +48,7 @@ def preview(courseId: str, db: DB, user: CurrentUser, reviewTaskId: str | None =
         PracticeItem.practice_id == practice.id, QuestionVersion.course_id == courseId
     ).order_by(QuestionVersion.id))
     states = question_states(db, user, courseId)
+    rates = {} if task else diagnostics(db, user, courseId, now)
     questions = []
     for q in candidates:
         state = states.get(q.id, {})
@@ -57,6 +59,7 @@ def preview(courseId: str, db: DB, user: CurrentUser, reviewTaskId: str | None =
                           "blankCount": len(q.answer) if q.kind == "fill" and isinstance(q.answer, list) else 1,
                           "type": q.kind, "stem": prompt["stem"],
                           "options": prompt.get("options", []), "topic": prompt["topic"],
+                          "mastery": rates.get(prompt["topic"]),
                           "source": prompt.get("source"), "verification": q.verification,
                           "recent": q.id in recent, "due": q.knowledge_point in due})
     questions.sort(key=lambda q: (not q["due"], q["recent"]))
