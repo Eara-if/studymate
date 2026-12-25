@@ -25,6 +25,7 @@
 
 | 用例 | 状态 | 实测 | 证据 |
 | --- | --- | --- | --- |
+| P04 数据一致性与恢复 / SM-08 | 9/9 符合标准 | 2026-12-25，`27b83ee`。独立 SQLite 与 PostgreSQL 测试库，五环 28 步无非预期失败。重试与并发无重复计分，跨周补做后原周仍为 3/4，结果未知的 Worker 调用须人工对账。 | [结论与复跑说明](delivery/wty-poc/README.md)、[逐项证据表](delivery/wty-poc/p04-record.csv) |
 | P01 / SM-04 | 已执行，硬约束违规 0 | 2026-12-09，规则基线与分层贪心的 24 组边界时间表，pytest 共 216 种组合，逐组容量、预留、已排入与未覆盖见交付记录 | [`backend/tests/test_planning.py`](../backend/tests/test_planning.py)、[`backend/scripts/p01_matrix.py`](../backend/scripts/p01_matrix.py)、[交付记录](delivery/plan-confirmation.md) |
 | P04 / SM-08 | 部分执行 | 2026-12-09，重复提交、乱序重试、拒绝草案、冲突（412/409）、版本替换、保存回滚与投影一致性通过；更正、跨周推迟与 Worker 重启未通过（依赖 SM-03/SM-05，且计划为内存存储） | [`backend/tests/test_planning_e2e.py`](../backend/tests/test_planning_e2e.py)、[交付记录](delivery/plan-confirmation.md) |
 | 前端构建 / SM-04 | 已执行 | 2026-12-09，`vue-tsc --noEmit` 0 错误、`vite build` 成功（产物 JS 87.57 kB / gzip 33.79 kB）；浏览器交互未走查 | `frontend/`、[交付记录](delivery/plan-confirmation.md) |
