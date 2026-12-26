@@ -67,7 +67,7 @@ onMounted(() => {
         <div class="wordmark"><img :src="mark" alt="" />StudyMate</div>
         <nav class="site-nav" aria-label="主导航">
           <button :aria-current="view === 'courses' ? 'page' : undefined" @click="navigate('courses')"><Icon name="book"/>课程</button>
-          <button :aria-current="view === 'calendar' ? 'page' : undefined" @click="navigate('calendar')"><Icon name="grid"/>全课程课表</button>
+          <button :aria-current="view === 'calendar' ? 'page' : undefined" @click="navigate('calendar')"><Icon name="grid"/>总学习计划</button>
           <button :aria-current="view === 'community' ? 'page' : undefined" @click="navigate('community')"><Icon name="people"/>社群</button>
         </nav>
         <div class="account">

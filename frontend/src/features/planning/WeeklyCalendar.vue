@@ -48,9 +48,9 @@ function color(title: string) {
 </script>
 
 <template>
-  <section class="calendar" :aria-label="courseId ? '其他课程周课表' : '全课程学习计划'">
+  <section class="calendar" :aria-label="courseId ? '其他课程学习计划' : '总学习计划'">
     <header>
-      <component :is="courseId ? 'h3' : 'h1'">{{ courseId ? '其他课程周课表' : '全课程学习计划' }}</component>
+      <component :is="courseId ? 'h3' : 'h1'">{{ courseId ? '其他课程学习计划' : '总学习计划' }}</component>
       <p v-if="week">{{ week }} 至 {{ days[6]?.date }} · 已确认任务</p>
       <nav v-if="!courseId" aria-label="选择课表周">
         <button type="button" @click="selected = shiftDate(selected, -7)">上一周</button>
