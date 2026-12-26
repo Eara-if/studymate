@@ -8,18 +8,29 @@ from ..planning.models import MAX_WEEKLY_MINUTES, ContentItem, DraftCreateReques
 from ..planning.store import PlanStore, get_store
 from .aggregation import SHANGHAI, WEEK
 from .models import PlanSuggestion, WeeklySnapshot
-from .service import capture_week, plan_suggestion, read_snapshot
+from .service import capture_week, overall_week, plan_suggestion, read_snapshot
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
+
+
+def report_week(weekStart: date | None) -> date:
+    today = datetime.now(SHANGHAI).date()
+    week = weekStart or date.fromordinal(today.toordinal() - today.weekday())
+    if week.weekday() != 0 or week < date.min + WEEK * 5 or week > today:
+        raise HTTPException(422, "weekStart must be a current or past Monday in Asia/Shanghai")
+    return week
+
+
+@router.get("/overview")
+def weekly_overview(db: DB, user: CurrentUser, response: Response, weekStart: date | None = None):
+    response.headers["Cache-Control"] = "private, no-store"
+    return overall_week(db, user, report_week(weekStart))
 
 
 @router.get("/weekly", response_model=WeeklySnapshot)
 def weekly_report(courseId: str, db: DB, user: CurrentUser, response: Response,
                   weekStart: date | None = None) -> WeeklySnapshot:
-    today = datetime.now(SHANGHAI).date()
-    week = weekStart or date.fromordinal(today.toordinal() - today.weekday())
-    if week.weekday() != 0 or week < date.min + WEEK * 5 or week > today:
-        raise HTTPException(422, "weekStart must be a current or past Monday in Asia/Shanghai")
+    week = report_week(weekStart)
     response.headers["Cache-Control"] = "private, no-store"
     return capture_week(db, user, courseId, week)
 

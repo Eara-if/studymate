@@ -6,7 +6,7 @@ import PlanTaskList from './PlanTaskList.vue'
 import { useCompanion } from '../companion/state'
 const companion = useCompanion()
 import {
-  ApiFailure, readSuggestion, type Suggestion,
+  ApiFailure, readOccupiedTimes, type OccupiedTime, readSuggestion, type Suggestion,
   confirmDraft,
   createDraft,
   readActivePlan,
@@ -40,6 +40,24 @@ const props = defineProps<{ courseId: string; reportId?:string }>()
 const courseId = computed(() => props.courseId)
 
 const weekStart = ref(mondayOf(new Date()))
+const occupied = ref<OccupiedTime[]>([])
+const occupiedState = ref<'loading' | 'ready' | 'error'>('loading')
+const refreshCalendar = ref(0)
+watch([courseId, weekStart, refreshCalendar], async (_, __, cleanup) => {
+  const controller = new AbortController()
+  cleanup(() => controller.abort())
+  occupied.value = []
+  occupiedState.value = 'loading'
+  try {
+    const slots = await readOccupiedTimes(courseId.value, weekStart.value, controller.signal)
+    if (!controller.signal.aborted) {
+      occupied.value = slots
+      occupiedState.value = 'ready'
+    }
+  } catch {
+    if (!controller.signal.aborted) occupiedState.value = 'error'
+  }
+}, { immediate: true })
 const examDate = ref('')
 const scopeText = ref('')
 const budgetHours = ref(5)
@@ -255,9 +273,10 @@ function handleFailure(error: unknown) {
   if (error.status === 412) {
     setStatus('error', `${error.message}（草案版本已变，请重新载入草案后再确认）`)
   } else if (error.status === 409) {
+    refreshCalendar.value++
     draft.value = null
     loadActivePlan()
-    setStatus('error', '在用计划或草案状态已更新，已保留输入，请重新生成草案。')
+    setStatus('error', error.message)
   } else {
     setStatus('error', error.message)
   }
@@ -361,6 +380,7 @@ async function loadDueReviews() {
 
 let loadingPlan: Promise<void> | undefined
 onActivated(() => {
+  refreshCalendar.value++
   if (draft.value?.status !== 'draft') loadingPlan = loadActivePlan()
 })
 async function showProgress() {
@@ -452,6 +472,18 @@ onActivated(loadDueReviews)
 
       <p class="hint" v-if="reportId">周报模式按建议和手填任务排程，学习范围仅记录目标。</p>
       <p class="hint" v-else>默认每项 30 分钟，近 30 天有至少三道不同题的有效记录时按表现估时 15–45 分钟。同名的到期复习或待补内容沿用你填写的时长，不重复添加。排不下的会列在草案下方。</p>
+      <fieldset>
+        <legend>本周其他课程的学习计划</legend>
+        <p v-if="occupiedState === 'loading'" role="status">正在读取已占时段…</p>
+        <p v-else-if="occupiedState === 'error'" role="alert">已占时段读取失败。<button type="button" @click="refreshCalendar++">重试</button></p>
+        <p v-else-if="!occupied.length">其他课程本周没有已确认的任务。</p>
+        <template v-else>
+          <p>草案会从你填写的可用时段中扣除以下任务，只使用剩余时间。</p>
+          <ul><li v-for="(slot, i) in occupied" :key="i">
+            {{ slot.date }} {{ slot.start }}–{{ slot.end }} · {{ slot.courseTitle }} · {{ slot.topic }}
+          </li></ul>
+        </template>
+      </fieldset>
       <AvailabilityEditor v-model="availability" :disabled="busy" />
 
       <fieldset>

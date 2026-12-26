@@ -126,3 +126,15 @@ export function readDueReviews(courseId: string): Promise<DueReviewTask[]> {
   const query = new URLSearchParams({ courseId, dueOnly: 'true' })
   return request<DueReviewTask[]>(`/api/reviews?${query.toString()}`)
 }
+
+export interface OccupiedTime {
+  courseTitle: string
+  date: string
+  start: string
+  end: string
+  topic: string
+}
+
+export function readOccupiedTimes(courseId: string, weekStart: string, signal: AbortSignal) {
+  return request<OccupiedTime[]>(`/api/courses/${encodeURIComponent(courseId)}/occupied-times?${new URLSearchParams({ weekStart })}`, { signal })
+}

@@ -6,8 +6,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, aliased
 
 from ..access import accessible_course
-from ..models import Attempt, Event, Grade, Practice, QuestionVersion, ReviewTask, User
-from .aggregation import DAY, RECENT_WINDOW, SHANGHAI, WEEK, calculate, midnight
+from ..models import Course, Enrollment, Attempt, Event, Grade, Practice, QuestionVersion, ReviewTask, User
+from .aggregation import DAY, RECENT_WINDOW, SHANGHAI, WEEK, calculate, midnight, percent
 from .models import (
     Adjustment, AttemptRecord, PlanSuggestion, ReviewRecord, ScheduledAdjustment,
     SnapshotRow, WeeklyMetrics, WeeklySnapshot,
@@ -100,6 +100,46 @@ def read_reviews(db: Session, user: str, course: str, week_start: date,
     return weekly, outstanding
 
 
+def week_metrics(db, user, course, week_start, cutoff):
+    end = week_start + WEEK
+    events = list(db.scalars(
+        select(Event).where(Event.user_id == user, Event.course_id == course,
+                            Event.occurred_at <= cutoff).order_by(Event.id)
+    ))
+    data_revision = events[-1].id if events else 0
+    window_start = min(midnight(end), cutoff) - RECENT_WINDOW - DAY
+    attempts = read_attempts(db, user, course, window_start, midnight(end), cutoff, events)
+    reviews, outstanding = read_reviews(db, user, course, week_start, end, cutoff, events)
+    metrics = calculate(week_start, cutoff, attempts, reviews, outstanding)
+    return metrics, data_revision
+
+
+def overall_week(db: Session, user: str, week: date):
+    cutoff = datetime.now(timezone.utc)
+    enrolled = set(db.scalars(select(Enrollment.course_id).where(Enrollment.user_id == user)))
+    courses = db.scalars(select(Course).where(Course.archived.is_(False),
+                        (Course.owner_id == user) | Course.owner_id.is_(None)).order_by(Course.title))
+    rows = []
+    for course in courses:
+        metrics, _ = week_metrics(db, user, course.id, week, cutoff)
+        if not (course.owner_id or course.id in enrolled or metrics.attempts or metrics.reviews):
+            continue
+        rows.append(dict(courseId=course.id, title=course.title, verified=metrics.verified,
+                         reference=metrics.reference, review=metrics.review,
+                         selfAssessments=metrics.self_assessments, skipped=metrics.skipped, redone=metrics.redone))
+
+    totals = {}
+    for category in ("verified", "reference"):
+        earned = sum(row[category].earned for row in rows)
+        possible = sum(row[category].possible for row in rows)
+        totals[category] = dict(earned=earned, possible=possible, percent=percent(earned, possible))
+    totals["review"] = dict(completed=sum(row["review"].completed for row in rows),
+                            due=sum(row["review"].due for row in rows))
+    for key in ("selfAssessments", "skipped", "redone"):
+        totals[key] = sum(row[key] for row in rows)
+    return dict(weekStart=week, weekEnd=week + WEEK - DAY, courses=rows, totals=totals)
+
+
 def capture_week(db: Session, user: str, course: str, week_start: date) -> WeeklySnapshot:
     accessible_course(db, user, course)
     # Match the per-user lock used by the submission and review writers.
@@ -112,15 +152,7 @@ def capture_week(db: Session, user: str, course: str, week_start: date) -> Weekl
                SnapshotRow.week_start == week_start)
         .order_by(SnapshotRow.version.desc()).limit(1)
     )
-    events = list(db.scalars(
-        select(Event).where(Event.user_id == user, Event.course_id == course,
-                            Event.occurred_at <= cutoff).order_by(Event.id)
-    ))
-    data_revision = events[-1].id if events else 0
-    window_start = min(midnight(end), cutoff) - RECENT_WINDOW - DAY
-    attempts = read_attempts(db, user, course, window_start, midnight(end), cutoff, events)
-    reviews, outstanding = read_reviews(db, user, course, week_start, end, cutoff, events)
-    metrics = calculate(week_start, cutoff, attempts, reviews, outstanding)
+    metrics, data_revision = week_metrics(db, user, course, week_start, cutoff)
     if previous:
         existing = WeeklySnapshot.model_validate(previous.payload)
         if (existing.rule_version == RULE_VERSION and existing.data_revision == data_revision

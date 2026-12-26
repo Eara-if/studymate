@@ -12,6 +12,29 @@ interface Week {
   adjustments:{topic:string;kind:string}[]; trend:{changePoints:number|null}
 }
 
+interface Totals {
+  verified: Pick<Score, 'percent' | 'possible' | 'earned'>
+  reference: Pick<Score, 'percent' | 'possible' | 'earned'>
+  review: { completed: number; due: number }
+  selfAssessments: number
+  skipped: number
+  redone: number
+}
+interface Overview {
+  weekStart: string
+  weekEnd: string
+  totals: Totals
+  courses: (Totals & { courseId: string; title: string })[]
+}
+const overview = ref<Overview>()
+const overviewError = ref('')
+async function loadOverview(start: string) {
+  overviewError.value = ''
+  try {
+    overview.value = await api<Overview>('/reports/overview?' + new URLSearchParams({ weekStart: start }))
+  } catch (cause) { overviewError.value = explain(cause) }
+}
+
 const props = defineProps<{ courseId:string }>()
 defineEmits<{ planning:[]; report:[id:string]; review:[] }>()
 const week = ref<Week>()
@@ -29,6 +52,7 @@ async function load() {
       else data.unassessed++
     }
     week.value = data
+    void loadOverview(data.weekStart)
   }
   catch (cause) { error.value = explain(cause) }
 }
@@ -42,6 +66,26 @@ onMounted(load)
     <p v-else-if="!week" role="status">读取本周练习与复习记录…</p>
     <template v-else>
       <small>{{ week.weekStart }} 至 {{ week.weekEnd }} · 北京时间</small>
+      <section aria-label="全课程总周报">
+        <h3>全课程总周报</h3>
+        <p v-if="overviewError" role="alert">{{ overviewError }} <button class="text-action" @click="loadOverview(week.weekStart)">重试</button></p>
+        <p v-else-if="!overview" role="status">正在汇总各课记录…</p>
+        <template v-else>
+          <div class="stats">
+            <article v-for="(name,k) in scores" :key="k" :class="k">
+              <h3>{{ name }}</h3>
+              <strong>{{ overview.totals[k].percent == null ? '暂无作答' : overview.totals[k].percent + '%' }}</strong>
+              <p>合计得分 {{ overview.totals[k].earned }} / {{ overview.totals[k].possible }}</p>
+            </article>
+            <article class="reviews"><h3>原定本周复习</h3><strong>{{ overview.totals.review.completed }} / {{ overview.totals.review.due }}</strong><p>已完成 / 应复习</p></article>
+          </div>
+          <p>简答自评 {{ overview.totals.selfAssessments }} 题 · 首次跳过 {{ overview.totals.skipped }} 题 · 重做 {{ overview.totals.redone }} 次</p>
+          <details><summary>各课程明细（{{ overview.courses.length }} 门）</summary>
+            <ul><li v-for="course in overview.courses" :key="course.courseId">{{ course.title }} · 客观题得分 {{ course.verified.earned }} / {{ course.verified.possible }} · 复习完成 {{ course.review.completed }} / {{ course.review.due }}</li></ul>
+          </details>
+        </template>
+      </section>
+      <h3>当前课程周报</h3>
       <div class="stats">
         <article v-for="(name,k) in scores" :key="k" :class="k">
           <h3>{{ name }}</h3>
