@@ -36,7 +36,7 @@ import type {
   ReviewDemand,
 } from './types'
 
-const props = defineProps<{ courseId: string; reportId?:string }>()
+const props = defineProps<{ courseId: string; courseTitle: string; reportId?:string }>()
 
 const courseId = computed(() => props.courseId)
 
@@ -83,6 +83,9 @@ watch([weekStart, examDate, availability, reviewDemands, contentItems],
     if (draft.value?.status === 'draft') edited.value = true
     status.value = null
   }, { deep: true })
+const previewDraft = computed(() => draft.value?.status === 'draft' && draft.value.weekStart === weekStart.value
+  ? draft.value : null)
+const calendarTasks = computed(() => previewDraft.value?.tasks ?? activePlan.value?.tasks ?? [])
 const canConfirm = computed(
   () => draft.value !== null && draft.value.tasks.length > 0 && draft.value.status === 'draft' && !busy.value && !syncing.value && !edited.value,
 )
@@ -362,7 +365,7 @@ onActivated(loadDueReviews)
 
     <div class="planning-columns">
       <aside class="calendar-side">
-        <WeeklyCalendar :course-id="courseId" :week-start="weekStart" :refresh="refreshCalendar" />
+        <WeeklyCalendar :course-title="props.courseTitle" :current-tasks="calendarTasks" :preview="!!previewDraft" :course-id="courseId" :week-start="weekStart" :refresh="refreshCalendar" />
       </aside>
     <form class="goal-form" novalidate @submit.prevent="submitDraft">
       <fieldset>
