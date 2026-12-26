@@ -36,7 +36,9 @@ async function showSource(version:string,location:string) {
   if (!source) { error.value='来源已不可用。'; return }
   busy.value = true
   try {
-    page.value = (await api<{text:string}>('/courses/'+source.courseId+'/materials/'+source.materialId+'/versions/'+version+'/pages/'+location.split(':')[1])).text
+    const base = source.materialId === 'catalog' ? '/ai/catalog/'+source.courseId+'/'+version
+      : '/courses/'+source.courseId+'/materials/'+source.materialId+'/versions/'+version
+    page.value = (await api<{text:string}>(base+'/pages/'+location.split(':')[1])).text
     current.value = key
   } catch(e) { error.value=explain(e) }
   finally { busy.value=false }

@@ -161,3 +161,28 @@ def test_trial_guard_at_queue_and_send(catalog, monkeypatch):
         assert process_one(db.get_bind(), provider)
         job = db.scalar(select(AiJob))
         assert job.status == "blocked" and job.sent_at is None
+def test_preset_ai_sources_and_citations(catalog, monkeypatch):
+    c, tokens = catalog
+    monkeypatch.setenv("STUDYMATE_AI_PROVIDER", "demo")
+    _, request = setup_job(c)
+    for course in ("sample-course", "physics", "data-structures"):
+        selection = f"/api/courses/{course}/selection"
+        c.put(selection + "?selected=true").raise_for_status()
+        path = f"/api/ai/catalog/{course}"
+        source, = c.get(path).json()
+        version = source["materialVersionId"]
+        job = c.post("/api/ai/jobs", json={**request, "courseId": course,
+                     "submissionId": course, "materialVersionIds": [version]})
+        assert job.status_code == 202, job.text
+        for db in app.dependency_overrides[database]():
+            assert process_one(db.get_bind(), DemoProvider())
+        result = job.headers["location"] + "/study"
+        card = c.get(result).json()[0]
+        ref = card["sourceRefs"][0]
+        page = path + "/" + version + "/pages/" + ref["location"].split(":")[1]
+        assert ref["materialVersionId"] == version and c.get(page).json()["text"]
+        c.post("/api/session", json={"token": tokens[1]})
+        assert c.get(result).status_code == 404
+        c.post("/api/session", json={"token": tokens[0]})
+        c.put(selection + "?selected=false").raise_for_status()
+        assert c.get(page).status_code == c.get(result).status_code == 404

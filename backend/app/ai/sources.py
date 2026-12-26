@@ -8,7 +8,7 @@ from uuid import NAMESPACE_URL, uuid5
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Course, Material, MaterialVersion
+from ..models import Course, Enrollment, Material, MaterialVersion
 from .models import JobInput, SourceRef
 
 FRAGMENT_CHARS = 480
@@ -90,6 +90,31 @@ def select_fragments(ranked, overview):
     return tuple(chosen)
 
 
+def catalog_source(db, user, course, *, lock=False):
+    """Build a read-only, content-versioned source from the shipped course material."""
+    if course.owner_id is not None or course.archived:
+        return None
+    if not db.get(Enrollment, (user, course.id), with_for_update=lock):
+        return None
+
+    from ..practice.bank import SOURCES
+    from ..seed import EXAM_BANKS
+
+    if course.id == "sample-course":
+        pages = {str(page): f"{topic}：{text}" for page, (topic, text) in SOURCES.items()}
+        name = f"{course.title} · 课程讲义"
+    elif course.id in EXAM_BANKS:
+        pages = {}
+        for page, exercise in enumerate(EXAM_BANKS[course.id], 1):
+            options = [f"{chr(65 + i)}. {option}" for i, option in enumerate(exercise.options)]
+            pages[str(page)] = "\n".join([exercise.topic, exercise.stem, *options, exercise.explanation])
+        name = f"{course.title} · 例题与解析"
+    else:
+        return None
+    version = f"catalog-{course.id}-{digest_json(pages)[:24]}"
+    return version, pages, name
+
+
 def load_sources(db: Session, user: str, request: JobInput, *, lock: bool = False) -> Sources:
     course = db.get(Course, request.course_id, populate_existing=True, with_for_update=lock)
     if course is None or course.archived or course.owner_id not in (None, user):
@@ -104,6 +129,10 @@ def load_sources(db: Session, user: str, request: JobInput, *, lock: bool = Fals
     if lock:
         query = query.with_for_update(of=(Material, MaterialVersion))
     versions = db.execute(query).all()
+    if any(key.startswith("catalog-") for key in request.material_version_ids):
+        shared = catalog_source(db, user, course, lock=lock)
+        if shared and shared[0] in request.material_version_ids:
+            versions.append((shared[0], shared[1], {"processingStatus": "completed"}))
     if len(versions) != len(request.material_version_ids):
         raise SourceUnavailable
 
