@@ -7,6 +7,8 @@ export const KIND_LABEL: Record<TaskKind, string> = {
   prerequisite: '前置补充',
   weak: '薄弱知识点',
   new: '未学内容',
+  important: '重点',
+  difficult: '难点',
   practice: '错题练习',
 }
 
@@ -14,6 +16,8 @@ export const CONTENT_KIND_OPTIONS: { value: ContentKind; label: string }[] = [
   { value: 'prerequisite', label: '前置补充' },
   { value: 'weak', label: '薄弱知识点' },
   { value: 'new', label: '未学内容' },
+  { value: 'important', label: '重点' },
+  { value: 'difficult', label: '难点' },
 ]
 
 export function toMinutes(value: string): number {

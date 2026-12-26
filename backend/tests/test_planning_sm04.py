@@ -574,3 +574,23 @@ def test_overdue_review_scheduled_at_earliest_day(env):
     assert review_tasks[0]["originalDueDate"] == "2026-04-03"
     assert review_tasks[0]["reason"].startswith("逾期复习")
     assert draft.json()["uncovered"] == []
+
+def test_structured_scope_schedules_new_types_and_respects_split_flag(env):
+    client, tokens, _ = env
+    client.cookies.set("session", tokens["demo-a"])
+    body = payload(scope=["重点章节", "难点章节"], availability=[
+        {"weekday": day, "start": "19:00", "end": "19:15"} for day in range(4)
+    ])
+    body.update(policyVersion="adaptive-v1", weekStart=(WEEK_START + timedelta(days=7)).isoformat())
+    body["contentItems"] = [
+        {"topic": "重点章节", "kind": "important", "estimatedMinutes": 30, "allowSplit": True},
+        {"topic": "难点章节", "kind": "difficult", "estimatedMinutes": 30, "allowSplit": False},
+    ]
+    path = "/api/courses/sample-course/plan-drafts"
+    result = client.post(path, json=body)
+    assert result.status_code == 201, result.text
+    assert [task["kind"] for task in result.json()["tasks"]] == ["important", "important"]
+    assert result.json()["uncovered"][0]["kind"] == "difficult"
+    body["contentItems"][1]["allowSplit"] = True
+    result = client.post(path, json=body).json()
+    assert sorted(task["kind"] for task in result["tasks"]) == ["difficult", "difficult", "important", "important"]

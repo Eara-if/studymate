@@ -1,6 +1,6 @@
 """ADR-02 第三层：贪心装槽。
 
-先排到期复习，再排前置补充、薄弱与未学内容，最后用预留的 20% 时间安排
+先排到期复习，再排学习范围内的知识点，最后用预留的 20% 时间安排
 错题处理练习组（每天最多一组，15 题约 36 分钟）。装不下的条目保留原复习
 截止日并标为「本周未覆盖」。
 """
@@ -26,11 +26,13 @@ from .models import (
     to_minutes,
 )
 
-_KIND_ORDER = {"prerequisite": 0, "weak": 1, "new": 2}
+_KIND_ORDER = {"prerequisite": 0, "weak": 1, "important": 2, "difficult": 2, "new": 3}
 _KIND_REASON = {
     "prerequisite": "前置补充",
     "weak": "薄弱知识点",
     "new": "未学内容",
+    "important": "重点",
+    "difficult": "难点",
 }
 
 
@@ -194,7 +196,7 @@ def _place(goal, week_start, review_demands, content_items, warnings, balance):
                 )
             )
 
-    # 第三层前半：前置补充 → 薄弱 → 未学，只用可用预算的 80%。
+    # 第三层前半：按知识点类型排序，只用可用预算的 80%。
     ordered_items = sorted(
         content_items,
         key=lambda item: (_KIND_ORDER[item.kind], -item.estimated_minutes, item.topic),

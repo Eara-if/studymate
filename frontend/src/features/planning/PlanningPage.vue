@@ -43,7 +43,6 @@ const courseId = computed(() => props.courseId)
 const weekStart = ref(mondayOf(new Date()))
 const refreshCalendar = ref(0)
 const examDate = ref('')
-const scopeText = ref('')
 const budgetHours = ref(5)
 const extraMinutes = ref(0)
 const minutes = computed(()=>Number(budgetHours.value)*60 + Number(extraMinutes.value))
@@ -83,7 +82,7 @@ const syncing = ref(false)
 const status = ref<{ tone: 'info' | 'success' | 'error'; message: string } | null>(null)
 
 const edited = ref(false)
-watch([weekStart, examDate, scopeText, budgetHours, extraMinutes, targetScore, availability, reviewDemands, contentItems],
+watch([weekStart, examDate, budgetHours, extraMinutes, targetScore, availability, reviewDemands, contentItems],
   () => {
     if (draft.value?.status === 'draft') edited.value = true
     status.value = null
@@ -92,21 +91,10 @@ const canConfirm = computed(
   () => draft.value !== null && draft.value.tasks.length > 0 && draft.value.status === 'draft' && !busy.value && !syncing.value && !edited.value,
 )
 
-const scopeItems = computed(() =>
-  scopeText.value
-    .split(/[,，、;；\n]/)
-    .map((item) => item.trim())
-    .filter(Boolean),
+const scopeItems = computed(() => contentItems.value.map(item => item.topic.trim()).filter(Boolean))
+const scheduledContent = computed(() =>
+  contentItems.value.map(item => ({ ...item, topic: item.topic.trim() })),
 )
-
-// Weekly reports already supply their own budgeted recommendations.
-const scheduledContent = computed<ContentItem[]>(() => {
-  if (props.reportId) return contentItems.value
-  const explicit = new Set([...reviewDemands.value, ...contentItems.value].map(item => item.topic.trim()))
-  return [...contentItems.value, ...scopeItems.value
-    .filter(topic => !explicit.has(topic))
-    .map(topic => ({ topic, kind: 'new' as const, estimatedMinutes: 30, autoEstimate: true }))]
-})
 
 function setStatus(tone: 'info' | 'success' | 'error', message: string) {
   status.value = { tone, message }
@@ -152,7 +140,7 @@ function validate(): string | null {
     if (!demand.dueDate) return '到期复习需要填写原复习截止日。'
   }
   for (const item of contentItems.value) {
-    if (!item.topic.trim()) return '待补内容需要填写知识点名称。'
+    if (!item.topic.trim()) return '学习范围需要填写知识点名称。'
   }
   for (const { topic, estimatedMinutes } of [...reviewDemands.value, ...contentItems.value]) {
     if (!Number.isInteger(estimatedMinutes) || estimatedMinutes < 15 || estimatedMinutes > 180) {
@@ -381,7 +369,7 @@ onActivated(loadDueReviews)
     <header class="page-header">
       <h2 id="planning-title" tabindex="-1">学习计划</h2>
       <p class="subtitle">
-        填写考核日期、学习范围与每周可用时段，系统先排到期复习，再排前置、薄弱和未学内容，
+        填写考核日期、学习范围与每周可用时段，系统先排到期复习，再安排学习范围内的知识点，
         尽量分散到不同日期，按需安排错题练习（最多 20%），跳过已过去的北京时间。可用时段是可选时间，任务较少时无需填满。确认后才会替换在用计划。
       </p>
     </header>
@@ -447,19 +435,68 @@ onActivated(loadDueReviews)
           <p v-for="(a,i) in suggestion.adjustments" :key="i">{{a.topic}} · {{a.minutes}} 分钟</p>
           <p v-if="suggestion.uncovered.length">另有 {{suggestion.uncovered.length}} 项超出建议预算。</p>
         </div>
-        <label class="field wide">
-          <span>学习范围（用逗号分隔）</span>
-          <textarea
-            v-model="scopeText"
-            rows="2"
-            :disabled="busy"
-            placeholder="例如：函数与极限、导数与微分、积分"
-          />
-        </label>
       </fieldset>
 
-      <p class="hint" v-if="reportId">周报模式按建议和手填任务排程，学习范围仅记录目标。</p>
-      <p class="hint" v-else>默认每项 30 分钟，近 30 天有至少三道不同题的有效记录时按表现估时 15–45 分钟。同名的到期复习或待补内容沿用你填写的时长，不重复添加。排不下的会列在草案下方。</p>
+      <fieldset>
+        <legend>学习范围</legend>
+        <p v-if="contentItems.length === 0" class="hint">
+          添加想学的知识点，填写类型和预计时长。系统先排到期复习，再安排这里的知识点。
+        </p>
+        <ol v-else class="rows">
+          <li v-for="(item, index) in contentItems" :key="index" class="row">
+            <label class="field">
+              <span>知识点</span>
+              <input
+                :value="item.topic"
+                :disabled="busy"
+                placeholder="例如：洛必达法则"
+                @input="patchContentItem(index, { topic: ($event.target as HTMLInputElement).value })"
+              />
+            </label>
+            <label class="field">
+              <span>类型</span>
+              <select
+                :value="item.kind"
+                :disabled="busy"
+                @change="patchContentItem(index, { kind: ($event.target as HTMLSelectElement).value as ContentKind })"
+              >
+                <option
+                  v-for="option in CONTENT_KIND_OPTIONS"
+                  :key="option.value"
+                  :value="option.value"
+                >
+                  {{ option.label }}
+                </option>
+              </select>
+            </label>
+            <label class="field">
+              <span>预计分钟</span>
+              <input
+                v-model.number="item.estimatedMinutes"
+                type="number"
+                min="15"
+                max="180"
+                step="15"
+                :disabled="busy"
+              />
+            </label>
+            <label><input type="checkbox" :checked="item.allowSplit !== false" :disabled="busy"
+              @change="item.allowSplit = item.allowSplit === false" /> 允许分段</label>
+            <button
+              type="button"
+              class="button-secondary button-remove"
+              :disabled="busy"
+              :aria-label="`删除知识点 ${item.topic || index + 1}`"
+              @click="removeContentItem(index)"
+            >
+              删除
+            </button>
+          </li>
+        </ol>
+        <button type="button" class="button-secondary button-add" :disabled="busy" @click="addContentItem">
+          添加知识点
+        </button>
+      </fieldset>
 
       <AvailabilityEditor v-model="availability" :disabled="busy" />
 
@@ -521,66 +558,7 @@ onActivated(loadDueReviews)
         </button>
       </fieldset>
 
-      <fieldset>
-        <legend>待补内容</legend>
-        <p v-if="contentItems.length === 0" class="hint">
-          可以补充前置知识、薄弱知识点或未学内容，系统会在复习之后装载。
-        </p>
-        <ol v-else class="rows">
-          <li v-for="(item, index) in contentItems" :key="index" class="row">
-            <label class="field">
-              <span>知识点</span>
-              <input
-                :value="item.topic"
-                :disabled="busy"
-                placeholder="例如：洛必达法则"
-                @input="patchContentItem(index, { topic: ($event.target as HTMLInputElement).value })"
-              />
-            </label>
-            <label class="field">
-              <span>类型</span>
-              <select
-                :value="item.kind"
-                :disabled="busy"
-                @change="patchContentItem(index, { kind: ($event.target as HTMLSelectElement).value as ContentKind })"
-              >
-                <option
-                  v-for="option in CONTENT_KIND_OPTIONS"
-                  :key="option.value"
-                  :value="option.value"
-                >
-                  {{ option.label }}
-                </option>
-              </select>
-            </label>
-            <label class="field">
-              <span>预计分钟</span>
-              <input
-                v-model.number="item.estimatedMinutes"
-                type="number"
-                min="15"
-                max="180"
-                step="15"
-                :disabled="busy"
-              />
-            </label>
-            <label><input type="checkbox" :checked="item.allowSplit !== false" :disabled="busy"
-              @change="item.allowSplit = item.allowSplit === false" /> 允许分段</label>
-            <button
-              type="button"
-              class="button-secondary button-remove"
-              :disabled="busy"
-              :aria-label="`删除待补内容 ${item.topic || index + 1}`"
-              @click="removeContentItem(index)"
-            >
-              删除
-            </button>
-          </li>
-        </ol>
-        <button type="button" class="button-secondary button-add" :disabled="busy" @click="addContentItem">
-          添加待补内容
-        </button>
-      </fieldset>
+
 
       <p v-if="status" class="status" :class="`status-${status.tone}`"
          :role="status.tone === 'error' ? 'alert' : 'status'">

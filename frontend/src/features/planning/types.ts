@@ -1,6 +1,6 @@
 /** IF01（docs/interfaces.md）的外部数据结构，字段一律 camelCase。 */
 
-export type ContentKind = 'prerequisite' | 'weak' | 'new'
+export type ContentKind = 'prerequisite' | 'weak' | 'new' | 'important' | 'difficult'
 export type TaskKind = 'review' | ContentKind | 'practice'
 
 export interface AvailabilityWindow {
