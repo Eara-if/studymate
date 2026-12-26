@@ -159,7 +159,7 @@ function remove(c: Course) {
       <WeekRecord v-if="activeSection === 'week'" :key="activeCourse.courseId" :course-id="activeCourse.courseId"
         @report="id => openSection('planning', id)" @planning="openSection('planning')" @review="openSection('review')"/>
       <KeepAlive>
-        <PlanningPage ref="planning" :report-id="reportId" v-if="activeSection === 'planning'" :key="activeCourse.courseId + reportId" :course-id="activeCourse.courseId" />
+        <PlanningPage ref="planning" :course-title="activeCourse.title" :report-id="reportId" v-if="activeSection === 'planning'" :key="activeCourse.courseId + reportId" :course-id="activeCourse.courseId" />
       </KeepAlive>
 
       <ReviewQueue class="surface" v-if="activeSection === 'review'" :course-id="activeCourse.courseId" />

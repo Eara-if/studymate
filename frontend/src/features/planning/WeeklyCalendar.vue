@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { readOccupiedTimes, type OccupiedTime } from './api'
+import type { PlanTask } from './types'
 import { WEEKDAYS } from './format'
 import { shanghaiMonday, shiftDate } from '../reports/dates'
 
-const props = defineProps<{ courseId?: string; weekStart?: string; refresh?: number }>()
+const props = defineProps<{ courseId?: string; weekStart?: string; refresh?: number; currentTasks?: PlanTask[]; courseTitle?: string; preview?: boolean }>()
 const selected = ref(shanghaiMonday())
 const week = computed(() => props.weekStart ?? selected.value)
 const days = computed(() => week.value ? WEEKDAYS.map((label, i) => ({ label, date: shiftDate(week.value, i) })) : [])
@@ -30,9 +31,12 @@ watch([week, () => props.courseId, () => props.refresh, retry], async (_, __, cl
 
 // Group by the actual starting time so short, adjacent and overlapping legacy tasks are all visible.
 const rows = computed(() => {
-  const byTime = new Map<string, Map<string, OccupiedTime[]>>()
-  for (const slot of slots.value) {
-    const byDay = byTime.get(slot.start) ?? new Map<string, OccupiedTime[]>()
+  const current = (props.currentTasks ?? [])
+    .filter(task => days.value.some(day => day.date === task.date))
+    .map(task => ({ ...task, courseTitle: props.courseTitle ?? '本课', current: true }))
+  const byTime = new Map<string, Map<string, (OccupiedTime & { current?: boolean })[]>>()
+  for (const slot of [...slots.value, ...current]) {
+    const byDay = byTime.get(slot.start) ?? new Map<string, (OccupiedTime & { current?: boolean })[]>()
     const entries = byDay.get(slot.date) ?? []
     entries.push(slot)
     byDay.set(slot.date, entries)
@@ -48,10 +52,10 @@ function color(title: string) {
 </script>
 
 <template>
-  <section class="calendar" :aria-label="courseId ? '其他课程学习计划' : '总学习计划'">
+  <section class="calendar" :aria-label="courseId ? '本周学习计划' : '总学习计划'">
     <header>
-      <component :is="courseId ? 'h3' : 'h1'">{{ courseId ? '其他课程学习计划' : '总学习计划' }}</component>
-      <p v-if="week">{{ week }} 至 {{ days[6]?.date }} · 已确认任务</p>
+      <component :is="courseId ? 'h3' : 'h1'">{{ courseId ? '本周学习计划' : '总学习计划' }}</component>
+      <p v-if="week">{{ week }} 至 {{ days[6]?.date }} · {{ preview ? '本课草案预览' : '已确认任务' }}</p>
       <nav v-if="!courseId" aria-label="选择课表周">
         <button type="button" @click="selected = shiftDate(selected, -7)">上一周</button>
         <button type="button" @click="selected = shanghaiMonday()">本周</button>
@@ -68,12 +72,12 @@ function color(title: string) {
           <th v-for="day in days" :key="day.date" scope="col">{{ day.label }}<small>{{ day.date.slice(5) }}</small></th>
         </tr></thead>
         <tbody>
-          <tr v-if="!rows.length"><td colspan="8" class="empty">{{ courseId ? '其他课程本周没有已确认的任务' : '本周还没有已确认的学习计划' }}</td></tr>
+          <tr v-if="!rows.length"><td colspan="8" class="empty">{{ preview ? '本周暂无排入的任务' : '本周还没有已确认的学习计划' }}</td></tr>
           <tr v-for="[start, byDay] in rows" :key="start">
             <th scope="row">{{ start }}</th>
             <td v-for="day in days" :key="day.date">
               <article v-for="(slot, i) in byDay.get(day.date)" :key="i" :style="{ '--hue': color(slot.courseTitle) }">
-                <b>{{ slot.courseTitle }}</b><span>{{ slot.start }}–{{ slot.end }}</span>{{ slot.topic }}
+                <b>{{ slot.courseTitle }}</b><small v-if="slot.current">{{ preview ? '本课 · 草案' : '本课 · 已确认' }}</small><span>{{ slot.start }}–{{ slot.end }}</span>{{ slot.topic }}
               </article>
             </td>
           </tr>
