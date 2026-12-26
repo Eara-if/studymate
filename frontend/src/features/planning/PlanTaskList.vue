@@ -166,6 +166,7 @@ td {
   border-block-end: 1px solid var(--color-rule);
   text-align: start;
   vertical-align: top;
+  overflow-wrap: anywhere;
 }
 
 th {
@@ -204,6 +205,14 @@ th {
 .uncovered .kind {
   margin-inline-start: 0.35rem;
   color: var(--color-muted);
+}
+
+@media (min-width: 641px) {
+  table { table-layout: fixed; }
+  th:nth-child(1) { width: 17%; }
+  th:nth-child(2) { width: 16%; }
+  th:nth-child(3) { width: 24%; }
+  th:nth-child(4) { width: 12%; }
 }
 
 @media (max-width: 640px) {
