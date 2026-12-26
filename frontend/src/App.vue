@@ -5,6 +5,7 @@ import mark from './assets/studymate-mark.svg'
 import Icon from './Icon.vue'
 import AccountPanel from './AccountPanel.vue'
 import SignIn from './SignIn.vue'
+import WeeklyCalendar from './features/planning/WeeklyCalendar.vue'
 import CourseHub from './features/courses/CourseHub.vue'
 import CommunityPanel from './features/community/CommunityPanel.vue'
 import Companion from './features/companion/Companion.vue'
@@ -18,14 +19,14 @@ async function jump(to: Destination) {
   await hub.value?.jump(to)
 }
 
-const view = ref<'courses' | 'community' | 'profile'>('courses')
+const view = ref<'courses' | 'calendar' | 'community' | 'profile'>('courses')
 const me = ref<{userId:string; displayName:string; demo:boolean; practiceCount:number}>()
 const binding = ref(location.hash.match(/^#bind=([\w-]+)$/)?.[1] ?? '')
 if (binding.value) history.replaceState(null,'',location.pathname+location.search)
 const checking = ref(true)
 const error = ref('')
 const online = ref(false)
-async function navigate(to: 'courses' | 'community' | 'profile') {
+async function navigate(to: 'courses' | 'calendar' | 'community' | 'profile') {
   view.value = to
   await nextTick()
   document.querySelector<HTMLElement>('main')?.focus()
@@ -66,6 +67,7 @@ onMounted(() => {
         <div class="wordmark"><img :src="mark" alt="" />StudyMate</div>
         <nav class="site-nav" aria-label="主导航">
           <button :aria-current="view === 'courses' ? 'page' : undefined" @click="navigate('courses')"><Icon name="book"/>课程</button>
+          <button :aria-current="view === 'calendar' ? 'page' : undefined" @click="navigate('calendar')"><Icon name="grid"/>全课程课表</button>
           <button :aria-current="view === 'community' ? 'page' : undefined" @click="navigate('community')"><Icon name="people"/>社群</button>
         </nav>
         <div class="account">
@@ -77,6 +79,9 @@ onMounted(() => {
     </header>
     <p v-if="error" role="alert" class="page-width">{{ error }}</p>
     <KeepAlive><CourseHub ref="hub" v-if="view === 'courses'" :key="me.userId" :user-id="me.userId" :practice-count="me.practiceCount" /></KeepAlive>
+    <main v-if="view === 'calendar'" id="main-content" tabindex="-1" class="page-width community-view">
+      <WeeklyCalendar />
+    </main>
     <Companion :key="me.userId" ref="pet" :user="me.userId" @jump="jump" />
     <button v-if="view==='profile'" class="button-secondary pet-settings" @click="pet?.settings()">学习搭子设置</button>
     <AccountPanel v-if="view==='profile'" :demo="me.demo" :binding="binding" @saved="identify"

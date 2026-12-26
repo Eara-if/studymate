@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, onActivated, nextTick, ref, watch } from 'vue'
 
+import WeeklyCalendar from './WeeklyCalendar.vue'
 import AvailabilityEditor from './AvailabilityEditor.vue'
 import PlanTaskList from './PlanTaskList.vue'
 import { useCompanion } from '../companion/state'
 const companion = useCompanion()
 import {
-  ApiFailure, readOccupiedTimes, type OccupiedTime, readSuggestion, type Suggestion,
+  ApiFailure, readSuggestion, type Suggestion,
   confirmDraft,
   createDraft,
   readActivePlan,
@@ -40,24 +41,7 @@ const props = defineProps<{ courseId: string; reportId?:string }>()
 const courseId = computed(() => props.courseId)
 
 const weekStart = ref(mondayOf(new Date()))
-const occupied = ref<OccupiedTime[]>([])
-const occupiedState = ref<'loading' | 'ready' | 'error'>('loading')
 const refreshCalendar = ref(0)
-watch([courseId, weekStart, refreshCalendar], async (_, __, cleanup) => {
-  const controller = new AbortController()
-  cleanup(() => controller.abort())
-  occupied.value = []
-  occupiedState.value = 'loading'
-  try {
-    const slots = await readOccupiedTimes(courseId.value, weekStart.value, controller.signal)
-    if (!controller.signal.aborted) {
-      occupied.value = slots
-      occupiedState.value = 'ready'
-    }
-  } catch {
-    if (!controller.signal.aborted) occupiedState.value = 'error'
-  }
-}, { immediate: true })
 const examDate = ref('')
 const scopeText = ref('')
 const budgetHours = ref(5)
@@ -402,6 +386,10 @@ onActivated(loadDueReviews)
       </p>
     </header>
 
+    <div class="planning-columns">
+      <aside class="calendar-side">
+        <WeeklyCalendar :course-id="courseId" :week-start="weekStart" :refresh="refreshCalendar" />
+      </aside>
     <form class="goal-form" novalidate @submit.prevent="submitDraft">
       <fieldset>
         <legend>学习目标</legend>
@@ -472,18 +460,7 @@ onActivated(loadDueReviews)
 
       <p class="hint" v-if="reportId">周报模式按建议和手填任务排程，学习范围仅记录目标。</p>
       <p class="hint" v-else>默认每项 30 分钟，近 30 天有至少三道不同题的有效记录时按表现估时 15–45 分钟。同名的到期复习或待补内容沿用你填写的时长，不重复添加。排不下的会列在草案下方。</p>
-      <fieldset>
-        <legend>本周其他课程的学习计划</legend>
-        <p v-if="occupiedState === 'loading'" role="status">正在读取已占时段…</p>
-        <p v-else-if="occupiedState === 'error'" role="alert">已占时段读取失败。<button type="button" @click="refreshCalendar++">重试</button></p>
-        <p v-else-if="!occupied.length">其他课程本周没有已确认的任务。</p>
-        <template v-else>
-          <p>草案会从你填写的可用时段中扣除以下任务，只使用剩余时间。</p>
-          <ul><li v-for="(slot, i) in occupied" :key="i">
-            {{ slot.date }} {{ slot.start }}–{{ slot.end }} · {{ slot.courseTitle }} · {{ slot.topic }}
-          </li></ul>
-        </template>
-      </fieldset>
+
       <AvailabilityEditor v-model="availability" :disabled="busy" />
 
       <fieldset>
@@ -643,6 +620,7 @@ onActivated(loadDueReviews)
         </button>
       </div>
     </form>
+    </div>
 
     <section v-if="draft" class="draft" aria-labelledby="draft-title">
       <h2 id="draft-title">
@@ -709,7 +687,7 @@ onActivated(loadDueReviews)
 .planning {
   display: grid;
   gap: 1.5rem;
-  max-inline-size: 52rem;
+  min-inline-size: 0;
   margin-block-start: 1.75rem;
 }
 
@@ -726,6 +704,13 @@ onActivated(loadDueReviews)
   line-height: 1.6;
 }
 
+.planning-columns { display: grid; gap: 1rem; align-items: start; }
+.calendar-side { min-width: 0; }
+@media (min-width: 960px) {
+  .planning-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
+  .calendar-side { grid-column: 2; grid-row: 1; position: sticky; top: 1rem; }
+  .goal-form { grid-column: 1; grid-row: 1; }
+}
 .goal-form {
   display: grid;
   gap: 1.25rem;
