@@ -103,10 +103,10 @@ def test_public_report_to_personal_plan(env):
     client.cookies.set("session", tokens["demo-a"])
     snap = client.get("/api/reports/weekly?courseId=sample-course").json()
     path = "/api/reports/weekly/" + snap["aggregateId"]
-    for minutes in (29, 30, 2401, 4201, 6721, 10080, 10081):
+    for minutes in (-1, 0, 15, 29, 30, 2401, 4201, 6721, 10080, 10081):
         ok = 30 <= minutes <= 10080
         preview = client.get(path + "/plan-suggestion", params={"weeklyBudgetMinutes": minutes})
-        assert preview.status_code == (200 if ok else 422)
+        assert preview.status_code == (200 if 0 <= minutes <= 10080 else 422)
         body = payload()
         week = date.fromisoformat(snap["weekStart"]) + timedelta(days=7)
         body["weekStart"] = week.isoformat()

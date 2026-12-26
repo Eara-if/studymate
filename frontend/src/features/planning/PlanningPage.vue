@@ -43,19 +43,17 @@ const courseId = computed(() => props.courseId)
 const weekStart = ref(mondayOf(new Date()))
 const refreshCalendar = ref(0)
 const examDate = ref('')
-const budgetHours = ref(5)
-const extraMinutes = ref(0)
-const minutes = computed(()=>Number(budgetHours.value)*60 + Number(extraMinutes.value))
-const notice = computed(()=> minutes.value>10080 ? '最多 168 小时，即 10080 分钟。' :
-  minutes.value>6720 ? '超过 112 小时，确认草案前将再次提醒。' :
-  minutes.value>4200 ? '超过 70 小时，建议减少任务并留出休息时间。' :
-  minutes.value>2400 ? '超过 40 小时，学习安排较集中，请核对可用时段。' : '')
+const availability = ref<AvailabilityWindow[]>([])
+const minutes = computed(() => availability.value.reduce((sum, window) => {
+  const length = toMinutes(window.end) - toMinutes(window.start)
+  return sum + (length > 0 ? length : 0)
+}, 0))
 const suggestion = ref<Suggestion>()
 const problem = ref('')
 watch(minutes,(n,_,cancel)=>{
   if (!props.reportId) return
   suggestion.value = undefined
-  if (!Number.isInteger(n) || n<30 || n>10080) return
+  if (!Number.isInteger(n) || n<0 || n>10080) return
   let live = true
   const timer = setTimeout(async()=>{
     try {
@@ -68,8 +66,6 @@ watch(minutes,(n,_,cancel)=>{
   },200)
   cancel(()=>{ live=false; clearTimeout(timer) })
 },{immediate:true})
-const targetScore = ref<number | ''>('')
-const availability = ref<AvailabilityWindow[]>([])
 const reviewDemands = ref<ReviewDemand[]>([])
 const contentItems = ref<ContentItem[]>([])
 
@@ -82,7 +78,7 @@ const syncing = ref(false)
 const status = ref<{ tone: 'info' | 'success' | 'error'; message: string } | null>(null)
 
 const edited = ref(false)
-watch([weekStart, examDate, budgetHours, extraMinutes, targetScore, availability, reviewDemands, contentItems],
+watch([weekStart, examDate, availability, reviewDemands, contentItems],
   () => {
     if (draft.value?.status === 'draft') edited.value = true
     status.value = null
@@ -104,8 +100,6 @@ function buildGoal(): PlanGoal {
   return {
     examDate: examDate.value,
     scope: scopeItems.value,
-    weeklyBudgetMinutes: minutes.value,
-    targetScore: targetScore.value === '' ? null : targetScore.value,
     availability: availability.value,
   }
 }
@@ -120,15 +114,8 @@ function validate(): string | null {
   if (examDate.value > toISODate(lastExamDate)) return '考核日期须在计划周开始后的 365 天内。'
   if (scopeItems.value.length === 0) return '请至少填写一项学习范围。'
   if (new Set(scopeItems.value).size !== scopeItems.value.length) return '学习范围有重复项，请合并后再生成。'
-  if (!Number.isInteger(budgetHours.value) || !Number.isInteger(extraMinutes.value) ||
-      extraMinutes.value<0 || extraMinutes.value>59 || minutes.value<30 || minutes.value>10080) {
-    return '请填写整小时及 0–59 分钟，每周合计 30 至 10080 分钟。'
-  }
+  if (!availability.value.length) return '请至少添加一个可用时段。'
   if (props.reportId && !suggestion.value) return '请先等待周报建议加载。'
-  const score = targetScore.value
-  if (score !== '' && (!Number.isInteger(score) || score < 0 || score > 100)) {
-    return '目标成绩请填写 0 到 100 的整数，也可以留空。'
-  }
   for (const window of availability.value) {
     if (!window.start || !window.end) return `请补全${WEEKDAYS[window.weekday]}的开始和结束时间。`
     if (toMinutes(window.end) <= toMinutes(window.start)) {
@@ -194,7 +181,6 @@ async function submitDraft() {
 
 async function confirmPlan() {
   if (!draft.value || !canConfirm.value) return
-  if (draft.value.weeklyBudgetMinutes > 6720 && !confirm('这份草案每周超过 112 小时，请确认已考虑休息时间。仍要启用吗？')) return
   busy.value = true
   try {
     const result = await confirmDraft(
@@ -397,43 +383,13 @@ onActivated(loadDueReviews)
             <input v-model="examDate" type="date" :disabled="busy" />
           </label>
 
-          <label class="field">
-            <span>每周学习预算（小时）</span>
-            <input
-              v-model.number="budgetHours"
-              type="number"
-              min="0"
-              max="168"
-              step="1"
-              :disabled="busy"
-            />
-          </label>
-
-          <label class="field">
-            <span>另加分钟</span>
-            <input type="number" min="0" max="59" step="1" v-model.number="extraMinutes" :disabled="busy"/>
-          </label>
-          <label class="field">
-            <span>目标成绩（可选，0–100）</span>
-            <input
-              v-model.number="targetScore"
-              type="number"
-              min="0"
-              max="100"
-              step="1"
-              :disabled="busy"
-            />
-          </label>
         </div>
-
-        <p class="hint" role="status">每周合计 {{ minutes }} 分钟 · 平均每天约 {{ Math.round(minutes/7) }} 分钟</p>
-        <p v-if="notice" class="budget-note" :class="{high:minutes>4200, extreme:minutes>6720}" role="status">{{notice}}</p>
         <p v-if="problem" role="alert">{{problem}}</p>
         <div v-if="suggestion" class="status status-info">
           <strong>下周草案 · 从个人周报带入建议</strong>
-          <p>建议不超过每周预算的 20%（{{suggestion.limitMinutes}} 分钟），待确认后生效。</p>
+          <p>建议不超过所选可用时间的 20%（{{suggestion.limitMinutes}} 分钟），待确认后生效。</p>
           <p v-for="(a,i) in suggestion.adjustments" :key="i">{{a.topic}} · {{a.minutes}} 分钟</p>
-          <p v-if="suggestion.uncovered.length">另有 {{suggestion.uncovered.length}} 项超出建议预算。</p>
+          <p v-if="suggestion.uncovered.length">另有 {{suggestion.uncovered.length}} 项超出建议时长。</p>
         </div>
       </fieldset>
 
@@ -502,7 +458,7 @@ onActivated(loadDueReviews)
 
       <fieldset>
         <legend>到期复习（来自复习策略）</legend>
-        <p v-if="reportId" class="hint">周报建议按上方预算自动排入。这里仅填写额外复习任务。</p>
+        <p v-if="reportId" class="hint">周报建议按所选可用时段自动排入。这里仅填写额外复习任务。</p>
         <div v-else class="review-sync">
           <span v-if="syncing" role="status">正在同步到期复习…</span>
           <button type="button" class="button-secondary" :disabled="busy || syncing" @click="loadDueReviews">刷新到期复习</button>
@@ -611,7 +567,7 @@ onActivated(loadDueReviews)
           <dd>{{ draft.weekStart }}</dd>
         </div>
         <div>
-          <dt>预算</dt>
+          <dt>可用时长</dt>
           <dd>{{ draft.capacityMinutes }} 分钟</dd>
         </div>
         <div>

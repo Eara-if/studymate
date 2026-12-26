@@ -76,7 +76,6 @@ class PlanGoal(BaseSchema):
     weekly_budget_hours: float | None = Field(
         default=None, exclude=True, ge=MIN_WEEKLY_HOURS, le=MAX_WEEKLY_HOURS, description="每周学习预算（小时）"
     )
-    target_score: int | None = Field(default=None, ge=0, le=100)
     availability: list[AvailabilityWindow] = Field(default_factory=list)
 
     @model_validator(mode="after")
@@ -86,10 +85,13 @@ class PlanGoal(BaseSchema):
             if abs(minutes - round(minutes)) > 1e-7 or self.weekly_budget_minutes not in (None, round(minutes)):
                 raise ValueError("时间需精确到整分钟，小时和分钟预算须一致")
             self.weekly_budget_minutes = round(minutes)
-        if self.weekly_budget_minutes is None:
-            raise ValueError("请填写每周学习预算")
-        self.weekly_budget_hours = self.weekly_budget_minutes / 60
         return self
+
+    @property
+    def capacity_minutes(self) -> int:
+        if self.weekly_budget_minutes is not None:
+            return self.weekly_budget_minutes
+        return sum(to_minutes(w.end) - to_minutes(w.start) for w in self.availability)
 
     @field_validator("scope")
     @classmethod

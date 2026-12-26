@@ -32,9 +32,9 @@ def validate_goal(goal: PlanGoal, week_start: date) -> list[str]:
 
     _validate_windows(goal.availability)
 
-    budget = goal.weekly_budget_minutes
+    budget = goal.capacity_minutes
     if budget > 112 * 60:
-        warnings.append("每周超过 112 小时，请再次确认预算并预留休息时间。")
+        warnings.append("每周超过 112 小时，请核对可用时段并预留休息时间。")
     elif budget > 70 * 60:
         warnings.append("每周超过 70 小时，建议减少任务并留出休息时间。")
     elif budget > 40 * 60:

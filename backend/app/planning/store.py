@@ -78,14 +78,14 @@ class PlanStore:
         goal = request.goal
         warnings = validate_goal(goal, request.week_start)
         windows = list(goal.availability)
-        total = goal.weekly_budget_minutes
+        total = goal.capacity_minutes
         for title, other in self.weekly_plans(request.week_start, course_id):
-            total += other.request.goal.weekly_budget_minutes
+            total += other.request.goal.capacity_minutes
             reduced = scheduler.subtract_tasks(windows, other.result.tasks)
             if reduced != windows:
                 warnings.append(f"已避开与《{title}》在用任务重叠的时段。")
             windows = reduced
-        if total > MAX_WEEKLY_MINUTES:
+        if goal.weekly_budget_minutes is not None and total > MAX_WEEKLY_MINUTES:
             warnings.append(f"本周跨课程预算合计 {total} 分钟，超过一周总时长。")
         goal = goal.model_copy(update={"availability": windows})
         args = goal, request.week_start, request.review_demands, request.content_items, warnings
@@ -210,7 +210,7 @@ class PlanStore:
                             draft_revision=draft.revision, base_active_plan_version_id=draft.base,
                             data_revision=draft.request.data_revision, policy_version=draft.request.policy_version,
                             week_start=draft.request.week_start,
-                            weekly_budget_minutes=draft.request.goal.weekly_budget_minutes,
+                            weekly_budget_minutes=draft.request.goal.capacity_minutes,
                             **draft.result.model_dump())
 
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { toMinutes } from '../planning/format'
 import { confirmDraft, rejectDraft } from '../planning/api'
 import type { DraftInput, PlanDraft } from '../planning/types'
 import {
@@ -23,7 +24,7 @@ const reloadKey = ref(0)
 const report = ref<WeeklyReport | null>(null)
 const error = ref('')
 const loading = ref(false)
-const budget = ref(180)
+
 const maxWeeklyBudgetMinutes = 7 * 24 * 60
 const suggestion = ref<PlanSuggestion | null>(null)
 const suggestionError = ref('')
@@ -41,9 +42,9 @@ const reviewStatuses: Record<Review['status'], string> = {
 const attemptTypes: Record<Attempt['category'], string> = {
   verified: '已核对客观题', reference: '参考练习', selfAssessment: '简答自评', skipped: '跳过',
 }
-const limitBudget = computed(() => props.planBaseline?.goal.weeklyBudgetMinutes ?? budget.value)
+const limitBudget = computed(() => props.planBaseline?.goal.availability.reduce((sum, w) => sum + toMinutes(w.end) - toMinutes(w.start), 0) ?? 0)
 const validBudget = computed(() => Number.isInteger(limitBudget.value)
-  && limitBudget.value >= 30 && limitBudget.value <= maxWeeklyBudgetMinutes)
+  && limitBudget.value > 0 && limitBudget.value <= maxWeeklyBudgetMinutes)
 const historical = computed(() => historyId.value !== null)
 const canDraft = computed(() => props.personal && props.planBaseline && !historical.value
   && suggestion.value?.adjustments.length && !draft.value)
@@ -169,7 +170,7 @@ async function savePlan(action: 'create' | 'confirm' | 'reject') {
         <h2 id="weekly-report-title" tabindex="-1">学习周报</h2>
         <p class="muted">{{ week }} 至 {{ shiftDate(week, 6) }}（北京时间）</p>
       </div>
-      <nav v-if="!sample" class="actions" aria-label="周报日期">
+      <nav v-if="!sample && planBaseline" class="actions" aria-label="周报日期">
         <button type="button" class="button-secondary" :disabled="loading || draftBusy"
                 @click="moveWeek(-7)">上一周</button>
         <button type="button" class="button-secondary" :disabled="loading || draftBusy || week >= thisWeek"
@@ -255,11 +256,7 @@ async function savePlan(action: 'create' | 'confirm' | 'reject') {
               <strong>{{ item.topic }}</strong> <span>{{ reason(item) }}</span>
             </li>
           </ul>
-          <form v-if="!sample" class="actions" @submit.prevent="loadSuggestion">
-            <label v-if="!planBaseline" class="budget-field">
-              下周预算（分钟）
-              <input v-model.number="budget" type="number" min="30" :max="maxWeeklyBudgetMinutes" required />
-            </label>
+          <form v-if="!sample && planBaseline" class="actions" @submit.prevent="loadSuggestion">
             <button type="submit" class="button-secondary" :disabled="suggesting || !validBudget || draftBusy">
               {{ suggesting ? '正在计算…' : '预览调整' }}
             </button>
@@ -267,11 +264,11 @@ async function savePlan(action: 'create' | 'confirm' | 'reject') {
           <p v-if="suggestionError" class="warning" role="alert">{{ suggestionError }}</p>
         </template>
         <div v-if="suggestion" aria-live="polite">
-          <p>{{ suggestion.weekStart }} 起的一周 · 调整上限 {{ suggestion.limitMinutes }} 分钟（下周预算的 20%）</p>
+          <p>{{ suggestion.weekStart }} 起的一周 · 调整上限 {{ suggestion.limitMinutes }} 分钟（可用时间的 20%）</p>
           <ul v-if="suggestion.adjustments.length">
             <li v-for="item in suggestion.adjustments" :key="item.taskId ?? item.topic">{{ item.topic }} · {{ item.minutes }} 分钟</li>
           </ul>
-          <p v-if="suggestion.uncovered.length" class="muted">预算内未覆盖 {{ suggestion.uncovered.map(item => item.topic).join('、') }}。</p>
+          <p v-if="suggestion.uncovered.length" class="muted">可用时间内未覆盖 {{ suggestion.uncovered.map(item => item.topic).join('、') }}。</p>
           <button v-if="canDraft" type="button" class="button-primary" :disabled="draftBusy"
                   @click="savePlan('create')">生成计划草案</button>
         </div>
