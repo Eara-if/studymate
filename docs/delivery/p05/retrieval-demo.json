@@ -1,0 +1,593 @@
+{
+  "kind": "retrieval",
+  "runId": "7c86e5b68c2747e18e812355d6702f52",
+  "recordedAt": "2026-12-25T08:10:32.523855+00:00",
+  "commit": "b4e8087570b4a22712b2b05b38630b517a41ead2",
+  "fixtureVersion": "sm09-synthetic-v1",
+  "fixtureSha256": "ef34538acc768a27e5c5a2b4d46d238b4b2a177ca42b9197098b1fec79eb0c81",
+  "queries": [
+    {
+      "caseId": "R01",
+      "query": "瞬时变化率",
+      "materialVersionId": "math-v1",
+      "expectedLocations": [
+        "page:4"
+      ],
+      "top6": [
+        "page:1",
+        "page:10",
+        "page:5",
+        "page:3",
+        "page:7",
+        "page:2"
+      ],
+      "sentLocations": [
+        "page:1",
+        "page:10",
+        "page:5",
+        "page:3",
+        "page:7",
+        "page:2",
+        "page:4",
+        "page:6"
+      ],
+      "recallAt6": 0.0,
+      "promptTokenUpperEstimate": 2030,
+      "messageTextTokens": null
+    },
+    {
+      "caseId": "R02",
+      "query": "U=IR",
+      "materialVersionId": "physics-v1",
+      "expectedLocations": [
+        "page:4"
+      ],
+      "top6": [
+        "page:4",
+        "page:1",
+        "page:2",
+        "page:3",
+        "page:5",
+        "page:6"
+      ],
+      "sentLocations": [
+        "page:4",
+        "page:1",
+        "page:2",
+        "page:3",
+        "page:5",
+        "page:6",
+        "page:7",
+        "page:8"
+      ],
+      "recallAt6": 1.0,
+      "promptTokenUpperEstimate": 2069,
+      "messageTextTokens": null
+    },
+    {
+      "caseId": "R03",
+      "query": "LIFO",
+      "materialVersionId": "structures-v1",
+      "expectedLocations": [
+        "page:4"
+      ],
+      "top6": [
+        "page:4",
+        "page:1",
+        "page:2",
+        "page:3",
+        "page:5",
+        "page:6"
+      ],
+      "sentLocations": [
+        "page:4",
+        "page:1",
+        "page:2",
+        "page:3",
+        "page:5",
+        "page:6",
+        "page:7",
+        "page:8"
+      ],
+      "recallAt6": 1.0,
+      "promptTokenUpperEstimate": 2159,
+      "messageTextTokens": null
+    },
+    {
+      "caseId": "R04",
+      "query": "左右极限",
+      "materialVersionId": "math-v1",
+      "expectedLocations": [
+        "page:5"
+      ],
+      "top6": [
+        "page:5",
+        "page:4",
+        "page:1",
+        "page:2",
+        "page:3",
+        "page:6"
+      ],
+      "sentLocations": [
+        "page:5",
+        "page:4",
+        "page:1",
+        "page:2",
+        "page:3",
+        "page:6",
+        "page:7",
+        "page:8"
+      ],
+      "recallAt6": 1.0,
+      "promptTokenUpperEstimate": 2007,
+      "messageTextTokens": null
+    },
+    {
+      "caseId": "R05",
+      "query": "合外冲量",
+      "materialVersionId": "physics-v1",
+      "expectedLocations": [
+        "page:5"
+      ],
+      "top6": [
+        "page:5",
+        "page:10",
+        "page:1",
+        "page:2",
+        "page:3",
+        "page:4"
+      ],
+      "sentLocations": [
+        "page:5",
+        "page:10",
+        "page:1",
+        "page:2",
+        "page:3",
+        "page:4",
+        "page:6",
+        "page:7"
+      ],
+      "recallAt6": 1.0,
+      "promptTokenUpperEstimate": 2095,
+      "messageTextTokens": null
+    },
+    {
+      "caseId": "R06",
+      "query": "FIFO",
+      "materialVersionId": "structures-v1",
+      "expectedLocations": [
+        "page:5"
+      ],
+      "top6": [
+        "page:5",
+        "page:1",
+        "page:2",
+        "page:3",
+        "page:4",
+        "page:6"
+      ],
+      "sentLocations": [
+        "page:5",
+        "page:1",
+        "page:2",
+        "page:3",
+        "page:4",
+        "page:6",
+        "page:7",
+        "page:8"
+      ],
+      "recallAt6": 1.0,
+      "promptTokenUpperEstimate": 2159,
+      "messageTextTokens": null
+    },
+    {
+      "caseId": "R07",
+      "query": "交换积分上下限",
+      "materialVersionId": "math-v1",
+      "expectedLocations": [
+        "page:6"
+      ],
+      "top6": [
+        "page:6",
+        "page:1",
+        "page:2",
+        "page:3",
+        "page:4",
+        "page:5"
+      ],
+      "sentLocations": [
+        "page:6",
+        "page:1",
+        "page:2",
+        "page:3",
+        "page:4",
+        "page:5",
+        "page:7",
+        "page:8"
+      ],
+      "recallAt6": 1.0,
+      "promptTokenUpperEstimate": 2016,
+      "messageTextTokens": null
+    },
+    {
+      "caseId": "R08",
+      "query": "保守力",
+      "materialVersionId": "physics-v1",
+      "expectedLocations": [
+        "page:6"
+      ],
+      "top6": [
+        "page:6",
+        "page:1",
+        "page:2",
+        "page:3",
+        "page:4",
+        "page:5"
+      ],
+      "sentLocations": [
+        "page:6",
+        "page:1",
+        "page:2",
+        "page:3",
+        "page:4",
+        "page:5",
+        "page:7",
+        "page:8"
+      ],
+      "recallAt6": 1.0,
+      "promptTokenUpperEstimate": 2074,
+      "messageTextTokens": null
+    },
+    {
+      "caseId": "R09",
+      "query": "sorted array",
+      "materialVersionId": "structures-v1",
+      "expectedLocations": [
+        "page:6"
+      ],
+      "top6": [
+        "page:1",
+        "page:9",
+        "page:5",
+        "page:3",
+        "page:7",
+        "page:2"
+      ],
+      "sentLocations": [
+        "page:1",
+        "page:9",
+        "page:5",
+        "page:3",
+        "page:7",
+        "page:2",
+        "page:4",
+        "page:6"
+      ],
+      "recallAt6": 0.0,
+      "promptTokenUpperEstimate": 2164,
+      "messageTextTokens": null
+    },
+    {
+      "caseId": "R10",
+      "query": "(f∘g)′",
+      "materialVersionId": "math-v1",
+      "expectedLocations": [
+        "page:7"
+      ],
+      "top6": [
+        "page:1",
+        "page:10",
+        "page:5",
+        "page:3",
+        "page:7",
+        "page:2"
+      ],
+      "sentLocations": [
+        "page:1",
+        "page:10",
+        "page:5",
+        "page:3",
+        "page:7",
+        "page:2",
+        "page:4",
+        "page:6"
+      ],
+      "recallAt6": 1.0,
+      "promptTokenUpperEstimate": 2025,
+      "messageTextTokens": null
+    },
+    {
+      "caseId": "R11",
+      "query": "等效电阻",
+      "materialVersionId": "physics-v1",
+      "expectedLocations": [
+        "page:7"
+      ],
+      "top6": [
+        "page:7",
+        "page:4",
+        "page:1",
+        "page:2",
+        "page:3",
+        "page:5"
+      ],
+      "sentLocations": [
+        "page:7",
+        "page:4",
+        "page:1",
+        "page:2",
+        "page:3",
+        "page:5",
+        "page:6",
+        "page:8"
+      ],
+      "recallAt6": 1.0,
+      "promptTokenUpperEstimate": 2077,
+      "messageTextTokens": null
+    },
+    {
+      "caseId": "R12",
+      "query": "inorder",
+      "materialVersionId": "structures-v1",
+      "expectedLocations": [
+        "page:7"
+      ],
+      "top6": [
+        "page:1",
+        "page:9",
+        "page:5",
+        "page:3",
+        "page:7",
+        "page:2"
+      ],
+      "sentLocations": [
+        "page:1",
+        "page:9",
+        "page:5",
+        "page:3",
+        "page:7",
+        "page:2",
+        "page:4",
+        "page:6"
+      ],
+      "recallAt6": 1.0,
+      "promptTokenUpperEstimate": 2159,
+      "messageTextTokens": null
+    },
+    {
+      "caseId": "R13",
+      "query": "ln x 导数",
+      "materialVersionId": "math-v1",
+      "expectedLocations": [
+        "page:8"
+      ],
+      "top6": [
+        "page:8",
+        "page:4",
+        "page:7",
+        "page:9",
+        "page:2",
+        "page:6"
+      ],
+      "sentLocations": [
+        "page:8",
+        "page:4",
+        "page:7",
+        "page:9",
+        "page:2",
+        "page:6",
+        "page:1",
+        "page:3"
+      ],
+      "recallAt6": 1.0,
+      "promptTokenUpperEstimate": 1998,
+      "messageTextTokens": null
+    },
+    {
+      "caseId": "R14",
+      "query": "f=1/T",
+      "materialVersionId": "physics-v1",
+      "expectedLocations": [
+        "page:8"
+      ],
+      "top6": [
+        "page:8",
+        "page:1",
+        "page:2",
+        "page:3",
+        "page:4",
+        "page:5"
+      ],
+      "sentLocations": [
+        "page:8",
+        "page:1",
+        "page:2",
+        "page:3",
+        "page:4",
+        "page:5",
+        "page:6",
+        "page:7"
+      ],
+      "recallAt6": 1.0,
+      "promptTokenUpperEstimate": 2070,
+      "messageTextTokens": null
+    },
+    {
+      "caseId": "R15",
+      "query": "BFS 无权最短路",
+      "materialVersionId": "structures-v1",
+      "expectedLocations": [
+        "page:8"
+      ],
+      "top6": [
+        "page:8",
+        "page:1",
+        "page:2",
+        "page:3",
+        "page:4",
+        "page:5"
+      ],
+      "sentLocations": [
+        "page:8",
+        "page:1",
+        "page:2",
+        "page:3",
+        "page:4",
+        "page:5",
+        "page:6",
+        "page:7"
+      ],
+      "recallAt6": 1.0,
+      "promptTokenUpperEstimate": 2174,
+      "messageTextTokens": null
+    },
+    {
+      "caseId": "R16",
+      "query": "绝对值尖点",
+      "materialVersionId": "math-v1",
+      "expectedLocations": [
+        "page:9"
+      ],
+      "top6": [
+        "page:1",
+        "page:10",
+        "page:5",
+        "page:3",
+        "page:7",
+        "page:2"
+      ],
+      "sentLocations": [
+        "page:1",
+        "page:10",
+        "page:5",
+        "page:3",
+        "page:7",
+        "page:2",
+        "page:4",
+        "page:6"
+      ],
+      "recallAt6": 0.0,
+      "promptTokenUpperEstimate": 2030,
+      "messageTextTokens": null
+    },
+    {
+      "caseId": "R17",
+      "query": "排开液体重量",
+      "materialVersionId": "physics-v1",
+      "expectedLocations": [
+        "page:9"
+      ],
+      "top6": [
+        "page:9",
+        "page:1",
+        "page:2",
+        "page:3",
+        "page:4",
+        "page:5"
+      ],
+      "sentLocations": [
+        "page:9",
+        "page:1",
+        "page:2",
+        "page:3",
+        "page:4",
+        "page:5",
+        "page:6",
+        "page:7"
+      ],
+      "recallAt6": 1.0,
+      "promptTokenUpperEstimate": 2086,
+      "messageTextTokens": null
+    },
+    {
+      "caseId": "R18",
+      "query": "hash collision",
+      "materialVersionId": "structures-v1",
+      "expectedLocations": [
+        "page:9"
+      ],
+      "top6": [
+        "page:1",
+        "page:9",
+        "page:5",
+        "page:3",
+        "page:7",
+        "page:2"
+      ],
+      "sentLocations": [
+        "page:1",
+        "page:9",
+        "page:5",
+        "page:3",
+        "page:7",
+        "page:2",
+        "page:4",
+        "page:6"
+      ],
+      "recallAt6": 1.0,
+      "promptTokenUpperEstimate": 2166,
+      "messageTextTokens": null
+    },
+    {
+      "caseId": "R19",
+      "query": "割线斜率",
+      "materialVersionId": "math-v1",
+      "expectedLocations": [
+        "page:10"
+      ],
+      "top6": [
+        "page:1",
+        "page:10",
+        "page:5",
+        "page:3",
+        "page:7",
+        "page:2"
+      ],
+      "sentLocations": [
+        "page:1",
+        "page:10",
+        "page:5",
+        "page:3",
+        "page:7",
+        "page:2",
+        "page:4",
+        "page:6"
+      ],
+      "recallAt6": 1.0,
+      "promptTokenUpperEstimate": 2027,
+      "messageTextTokens": null
+    },
+    {
+      "caseId": "R20",
+      "query": "匀速直线运动",
+      "materialVersionId": "physics-v1",
+      "expectedLocations": [
+        "page:10"
+      ],
+      "top6": [
+        "page:10",
+        "page:1",
+        "page:2",
+        "page:3",
+        "page:4",
+        "page:5"
+      ],
+      "sentLocations": [
+        "page:10",
+        "page:1",
+        "page:2",
+        "page:3",
+        "page:4",
+        "page:5",
+        "page:6",
+        "page:7"
+      ],
+      "recallAt6": 1.0,
+      "promptTokenUpperEstimate": 2101,
+      "messageTextTokens": null
+    }
+  ],
+  "meanRecallAt6": 0.85,
+  "tokenMethod": "utf8BytesPlusFramingEstimate",
+  "status": "estimatedTokens"
+}

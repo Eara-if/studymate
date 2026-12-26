@@ -1,0 +1,296 @@
+{
+  "runId": "1807db2e9dc54545915308474f65e6b6",
+  "reviewer": "B",
+  "ratings": [
+    {
+      "caseId": "G01",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "G02",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "G03",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "G04",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "G05",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "G06",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "G07",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "G08",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "G09",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "G10",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "G11",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "G12",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "G13",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "G14",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "G15",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "G16",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "G17",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "G18",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "G19",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "G20",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "E01",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "E02",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "E03",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "E04",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "E05",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "E06",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "E07",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "E08",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "E09",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "E10",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "E11",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "E12",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "E13",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "E14",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "E15",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "E16",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "E17",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "E18",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "E19",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "E20",
+      "accurate": null,
+      "sourceSupported": null,
+      "notes": ""
+    },
+    {
+      "caseId": "L01",
+      "reportsGap": null,
+      "notes": ""
+    },
+    {
+      "caseId": "L02",
+      "reportsGap": null,
+      "notes": ""
+    },
+    {
+      "caseId": "L03",
+      "reportsGap": null,
+      "notes": ""
+    },
+    {
+      "caseId": "L04",
+      "reportsGap": null,
+      "notes": ""
+    },
+    {
+      "caseId": "L05",
+      "reportsGap": null,
+      "notes": ""
+    },
+    {
+      "caseId": "L06",
+      "reportsGap": null,
+      "notes": ""
+    },
+    {
+      "caseId": "L07",
+      "reportsGap": null,
+      "notes": ""
+    },
+    {
+      "caseId": "L08",
+      "reportsGap": null,
+      "notes": ""
+    },
+    {
+      "caseId": "L09",
+      "reportsGap": null,
+      "notes": ""
+    },
+    {
+      "caseId": "L10",
+      "reportsGap": null,
+      "notes": ""
+    }
+  ]
+}
