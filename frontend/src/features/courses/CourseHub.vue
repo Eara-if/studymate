@@ -125,7 +125,7 @@ function remove(c: Course) {
         >
           <Icon name="book"/>{{ !activeCourse.personal ? '课程内容' : '课程资料' }}
         </button>
-        <button v-if="activeCourse.personal" class="workspace-tab"
+        <button class="workspace-tab"
           :class="{ 'workspace-tab--current': activeSection === 'ai' }"
           :aria-current="activeSection === 'ai' ? 'page' : undefined" @click="openSection('ai')">
           <Icon name="pencil"/>AI 辅导
@@ -154,7 +154,7 @@ function remove(c: Course) {
         </button>
       </nav>
 
-      <AiTutor v-if="activeSection==='ai' && activeCourse.personal" :key="activeCourse.courseId"
+      <AiTutor :preset="!activeCourse.personal" v-if="activeSection==='ai'" :key="activeCourse.courseId"
         :course-id="activeCourse.courseId" @materials="openSection('content')"/>
       <WeekRecord v-if="activeSection === 'week'" :key="activeCourse.courseId" :course-id="activeCourse.courseId"
         @report="id => openSection('planning', id)" @planning="openSection('planning')" @review="openSection('review')"/>

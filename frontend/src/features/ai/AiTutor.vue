@@ -8,7 +8,7 @@ import { questionTypes, type Card, type Material } from './types'
 interface Disclosure { provider:string; scope:string; disclosureVersion:number }
 interface Consent { active:boolean; consentId:string; version:number }
 interface Job { jobId:string; status:string; reason?:string; warnings:string[]; completionKind?:string }
-const props = defineProps<{courseId:string}>()
+const props = defineProps<{courseId:string; preset?:boolean}>()
 defineEmits<{materials:[]}>()
 const disclosure=ref<Disclosure>()
 const consent=ref<Consent>()
@@ -101,7 +101,7 @@ async function load() {
       if (e instanceof RequestError && e.status===404) return undefined
       throw e
     })
-    const versions=await api<Material[]>('/courses/'+props.courseId+'/materials')
+    const versions=await api<Material[]>(props.preset ? '/ai/catalog/'+props.courseId : '/courses/'+props.courseId+'/materials')
     materials.value=versions.filter(v=>v.processingStatus==='completed'&&v.allowAI!==false).map(v=>({...v,courseId:props.courseId}))
     selected.value=selected.value.filter(id=>materials.value.some(m=>m.materialVersionId===id))
     if (materials.value.length===1) selected.value=[materials.value[0].materialVersionId]
@@ -188,7 +188,8 @@ function changed(updated:Card) {
           <button v-if="!consent?.active" class="button-primary" :disabled="busy" @click="authorize(true)">同意并开启 AI 辅导</button>
           <button v-else class="text-action" :disabled="busy" @click="authorize(false)">撤回 AI 授权</button>
         </template>
-        <button v-if="!materials.length || disclosure.provider==='unavailable'" class="button-secondary" @click="$emit('materials')">
+        <p v-if="preset && !materials.length">请确认已加入课程，且本课有可用的预置资料。</p>
+        <button v-if="!preset && (!materials.length || disclosure.provider==='unavailable')" class="button-secondary" @click="$emit('materials')">
           {{ materials.length?'查看课程资料':'上传可解析的 PDF 或 PPTX' }}
         </button>
         <form v-if="materials.length && consent?.active" @submit.prevent="ask">

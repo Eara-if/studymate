@@ -8,11 +8,30 @@ from ..access import CurrentUser, DB, accessible_course
 from ..models import User
 from .models import AiJob, Schema, StudyMark
 from .models import AiConsent, CandidateResult, ConsentInput, ConsentResult, DISCLOSURE_VERSION, JobInput, JobResult
+from .sources import catalog_source
 from .provider import Provider, get_provider
 from .service import change_consent, job_view, queue_job, read_job, trial_allowed, write
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 ConfiguredProvider = Annotated[Provider | None, Depends(get_provider)]
+
+
+@router.get("/catalog/{course_id}")
+def catalog_material(course_id: str, db: DB, user: CurrentUser):
+    shared = catalog_source(db, user, accessible_course(db, user, course_id))
+    if not shared:
+        return []
+    version, _, name = shared
+    return [{"materialId": "catalog", "materialVersionId": version, "name": name,
+             "revision": 1, "processingStatus": "completed"}]
+
+
+@router.get("/catalog/{course_id}/{version}/pages/{page}")
+def catalog_page(course_id: str, version: str, page: int, db: DB, user: CurrentUser):
+    shared = catalog_source(db, user, accessible_course(db, user, course_id))
+    if not shared or version != shared[0] or str(page) not in shared[1]:
+        raise HTTPException(404, "课程来源已不可用。")
+    return {"text": shared[1][str(page)]}
 
 
 @router.get("/consents/disclosure")
