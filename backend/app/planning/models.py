@@ -112,12 +112,12 @@ class ReviewDemand(BaseSchema):
     estimated_minutes: int = Field(default=15, ge=SLOT_STEP_MINUTES, le=180)
 
 
-ContentKind = Literal["prerequisite", "weak", "new"]
-TaskKind = Literal["review", "prerequisite", "weak", "new", "practice"]
+ContentKind = Literal["prerequisite", "weak", "new", "important", "difficult"]
+TaskKind = Literal["review", "prerequisite", "weak", "new", "important", "difficult", "practice"]
 
 
 class ContentItem(BaseSchema):
-    """第三层装入的内容：前置补充、薄弱知识点或未学内容。"""
+    """学习范围内可排入计划的知识点。"""
 
     topic: str = Field(min_length=1)
     auto_estimate: bool = False
@@ -290,4 +290,4 @@ __all__ = [
     "utc_now",
 ]
 
-PLAN_TASK_KINDS: tuple[str, ...] = ("review", "prerequisite", "weak", "new", "practice")
+PLAN_TASK_KINDS: tuple[str, ...] = ("review", "prerequisite", "weak", "new", "important", "difficult", "practice")
