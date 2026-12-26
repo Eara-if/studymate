@@ -43,7 +43,7 @@ def historical_report(aggregate_id: str, db: DB, user: CurrentUser, response: Re
 
 @router.get("/weekly/{aggregate_id}/plan-suggestion", response_model=PlanSuggestion)
 def suggested_plan(aggregate_id: str, db: DB, user: CurrentUser, response: Response,
-                   weeklyBudgetMinutes: Annotated[int, Query(ge=30, le=MAX_WEEKLY_MINUTES)]) -> PlanSuggestion:
+                   weeklyBudgetMinutes: Annotated[int, Query(ge=0, le=MAX_WEEKLY_MINUTES)]) -> PlanSuggestion:
     response.headers["Cache-Control"] = "private, no-store"
     return plan_suggestion(read_snapshot(db, user, aggregate_id), weeklyBudgetMinutes)
 
@@ -53,7 +53,7 @@ def create_plan_draft(aggregate_id: str, baseline: DraftCreateRequest, db: DB, u
                       store: Annotated[PlanStore, Depends(get_store)]) -> PlanDraftOut:
     snapshot = read_snapshot(db, user, aggregate_id)
     course = accessible_course(db, user, snapshot.course_id)
-    suggestion = plan_suggestion(snapshot, baseline.goal.weekly_budget_minutes)
+    suggestion = plan_suggestion(snapshot, baseline.goal.capacity_minutes)
     if baseline.week_start != suggestion.week_start:
         raise HTTPException(422, "Plan week must follow the report week")
 

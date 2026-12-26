@@ -594,3 +594,19 @@ def test_structured_scope_schedules_new_types_and_respects_split_flag(env):
     body["contentItems"][1]["allowSplit"] = True
     result = client.post(path, json=body).json()
     assert sorted(task["kind"] for task in result["tasks"]) == ["difficult", "difficult", "important", "important"]
+
+
+def test_available_windows_set_capacity_without_budget(env):
+    client, tokens, _ = env
+    client.cookies.set("session", tokens["demo-a"])
+    body = payload(availability=[{"weekday": 0, "start": "09:00", "end": "09:15"}])
+    del body["goal"]["weeklyBudgetHours"]
+    body.update(policyVersion="adaptive-v1", weekStart=(WEEK_START + timedelta(days=7)).isoformat())
+    body["contentItems"][0]["estimatedMinutes"] = 15
+    draft = client.post("/api/courses/sample-course/plan-drafts", json=body).json()
+    assert draft["capacityMinutes"] == draft["scheduledMinutes"] == 15
+    body["goal"]["availability"][0]["end"] = "11:00"
+    body["contentItems"][0]["estimatedMinutes"] = 120
+    edited = client.patch("/api/plan-drafts/" + draft["draftId"], headers={"If-Match": "1"},
+                          json={"goal": body["goal"], "contentItems": body["contentItems"]}).json()
+    assert edited["capacityMinutes"] == edited["scheduledMinutes"] == 120

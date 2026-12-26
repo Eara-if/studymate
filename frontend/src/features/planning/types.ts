@@ -15,8 +15,6 @@ export interface AvailabilityWindow {
 export interface PlanGoal {
   examDate: string
   scope: string[]
-  weeklyBudgetMinutes: number
-  targetScore: number | null
   availability: AvailabilityWindow[]
 }
 
