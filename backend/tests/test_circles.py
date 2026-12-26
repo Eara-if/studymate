@@ -54,14 +54,14 @@ def test_circle_files_and_posts_are_isolated(catalog):
     switch(c,tokens,1)
     c.put("/api/courses/data-structures/selection?selected=true")
     assert c.get(groups+"?q=软件工程").json()[0]["matched"] == ["数据结构"]
-    data = dict(courseId=None,circleId=cid,category="问题求助",description="栈是什么", tags=["计组"])
+    data = dict(circleId=cid,category="问题求助",description="栈是什么", tags=["计组"])
     assert share(c,{},**data).status_code == 403
     assert c.post(path+"/join",json={}).status_code == 200
     post = share(c,{},**data).json()["id"]
     assert c.get(root).json()["posts"] == []
     assert c.get(path+"/posts",params={"q":"#计组"}).json()[0]["status"]=="published"
     assert not c.get(path+"/posts",params={"category":"经验交流"}).json()
-    file_post = share(c, {"A/a.pdf":pdf()}, courseId=None,circleId=cid,submissionId="s2").json()["id"]
+    file_post = share(c, {"A/a.pdf":pdf()}, circleId=cid,submissionId="s2").json()["id"]
     review = root+"/reviews/"+file_post
     assert c.get(root+"/reviews?circleId="+cid).status_code == 403
     switch(c,tokens,0)
@@ -93,7 +93,7 @@ def test_license_controls_for_import_and_ai(catalog, monkeypatch):
     switch(c,tokens,1)
     c.post(path+"/join",json={})
     for i in range(3):
-        share(c,{"docs/test.pdf":pdf()},courseId=None,circleId=cid,submissionId=str(i),
+        share(c,{"docs/test.pdf":pdf()},circleId=cid,submissionId=str(i),
               allowImport=i>=1,allowAI=i==2,title=str(i))
     switch(c,tokens,0)
     consent=c.post("/api/ai/consents",json={"accepted":True,"disclosureVersion":2}).json()
@@ -109,67 +109,30 @@ def test_license_controls_for_import_and_ai(catalog, monkeypatch):
         data=c.post(url,json=target).json()
         version=data["materialVersionId"]
         assert c.post(url,json=target).json()["materialVersionId"]==version
-        assert share(c,{},courseId=None,circleId=cid,versions=[version]).status_code==403
+        assert share(c,{},circleId=cid,versions=[version]).status_code==403
         r=c.post("/api/ai/jobs",json={**target,"materialVersionIds":[version],"purpose":"explanation",
             "question":"主题","consentId":consent["consentId"],"expectedConsentVersion":consent["version"],
             "submissionId":post["id"]})
         assert r.status_code==(202 if post["title"]=="2" else 404)
 
 
-def test_explicit_contribution_two_checks_and_dispute(catalog):
-    from app.db import database
-    from app.main import app
-    from app.models import User
-    from app.seed import issue_session
-    c,tokens = catalog
-    path=create(c)
-    cid=path.split("/")[-1]
-    role("demo-a")
-    role("demo-b")
-    switch(c,tokens,1)
-    c.put("/api/courses/sample-course/selection?selected=true")
-    c.post(path+"/join",json={})
-    meta=dict(courseId=None,circleId=cid,category="题库分享",stem="求导",answer="2x",description="仅限圈内的说明")
-    private=share(c,{},**meta).json()["id"]
-    public=share(c,{},**meta,publicCourseId="sample-course",submissionId="other").json()["id"]
-    assert not c.get(root+"/questions?check=true").json()
-    switch(c,tokens,0)
-    bank=root+"/questions"
-    for post in (private,public):
-        assert c.post(root+"/reviews/"+post,json={"decision":"approve"}).status_code==200
-    assert [x["id"] for x in c.get(bank+"?check=true").json()]==[public]
-    assert c.put(bank+"/"+private+"/check").status_code==403
-    check=bank+"/"+public+"/check"
-    for _ in range(2):
-        assert c.put(check).status_code==200
-    assert c.get(bank+"?check=true").json()[0]["checks"]==1
-    switch(c,tokens,1)
-    assert c.put(check).status_code==403 and not c.get(bank).json()
-    for db in app.dependency_overrides[database]():
-        db.add(User(id="third"))
-        db.flush()
-        tokens.append(issue_session(db,"third"))
-        db.commit()
-    switch(c,tokens,2)
-    assert c.put(check).status_code==403
-    role("third")
-    assert c.put(check).status_code==200
-    assert not c.get(bank).json()
-    c.put("/api/courses/sample-course/selection?selected=true")
-    card=c.get(bank).json()[0]
-    assert card["checks"]==2 and card["card"]["answer"]=="2x"
-    assert not {"circleId","text","nickname","files"} & card.keys()
-    assert c.get(path+"/posts").status_code==403
-    assert c.post(root+"/posts/"+public+"/report",json={"reason":"漏了题目条件"}).status_code==200
-    switch(c,tokens,0)
-    assert c.get(root+"/reviews").json()[0]["reports"]==["漏了题目条件"]
-    pending = next(p for p in c.get(path+"/posts").json() if p["id"] == public)
+def test_circle_card_only_and_dispute(catalog):
+    c, tokens = catalog
+    path = create(c)
+    switch(c, tokens, 1)
+    c.post(path + "/join", json={})
+    meta = dict(circleId=path.split("/")[-1], category="题库分享", stem="求导", answer="2x")
+    assert share(c, {}, **meta, publicCourseId="sample-course").status_code == 422
+    assert c.get(root + "/questions").status_code == 404
+    post = share(c, {}, **meta).json()["id"]
+    switch(c, tokens, 0)
+    assert c.post(root + "/reviews/" + post, json={"decision": "approve"}).status_code == 200
+    assert c.post(root + "/posts/" + post + "/report", json={"reason": "漏了题目条件"}).status_code == 200
+    pending = c.get(path + "/posts").json()
+    assert not pending
+    switch(c, tokens, 1)
+    pending = c.get(path + "/posts").json()[0]
     assert pending["disputed"] and "answer" not in pending["details"]["card"]
-    switch(c,tokens,1)
-    assert not c.get(bank).json()
-    assert c.delete(path+"/members/me").status_code==200
-    assert len(c.get(root+"/my-circle-posts").json())==2
-    assert c.delete(root+"/posts/"+public).status_code==200
 
 
 def test_contribution_is_a_saved_owned_snapshot(catalog, monkeypatch):
@@ -187,7 +150,7 @@ def test_contribution_is_a_saved_owned_snapshot(catalog, monkeypatch):
     for db in app.dependency_overrides[database]():
         assert process_one(db.get_bind(), DemoProvider())
     item = c.get(job+"/study").json()[0]
-    card = dict(courseId=None, circleId=path.split("/")[-1], category="题库分享",
+    card = dict( circleId=path.split("/")[-1], category="题库分享",
                 stem=item["question"], answer=item["text"], jobId=item["jobId"], itemId=item["id"])
     assert share(c, {}, **card).status_code == 404
     assert c.put(job+"/items/"+item["id"], json={"saved": True}).status_code == 200
@@ -200,5 +163,5 @@ def test_contribution_is_a_saved_owned_snapshot(catalog, monkeypatch):
     assert share(c, {}, **card).status_code == 404
     role("demo-b")
     snapshot = c.get(root+"/reviews").json()[0]["details"]["card"]
-    assert set(snapshot) == {"stem", "answer", "origin", "publicCourseId"}
-    assert snapshot["origin"] == "演示样例" and not snapshot["publicCourseId"]
+    assert set(snapshot) == {"stem", "answer", "origin"}
+    assert snapshot["origin"] == "演示样例"

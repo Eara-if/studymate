@@ -4,20 +4,19 @@ import Icon from '../../Icon.vue'
 import { api, explain } from '../../api'
 import ShareFiles from './ShareFiles.vue'
 import CircleDirectory from './CircleDirectory.vue'
-import ReferenceBank from './ReferenceBank.vue'
 import { categories, type Circle } from './circles'
 
 interface Post {
   id:string; parentId:string|null; status:'submitted'|'published'|'rejected'|'withdrawn'
   text:string; own:boolean; nickname:string
-  title:string|null; courseId:string|null; course:string|null; reason:string|null
+  title:string|null; reason:string|null
   files:{id:string;path:string;size:number}[]
   reports:string[];disputed:boolean
   circleId?:string; details?:{category:string;tags:string[];allowImport?:boolean;allowAI?:boolean;
-    card?:{origin:string;stem:string;answer:string;publicCourseId?:string}}
+    card?:{origin:string;stem:string;answer:string}}
 }
 interface Settings { nickname:string; share:boolean; comment:boolean; ranking:boolean }
-interface Dashboard extends Settings { enabled:boolean; posts:Post[]; points:number; canReview:boolean }
+interface Dashboard extends Settings { enabled:boolean;  points:number; canReview:boolean }
 interface Course { courseId:string; title:string; personal:boolean; selected:boolean }
 const defaults = () => ({nickname:'',share:false,comment:false,ranking:false})
 const settings = ref<Settings>(defaults())
@@ -47,39 +46,31 @@ async function importFile(file:string) {
 }
 const queue = ref<Post[]>([])
 const reasons = ref<Record<string,string>>({})
-const filter = ref('')
 const reviewing = ref(false)
-const legacy=ref(false)
-const bank=ref(false)
 const mine=ref<{id:string;title:string;reason:string;status:Post['status']}[]>([])
 const circle=ref<Circle>()
 const composing=ref(false)
 const category=ref('')
 const query=ref('')
 const circleRows=ref<Post[]>([])
-const rows=computed(()=>circle.value?circleRows.value:data.value?.posts || [])
-function choose(group?:Circle,old=false,review=false,questions=false) {
+function choose(group?:Circle,review=false) {
   if (busy.value) return
   circle.value=group
-  bank.value=questions
-  legacy.value=old
   reviewing.value=review
   composing.value=false
-  filter.value=query.value=category.value=''
+  query.value=category.value=''
   circleRows.value=[]
   queue.value=[]
   replies.value={}
   update()
 }
-const revision = ref(0)
 const replies = ref<Record<string,string>>({})
 const ids = new Map<string,string>()
 const busy = ref(false)
 const error = ref('')
 const notice = ref('')
 const confirming = ref(false)
-const posts = computed(() => reviewing.value ? queue.value : rows.value.filter(p =>
-  !p.parentId && (!filter.value || (filter.value==='mine' ? p.own : p.courseId===filter.value))) ?? [])
+const posts = computed(() => reviewing.value ? queue.value : circleRows.value.filter(p => !p.parentId))
 const names = {submitted:'等待审核',published:'已公开',rejected:'审核未通过',withdrawn:'已撤回'}
 async function refresh() {
   const d = await api<Dashboard>('/community')
@@ -128,15 +119,8 @@ async function save() {
   if (circle.value) composing.value=!!data.value?.share && (composing.value || nextAction.value==='publish')
 }
 async function share(form:FormData) {
-  if(circle.value){
-    filter.value=query.value=category.value=''
-    if(await update('/resources','POST',form,'已提交。带附件或题卡的内容需审核后展示。')) composing.value=false
-    return
-  }
-  if (await update('/resources','POST',form,'已提交审核，可在「我的分享」中查看进度。')) {
-    revision.value++
-    filter.value = 'mine'
-  }
+  query.value=category.value=''
+  if(await update('/resources','POST',form,'已提交。带附件或题卡的内容需审核后展示。')) composing.value=false
 }
 function decide(post:Post,decision:string) {
   const reason = reasons.value[post.id]?.trim() || ''
@@ -158,7 +142,7 @@ async function submit(parentId:string) {
   }
 }
 function confirmRemoval(id:string) {
-  if(confirm('确认撤回？该帖对应的题卡也会移出公共题库。')) update('/posts/'+id,'DELETE',undefined,'已撤回。')
+  if(confirm('确认撤回这条帖子？')) update('/posts/'+id,'DELETE',undefined,'已撤回。')
 }
 function act(post:Post) {
   if(!post.own&&post.details?.card) {
@@ -172,9 +156,8 @@ function act(post:Post) {
 async function leave(keep:boolean) {
   if (await update('?keep='+keep,'DELETE',undefined,'已退出，全部授权已关闭。')) {
     preferences.value?.close()
-    bank.value=legacy.value=reviewing.value=false
+    reviewing.value=false
     confirming.value = false
-    filter.value = ''
     replies.value = {}
     ids.clear()
   }
@@ -192,35 +175,22 @@ async function leave(keep:boolean) {
     <p v-if="busy||notice" role="status">{{ busy ? '正在同步…' : notice }}</p>
     <template v-if="data">
       <nav aria-label="社群视图">
-        <button :disabled="busy" :class="!legacy&&!reviewing&&!bank?'button-primary':'button-secondary'" @click="choose()">学习圈</button>
-        <button :disabled="busy" :class="bank?'button-primary':'button-secondary'" @click="choose(undefined,false,false,true)">公共题库</button>
-        <button :disabled="busy" :class="legacy?'button-primary':'button-secondary'" @click="choose(undefined,true)">课程共享</button>
-        <button v-if="data.canReview" :disabled="busy" :class="reviewing&&!circle?'button-primary':'button-secondary'" @click="choose(undefined,false,true)"><Icon name="review"/> 审核中心{{ circle?'':' · '+queue.length }}</button>
+        <button :disabled="busy" :class="!reviewing?'button-primary':'button-secondary'" @click="choose()">学习圈</button>
+        <button v-if="data.canReview" :disabled="busy" :class="reviewing&&!circle?'button-primary':'button-secondary'" @click="choose(undefined,true)"><Icon name="review"/> 审核中心{{ circle?'':' · '+queue.length }}</button>
       </nav>
       <section v-if="!data.enabled&&!reviewing" class="welcome surface">
-        <template v-if="bank">
-          <h2><Icon name="book"/> 公共参考题库</h2>
-          <p>查找已选预置课的题目，先作答，再查看经两位审核员核对的参考答案。自测不计入成绩。</p>
-        </template>
-        <template v-else-if="legacy">
-          <h2><Icon name="folder"/> 课程共享</h2>
-          <p>查看同一预置课的共享笔记，下载资料或提交自己的 PDF 和 PPTX。</p>
-        </template>
-        <template v-else>
           <h2><Icon name="people"/> 找到一起学习的人</h2>
           <p>按专业或课程搜索学习圈，加入后就能查看讨论和资料。也可以自己建圈，邀请同学一起交流。</p>
-        </template>
         <small>社群尚未开启。设置公开昵称后即可继续，发帖和评论权限可稍后开启。</small>
         <div class="start-actions">
-          <button class="button-primary" :disabled="busy" @click="openSettings()">{{ bank?'查看题库':legacy?'浏览共享笔记':'浏览学习圈' }}<Icon name="go"/></button>
-          <button v-if="!bank&&!legacy" class="button-secondary" :disabled="busy" @click="openSettings('create')"><Icon name="plus"/>创建圈子</button>
+          <button class="button-primary" :disabled="busy" @click="openSettings()">浏览学习圈<Icon name="go"/></button>
+          <button class="button-secondary" :disabled="busy" @click="openSettings('create')"><Icon name="plus"/>创建圈子</button>
         </div>
       </section>
-      <ReferenceBank v-if="data.enabled&&bank" @updated="update()"/>
-      <CircleDirectory v-if="data.enabled&&!bank&&!legacy&&(!reviewing||circle)" ref="directory" :current="circle" :syncing="busy" @selected="choose"/>
+      <CircleDirectory v-if="data.enabled&&(!reviewing||circle)" ref="directory" :current="circle" :syncing="busy" @selected="choose"/>
       <nav v-if="circle">
         <button v-if="!reviewing" class="button-primary" :disabled="busy" @click="data.share ? composing=!composing : openSettings('publish')"><Icon name="plus"/>{{ composing?'取消发帖':'发帖子' }}</button>
-        <button v-if="circle.owner" :disabled="busy" class="button-secondary" @click="choose(circle,false,!reviewing)">{{ reviewing?'返回帖子':'圈内审核 · '+queue.length }}</button>
+        <button v-if="circle.owner" :disabled="busy" class="button-secondary" @click="choose(circle,!reviewing)">{{ reviewing?'返回帖子':'圈内审核 · '+queue.length }}</button>
       </nav>
       <dialog ref="preferences" aria-labelledby="settings-title" @cancel="busy && $event.preventDefault()">
         <div class="dialog-head">
@@ -249,17 +219,16 @@ async function leave(keep:boolean) {
           <button class="text-action" @click="confirming=false">取消</button>
         </fieldset>
       </dialog>
-      <button v-if="data.enabled&&legacy&&!data.share" class="text-action" :disabled="busy" @click="openSettings('publish')">开启分享权限</button>
-      <details v-if="!bank&&!reviewing&&!circle&&mine.length" class="surface">
+      <details v-if="!reviewing&&!circle&&mine.length" class="surface">
         <summary>管理我的圈内发布 · {{ mine.length }}</summary>
         <p v-for="m in mine" :key="m.id">{{ m.title }} · {{ names[m.status] }} {{ m.reason }}
           <button class="text-action" :disabled="busy" @click="confirmRemoval(m.id)">撤回</button>
         </p>
       </details>
-      <ShareFiles v-if="data.enabled && data.share && (legacy||composing)" :circle="circle" :key="revision" :courses="courses" :busy="busy" @submit="share"/>
-      <template v-if="(data.enabled && (legacy || circle)) || reviewing">
+      <ShareFiles v-if="data.enabled && data.share && circle && composing" :circle="circle" :courses="courses" :busy="busy" @submit="share"/>
+      <template v-if="(data.enabled && circle) || reviewing">
         <section>
-          <h2><Icon name="book"/> {{ reviewing?'待审核与举报':circle?'圈内帖子':'共享笔记' }}</h2>
+          <h2><Icon name="book"/> {{ reviewing?'待审核与举报':'圈内帖子' }}</h2>
           <form v-if="circle&&!reviewing" @submit.prevent="update()">
             <input v-model="query" type="search" maxlength="80" aria-label="圈内搜索" placeholder="搜标题、正文或标签"/>
             <select aria-label="筛选分类" v-model="category" @change="update()">
@@ -267,15 +236,10 @@ async function leave(keep:boolean) {
             </select>
             <button class="button-secondary" :disabled="busy">搜索帖子</button>
           </form>
-          <select v-if="legacy" v-model="filter" aria-label="筛选共享笔记">
-            <option value="">全部可见</option>
-            <option value="mine">我的分享</option>
-            <option v-for="c in courses.filter(c=>c.selected && !c.personal)" :key="c.courseId" :value="c.courseId">{{ c.title }}</option>
-          </select>
           <button class="text-action" :disabled="busy" @click="update()">刷新列表</button>
           <p v-if="!posts.length">{{ reviewing?'暂时没有待处理内容。':'这里还没有笔记。' }}</p>
           <article v-for="post in posts" :key="post.id">
-            <small>{{ post.details?.category || post.course || (post.circleId?'圈内评论':'全站社群') }} · {{ post.nickname }} · {{ reviewing && post.status==='published'?'收到举报':names[post.status] }}</small>
+            <small>{{ post.details?.category || (post.circleId?'圈内评论':'全站社群') }} · {{ post.nickname }} · {{ reviewing && post.status==='published'?'收到举报':names[post.status] }}</small>
             <h3>{{ post.title || (post.parentId?'评论':'文字笔记') }}</h3>
             <button v-for="t in post.details?.tags" :key="t" class="text-action" :disabled="reviewing||busy" @click="query=t;category='';update()">#{{ t }}</button>
             <p v-if="post.text">{{ post.text }}</p>
@@ -318,7 +282,7 @@ async function leave(keep:boolean) {
             </template>
             <button v-else-if="post.status!=='withdrawn'" class="text-action" :disabled="busy" @click="act(post)">{{ post.own ? '撤回分享' : post.details?.card?'纠错或举报':'举报并隐藏' }}</button>
             <template v-if="!reviewing && post.status==='published'">
-              <div v-for="reply in rows.filter(p=>p.parentId===post.id)" :key="reply.id" class="reply">
+              <div v-for="reply in circleRows.filter(p=>p.parentId===post.id)" :key="reply.id" class="reply">
                 {{ reply.nickname }} · {{ reply.text }}
                 <button class="text-action" :disabled="busy" @click="act(reply)">{{ reply.own ? '删除评论' : '举报并隐藏' }}</button>
               </div>
@@ -331,7 +295,6 @@ async function leave(keep:boolean) {
           </article>
         </section>
       </template>
-      <ReferenceBank v-if="reviewing&&!circle&&data.canReview" review @updated="update()"/>
     </template>
   </div>
 </template>

@@ -8,7 +8,7 @@ import type { Card } from '../ai/types'
 interface Course { courseId:string; title:string; personal:boolean; selected:boolean }
 interface Version { materialVersionId:string; name:string; revision:number }
 interface Selection { path:string; file?:File; version?:Version }
-const props = defineProps<{ courses:Course[]; busy:boolean; circle?:Circle }>()
+const props = defineProps<{ courses:Course[]; busy:boolean; circle:Circle }>()
 const category=ref('问题求助')
 const labels=ref('')
 const allowImport=ref(false)
@@ -18,8 +18,7 @@ const answer=ref('')
 const personalBank=ref('')
 const candidates=ref<Card[]>([])
 const chosen=ref<Card>()
-const publicCourseId=ref('')
-const cardMode=computed(()=>!!props.circle && category.value==='题库分享')
+const cardMode=computed(()=>category.value==='题库分享')
 const withCard=computed(()=>cardMode.value && !!stem.value.trim())
 watch(personalBank, async id=>{
   candidates.value=[]
@@ -33,13 +32,10 @@ function useCard(c?:Card) {
   chosen.value=c
   stem.value=c?.stem||c?.question||''
   answer.value=c?.text||(Array.isArray(c?.answerOrPoints)?c.answerOrPoints.join('\n'):'')
-  publicCourseId.value=''
 }
 watch(category,()=>{useCard();personalBank.value=''})
 const emit = defineEmits<{ submit:[form:FormData] }>()
-const targets = computed(()=>props.courses.filter(c=>!c.personal && c.selected))
 const personal = computed(()=>props.courses.filter(c=>c.personal))
-const course = ref(targets.value[0]?.courseId || '')
 const source = ref('')
 const versions = ref<Version[]>([])
 const picked = ref<Selection[]>([])
@@ -51,7 +47,7 @@ const licensed = ref(false)
 const files = ref<HTMLInputElement>()
 const folder = ref<HTMLInputElement>()
 let submissionId = crypto.randomUUID()
-watch([course,picked,title,description,category,labels,allowImport,allowAI,stem,answer,publicCourseId,chosen],()=>{
+watch([picked,title,description,category,labels,allowImport,allowAI,stem,answer,chosen],()=>{
   licensed.value = false
   submissionId = crypto.randomUUID()
 })
@@ -93,12 +89,12 @@ function send() {
   const local = picked.value.filter(i=>i.file)
   const form = new FormData()
   form.set('manifest',JSON.stringify({
-    submissionId,...(props.circle?{circleId:props.circle.id,category:category.value,tags:tags(labels.value)}:{courseId:course.value}),
+    submissionId,circleId:props.circle.id,category:category.value,tags:tags(labels.value),
     title:title.value,description:description.value,
-    ...(withCard.value?{stem:stem.value,answer:answer.value,publicCourseId:publicCourseId.value||null,
+    ...(withCard.value?{stem:stem.value,answer:answer.value,
       jobId:chosen.value?.jobId,itemId:chosen.value?.id}:{}),
-    allowImport:!!props.circle && !!picked.value.length && allowImport.value,
-    allowAI:!!props.circle && !!picked.value.length && allowImport.value && allowAI.value,
+    allowImport:!!picked.value.length && allowImport.value,
+    allowAI:!!picked.value.length && allowImport.value && allowAI.value,
     licensed:licensed.value,paths:local.map(i=>i.path),
     versions:picked.value.flatMap(i=>i.version?[i.version.materialVersionId]:[])
   }))
@@ -108,11 +104,9 @@ function send() {
 </script>
 <template>
   <section>
-    <h2><Icon name="upload"/> {{ circle?'发布到「'+circle.name+'」':'分享笔记' }}</h2>
-    <p v-if="!circle&&!targets.length">请先加入预置课，或返回「学习圈」直接发帖。</p>
-    <form v-else @submit.prevent="send">
+    <h2><Icon name="upload"/> 发布到「{{ circle.name }}」</h2>
+    <form @submit.prevent="send">
       <fieldset :disabled="busy">
-        <template v-if="circle">
           <label>帖子分类<select v-model="category"><option v-for="c in categories" :key="c">{{ c }}</option></select></label>
           <label>帖子标题<input v-model.trim="title" required maxlength="100"/></label>
           <textarea v-model="description" aria-label="帖子正文" :required="!picked.length&&!withCard" placeholder="写下你的疑问、经验或资料说明…" rows="4" maxlength="600"/>
@@ -130,17 +124,8 @@ function send() {
             <textarea aria-label="参考答案" :readonly="!!chosen" v-model="answer" :required="withCard" maxlength="5000" placeholder="参考答案和解析"/>
             <template v-if="withCard">
               <small>请核对上方题干和答案是否包含隐私。发布后生成独立副本，删除原题或取消 AI 授权不会自动撤回，需单独撤回帖子。</small>
-              <select v-model="publicCourseId" aria-label="题卡公开范围" v-if="!chosen?.demo">
-                <option value="">仅限圈内分享</option>
-                <option v-for="t in targets" :value="t.courseId" :key="t.courseId">同时投稿至公共题库 · {{ t.title }}</option>
-              </select>
-              <small v-if="publicCourseId">同时授权公开题干和答案。两位平台审核员核对通过后该预置课社群用户可见，不包含圈内正文和附件。</small>
             </template>
           </template>
-        </template>
-        <label v-else>分享至
-          <select v-model="course" required><option v-for="c in targets" :key="c.courseId" :value="c.courseId">{{ c.title }}</option></select>
-        </label>
         <div class="picker">
           <input ref="files" hidden type="file" accept=".pdf,.pptx" multiple @change="choose"/>
           <input ref="folder" hidden type="file" webkitdirectory multiple @change="choose"/>
@@ -167,16 +152,12 @@ function send() {
             <span>{{ item.path }} · {{ item.version?'第 '+item.version.revision+' 版':Math.ceil(item.file!.size/1024)+' KB' }}</span>
             <button type="button" class="text-action" @click="picked=picked.filter(i=>i!==item); error=''">移除</button>
           </div>
-          <label v-if="!circle">资料标题<input v-model="title" required maxlength="100"/></label>
-          <textarea v-if="!circle" v-model="description" aria-label="资料说明" placeholder="可选说明，例如适用章节和复习建议" rows="2" maxlength="600"></textarea>
-          <small>文件和相对路径将提交审核。通过后{{ circle?'圈内成员':'已加入该公共课程且开启社群的用户' }}可下载。删除私人原件不会影响副本，已下载文件无法追回。</small>
-          <label v-if="circle"><input type="checkbox" v-model="allowImport"/> 允许成员导入个人课程并保留副本，撤回后仍可使用</label>
-          <label v-if="circle&&allowImport"><input type="checkbox" v-model="allowAI"/> 允许成员另行同意后发送资料片段给 AI</label>
+          <small>文件和相对路径将提交审核。通过后圈内成员可下载。删除私人原件不会影响副本，已下载文件无法追回。</small>
+          <label><input type="checkbox" v-model="allowImport"/> 允许成员导入个人课程并保留副本，撤回后仍可使用</label>
+          <label v-if="allowImport"><input type="checkbox" v-model="allowAI"/> 允许成员另行同意后发送资料片段给 AI</label>
         </template>
-        <template v-if="picked.length || circle">
-          <label><input v-model="licensed" type="checkbox" required/> 我有权分享这些内容，同意向{{ circle?'圈内成员':'同课社群成员' }}公开。</label>
+          <label><input v-model="licensed" type="checkbox" required/> 我有权分享这些内容，同意向圈内成员公开。</label>
           <button class="button-primary" :disabled="!licensed || !title.trim() || (withCard&&!answer.trim())">{{ picked.length||withCard?'提交审核':'发布帖子' }}</button>
-        </template>
       </fieldset>
     </form>
   </section>
