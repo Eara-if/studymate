@@ -19,7 +19,46 @@ const answer = computed(()=>{
   if (typeof value==='boolean') return value?'正确':'错误'
   return Array.isArray(value)?value.join('\n'):value || props.card.text
 })
-const visible = ref(!props.practice)
+const submitted = ref(false)
+const visible = computed(() => submitted.value || (!props.card.type && !props.practice))
+const selected = ref<string[]>([])
+const blanks = ref<string[]>([])
+const blankCount = computed(() => Array.isArray(props.card.answerOrPoints) ? props.card.answerOrPoints.length : 1)
+const choice = ref<string | boolean | null>(null)
+const correct = ref<boolean | null>(null)
+const canSubmit = computed(() => {
+  switch (props.card.type) {
+    case 'single': case 'trueFalse': return choice.value !== null
+    case 'multiple': return selected.value.length > 0
+    case 'fill': return Array.from({length: blankCount.value}, (_, i) => blanks.value[i]?.trim()).every(Boolean)
+    default: return !!attempt.value.trim()
+  }
+})
+async function submit() {
+  if (!canSubmit.value || busy.value || submitted.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    const c = props.card
+    if (c.type) {
+      const response = c.type === 'multiple' ? selected.value : c.type === 'fill' ? blanks.value :
+        c.type === 'short' ? attempt.value : choice.value
+      const result = await api<{correct:boolean | null}>(`/ai/jobs/${c.jobId}/items/${c.id}/check`, 'POST', {answer:response})
+      correct.value = result.correct
+    }
+    submitted.value = true
+  } catch (e) { error.value = explain(e) }
+  finally { busy.value = false }
+}
+function retry() {
+  submitted.value = false
+  choice.value = null
+  selected.value = []
+  blanks.value = []
+  attempt.value = ''
+  correct.value = null
+  page.value = current.value = ''
+}
 const attempt = ref('')
 const busy = ref(false)
 const error = ref('')
@@ -58,13 +97,34 @@ async function mark(body: {saved?:boolean; feedback?:string}) {
   <article class="surface">
     <small>{{ card.demo?'本地演示 · 示例内容':'AI 生成 · 待核对' }}{{ card.feedback==='incorrect'?' · 已标记有误，已移出练习':'' }}</small>
     <h3><span v-if="card.type && questionTypes[card.type]">【{{ questionTypes[card.type] }}】</span>{{ card.stem || card.question || '资料解读' }}</h3>
-    <ol v-if="card.options?.length" type="A"><li v-for="choice in card.options" :key="choice">{{ choice }}</li></ol>
-    <template v-if="practice">
-      <textarea v-model="attempt" aria-label="我的答案" placeholder="先试着回答，草稿仅在当前页面显示" rows="2" maxlength="2000"/>
-      <button class="button-secondary" @click="visible=!visible">{{ visible?'收起答案':'查看参考答案' }}</button>
-    </template>
+    <form v-if="card.type || practice" @submit.prevent="submit">
+      <fieldset :disabled="submitted || busy">
+        <legend>我的答案</legend>
+        <template v-if="card.type==='single' || card.type==='multiple'">
+          <label v-for="(option,i) in card.options" :key="option">
+            <input v-if="card.type==='multiple'" type="checkbox" :value="option" v-model="selected">
+            <input v-else type="radio" name="answer" :value="option" v-model="choice">
+            {{ String.fromCharCode(65+i) }}. {{ option }}
+          </label>
+        </template>
+        <template v-else-if="card.type==='trueFalse'">
+          <label v-for="value in [true,false]" :key="String(value)">
+            <input type="radio" name="answer" :value="value" v-model="choice">{{ value?'正确':'错误' }}
+          </label>
+        </template>
+        <template v-else-if="card.type==='fill'">
+          <label v-for="i in blankCount" :key="i">第 {{ i }} 空<input type="text" maxlength="1000" v-model="blanks[i-1]"></label>
+        </template>
+        <textarea v-else v-model="attempt" aria-label="我的答案" rows="2" maxlength="2000"/>
+      </fieldset>
+      <button v-if="!submitted" type="submit" class="button-primary" :disabled="busy || !canSubmit">提交答案</button>
+      <template v-else>
+        <p role="status">{{ correct===null?'已提交，请对照参考答案自评。':correct?'回答正确':'回答错误' }}</p>
+        <button type="button" class="button-secondary" @click="retry">再做一次</button>
+      </template>
+    </form>
     <template v-if="visible">
-      <p class="answer">{{ answer }}</p>
+      <p class="answer"><strong v-if="submitted">参考答案：</strong>{{ answer }}</p>
       <div class="actions">
         <button class="text-action" v-for="s in citations" :key="s.materialVersionId+':'+s.location" :disabled="busy" :aria-expanded="current===s.materialVersionId+s.location" @click="showSource(s.materialVersionId,s.location)">
           <Icon name="book" :size="16"/>{{ material(s.materialVersionId)?.name || '资料' }} · 第 {{ s.location.split(':')[1] }} {{ s.location.startsWith('slide:')?'张':'页' }}
@@ -89,6 +149,8 @@ h3 { margin:1rem 0; }
 .actions { display:flex; gap:.35rem; flex-wrap:wrap; align-items:center; margin-block:.55rem; font-size:.9rem; }
 .actions button { font-weight:550; color:var(--color-muted); overflow-wrap:anywhere; min-width:0; }
 .actions button:hover,.actions button[aria-pressed=true] { background:var(--color-accent-wash); color:var(--color-accent); }
+fieldset { display:grid; gap:.5rem; border:0; padding:0; margin:0 0 .75rem; }
+fieldset label { display:flex; align-items:center; gap:.6rem; padding:.45rem; }
 textarea { width:100%; margin-bottom:.6rem; }
 .answer,.excerpt { white-space:pre-wrap; line-height:1.85; }
 .excerpt { background:#f3f7fd; padding:1rem; max-height:18rem; overflow:auto; border-left:3px solid var(--color-accent); }
