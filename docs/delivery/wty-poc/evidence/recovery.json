@@ -1,0 +1,973 @@
+{
+  "started": "2026-12-25T15:11:24.457212+08:00",
+  "python": "3.10.11",
+  "sqlite": "3.40.1",
+  "commit": "27b83ee0f0d741bd8a2ae37af7fcf4f59f76d56a",
+  "R01": {
+    "before": {
+      "rows": {
+        "attempts": 0,
+        "grades": 0,
+        "receipts": 0,
+        "mistakes": 0,
+        "review_tasks": 0,
+        "learning_events": 0,
+        "plan_versions": 0,
+        "open": 0
+      },
+      "reviews": [],
+      "receipt": null,
+      "answer": null,
+      "grades": []
+    },
+    "discardedBodyStatus": 200,
+    "committed": {
+      "rows": {
+        "attempts": 1,
+        "grades": 1,
+        "receipts": 1,
+        "mistakes": 1,
+        "review_tasks": 1,
+        "learning_events": 1,
+        "plan_versions": 0,
+        "open": 1
+      },
+      "reviews": [
+        {
+          "id": "a49e66f9785a4eb29ff1297aea3c0d1e",
+          "topic": "sample-topic",
+          "status": "open",
+          "streak": 0,
+          "original": "2026-12-26",
+          "due": "2026-12-26"
+        }
+      ],
+      "receipt": {
+        "submissionId": "p04-s1",
+        "attemptId": "068e37e051024950a174a52aa0628a3a",
+        "questionVersionId": "sample-v1",
+        "category": "verified",
+        "score": 0.0,
+        "maximum": 1,
+        "redoOf": null,
+        "reviewTaskId": "a49e66f9785a4eb29ff1297aea3c0d1e"
+      },
+      "answer": "C",
+      "grades": [
+        {
+          "revision": 1,
+          "score": 0
+        }
+      ]
+    },
+    "retry": {
+      "submissionId": "p04-s1",
+      "attemptId": "068e37e051024950a174a52aa0628a3a",
+      "questionVersionId": "sample-v1",
+      "category": "verified",
+      "score": 0.0,
+      "maximum": 1,
+      "redoOf": null,
+      "reviewTaskId": "a49e66f9785a4eb29ff1297aea3c0d1e"
+    },
+    "after": {
+      "rows": {
+        "attempts": 1,
+        "grades": 1,
+        "receipts": 1,
+        "mistakes": 1,
+        "review_tasks": 1,
+        "learning_events": 1,
+        "plan_versions": 0,
+        "open": 1
+      },
+      "reviews": [
+        {
+          "id": "a49e66f9785a4eb29ff1297aea3c0d1e",
+          "topic": "sample-topic",
+          "status": "open",
+          "streak": 0,
+          "original": "2026-12-26",
+          "due": "2026-12-26"
+        }
+      ],
+      "receipt": {
+        "submissionId": "p04-s1",
+        "attemptId": "068e37e051024950a174a52aa0628a3a",
+        "questionVersionId": "sample-v1",
+        "category": "verified",
+        "score": 0.0,
+        "maximum": 1,
+        "redoOf": null,
+        "reviewTaskId": "a49e66f9785a4eb29ff1297aea3c0d1e"
+      },
+      "answer": "C",
+      "grades": [
+        {
+          "revision": 1,
+          "score": 0
+        }
+      ]
+    }
+  },
+  "R02": {
+    "before": {
+      "rows": {
+        "attempts": 1,
+        "grades": 1,
+        "receipts": 1,
+        "mistakes": 1,
+        "review_tasks": 1,
+        "learning_events": 1,
+        "plan_versions": 0,
+        "open": 1
+      },
+      "reviews": [
+        {
+          "id": "a49e66f9785a4eb29ff1297aea3c0d1e",
+          "topic": "sample-topic",
+          "status": "open",
+          "streak": 0,
+          "original": "2026-12-26",
+          "due": "2026-12-26"
+        }
+      ],
+      "receipt": {
+        "submissionId": "p04-s1",
+        "attemptId": "068e37e051024950a174a52aa0628a3a",
+        "questionVersionId": "sample-v1",
+        "category": "verified",
+        "score": 0.0,
+        "maximum": 1,
+        "redoOf": null,
+        "reviewTaskId": "a49e66f9785a4eb29ff1297aea3c0d1e"
+      },
+      "answer": "C",
+      "grades": [
+        {
+          "revision": 1,
+          "score": 0
+        }
+      ]
+    },
+    "attempted": "A",
+    "http": 409,
+    "rejected": {
+      "detail": "Submission ID already used"
+    },
+    "after": {
+      "rows": {
+        "attempts": 1,
+        "grades": 1,
+        "receipts": 1,
+        "mistakes": 1,
+        "review_tasks": 1,
+        "learning_events": 1,
+        "plan_versions": 0,
+        "open": 1
+      },
+      "reviews": [
+        {
+          "id": "a49e66f9785a4eb29ff1297aea3c0d1e",
+          "topic": "sample-topic",
+          "status": "open",
+          "streak": 0,
+          "original": "2026-12-26",
+          "due": "2026-12-26"
+        }
+      ],
+      "receipt": {
+        "submissionId": "p04-s1",
+        "attemptId": "068e37e051024950a174a52aa0628a3a",
+        "questionVersionId": "sample-v1",
+        "category": "verified",
+        "score": 0.0,
+        "maximum": 1,
+        "redoOf": null,
+        "reviewTaskId": "a49e66f9785a4eb29ff1297aea3c0d1e"
+      },
+      "answer": "C",
+      "grades": [
+        {
+          "revision": 1,
+          "score": 0
+        }
+      ]
+    }
+  },
+  "R04": {
+    "draftRevision": [
+      1,
+      2
+    ],
+    "confirmations": [
+      {
+        "key": "old-match",
+        "ifMatch": 1,
+        "expectedVersion": null,
+        "http": 412,
+        "versions": [],
+        "returned": null,
+        "replay": null,
+        "error": "E_DRAFT_REVISION_STALE"
+      },
+      {
+        "key": "first",
+        "ifMatch": 2,
+        "expectedVersion": null,
+        "http": 201,
+        "versions": [
+          1
+        ],
+        "returned": 1,
+        "replay": false,
+        "error": null
+      },
+      {
+        "key": "second",
+        "ifMatch": 1,
+        "expectedVersion": 1,
+        "http": 201,
+        "versions": [
+          1,
+          2
+        ],
+        "returned": 2,
+        "replay": false,
+        "error": null
+      },
+      {
+        "key": "old-base",
+        "ifMatch": 1,
+        "expectedVersion": 1,
+        "http": 409,
+        "versions": [
+          1,
+          2
+        ],
+        "returned": null,
+        "replay": null,
+        "error": "E_PLAN_VERSION_CONFLICT"
+      },
+      {
+        "key": "first",
+        "ifMatch": 2,
+        "expectedVersion": null,
+        "http": 201,
+        "versions": [
+          1,
+          2
+        ],
+        "returned": 1,
+        "replay": true,
+        "error": null
+      },
+      {
+        "key": "repeat",
+        "ifMatch": 1,
+        "expectedVersion": 2,
+        "http": 409,
+        "versions": [
+          1,
+          2
+        ],
+        "returned": null,
+        "replay": null,
+        "error": "E_DRAFT_NOT_DRAFT"
+      }
+    ]
+  },
+  "R08": {
+    "before": {
+      "rows": {
+        "attempts": 1,
+        "grades": 1,
+        "receipts": 1,
+        "mistakes": 1,
+        "review_tasks": 1,
+        "learning_events": 1,
+        "plan_versions": 2,
+        "open": 1
+      },
+      "reviews": [
+        {
+          "id": "a49e66f9785a4eb29ff1297aea3c0d1e",
+          "topic": "sample-topic",
+          "status": "open",
+          "streak": 0,
+          "original": "2026-12-26",
+          "due": "2026-12-26"
+        }
+      ],
+      "receipt": {
+        "submissionId": "p04-s1",
+        "attemptId": "068e37e051024950a174a52aa0628a3a",
+        "questionVersionId": "sample-v1",
+        "category": "verified",
+        "score": 0.0,
+        "maximum": 1,
+        "redoOf": null,
+        "reviewTaskId": "a49e66f9785a4eb29ff1297aea3c0d1e"
+      },
+      "answer": "C",
+      "grades": [
+        {
+          "revision": 1,
+          "score": 0
+        }
+      ]
+    },
+    "beforePlan": 2,
+    "after": {
+      "rows": {
+        "attempts": 1,
+        "grades": 1,
+        "receipts": 1,
+        "mistakes": 1,
+        "review_tasks": 1,
+        "learning_events": 1,
+        "plan_versions": 2,
+        "open": 1
+      },
+      "reviews": [
+        {
+          "id": "a49e66f9785a4eb29ff1297aea3c0d1e",
+          "topic": "sample-topic",
+          "status": "open",
+          "streak": 0,
+          "original": "2026-12-26",
+          "due": "2026-12-26"
+        }
+      ],
+      "receipt": {
+        "submissionId": "p04-s1",
+        "attemptId": "068e37e051024950a174a52aa0628a3a",
+        "questionVersionId": "sample-v1",
+        "category": "verified",
+        "score": 0.0,
+        "maximum": 1,
+        "redoOf": null,
+        "reviewTaskId": "a49e66f9785a4eb29ff1297aea3c0d1e"
+      },
+      "answer": "C",
+      "grades": [
+        {
+          "revision": 1,
+          "score": 0
+        }
+      ]
+    },
+    "afterPlan": 2,
+    "fullPlanEqual": true,
+    "planTasks": 1,
+    "afterRetry": {
+      "rows": {
+        "attempts": 1,
+        "grades": 1,
+        "receipts": 1,
+        "mistakes": 1,
+        "review_tasks": 1,
+        "learning_events": 1,
+        "plan_versions": 2,
+        "open": 1
+      },
+      "reviews": [
+        {
+          "id": "a49e66f9785a4eb29ff1297aea3c0d1e",
+          "topic": "sample-topic",
+          "status": "open",
+          "streak": 0,
+          "original": "2026-12-26",
+          "due": "2026-12-26"
+        }
+      ],
+      "receipt": {
+        "submissionId": "p04-s1",
+        "attemptId": "068e37e051024950a174a52aa0628a3a",
+        "questionVersionId": "sample-v1",
+        "category": "verified",
+        "score": 0.0,
+        "maximum": 1,
+        "redoOf": null,
+        "reviewTaskId": "a49e66f9785a4eb29ff1297aea3c0d1e"
+      },
+      "answer": "C",
+      "grades": [
+        {
+          "revision": 1,
+          "score": 0
+        }
+      ]
+    }
+  },
+  "R05": {
+    "before": {
+      "rows": {
+        "attempts": 4,
+        "grades": 4,
+        "receipts": 4,
+        "mistakes": 4,
+        "review_tasks": 7,
+        "learning_events": 7,
+        "plan_versions": 0,
+        "open": 4
+      },
+      "report": {
+        "week": "2026-12-14",
+        "version": 1,
+        "dataRevision": 7,
+        "id": "5536ae0551cc4b7d8c6b8ab8b8f8d22a",
+        "previous": null,
+        "verified": {
+          "count": 4,
+          "earned": 0.0,
+          "possible": 4.0,
+          "correct": 0,
+          "percent": 0.0
+        },
+        "review": {
+          "completed": 3,
+          "due": 4,
+          "percent": 75.0
+        }
+      },
+      "task": {
+        "task_id": "ae9fc970d5b14be7aeeac6e31b0b45b6",
+        "topic": "导数与微分",
+        "original_due": "2026-12-19",
+        "due": "2026-12-19",
+        "status": "pending",
+        "completed_by_week_end": false
+      }
+    },
+    "after": {
+      "rows": {
+        "attempts": 4,
+        "grades": 4,
+        "receipts": 4,
+        "mistakes": 4,
+        "review_tasks": 7,
+        "learning_events": 8,
+        "plan_versions": 0,
+        "open": 4
+      },
+      "report": {
+        "week": "2026-12-14",
+        "version": 2,
+        "dataRevision": 8,
+        "id": "5b37a20fbfd74f05bc207f34ea2060ca",
+        "previous": "5536ae0551cc4b7d8c6b8ab8b8f8d22a",
+        "verified": {
+          "count": 4,
+          "earned": 0.0,
+          "possible": 4.0,
+          "correct": 0,
+          "percent": 0.0
+        },
+        "review": {
+          "completed": 3,
+          "due": 4,
+          "percent": 75.0
+        }
+      },
+      "task": {
+        "task_id": "ae9fc970d5b14be7aeeac6e31b0b45b6",
+        "topic": "导数与微分",
+        "original_due": "2026-12-19",
+        "due": "2026-12-22",
+        "status": "postponed",
+        "completed_by_week_end": false
+      }
+    },
+    "afterLateCompletion": {
+      "rows": {
+        "attempts": 4,
+        "grades": 4,
+        "receipts": 4,
+        "mistakes": 4,
+        "review_tasks": 8,
+        "learning_events": 9,
+        "plan_versions": 0,
+        "open": 4
+      },
+      "report": {
+        "week": "2026-12-14",
+        "version": 3,
+        "dataRevision": 9,
+        "id": "6074461ca9044083ae22379a00a89e17",
+        "previous": "5b37a20fbfd74f05bc207f34ea2060ca",
+        "verified": {
+          "count": 4,
+          "earned": 0.0,
+          "possible": 4.0,
+          "correct": 0,
+          "percent": 0.0
+        },
+        "review": {
+          "completed": 3,
+          "due": 4,
+          "percent": 75.0
+        }
+      },
+      "task": {
+        "task_id": "ae9fc970d5b14be7aeeac6e31b0b45b6",
+        "topic": "导数与微分",
+        "original_due": "2026-12-19",
+        "due": "2026-12-22",
+        "status": "postponed",
+        "completed_by_week_end": false
+      }
+    },
+    "nextWeek": {
+      "week": "2026-12-21",
+      "version": 1,
+      "dataRevision": 8,
+      "id": "a559a2b5d6f646a2baf9896918f3db96",
+      "previous": null,
+      "verified": {
+        "count": 0,
+        "earned": 0.0,
+        "possible": 0.0,
+        "correct": 0,
+        "percent": null
+      },
+      "review": {
+        "completed": 0,
+        "due": 3,
+        "percent": 0.0
+      }
+    },
+    "nextIds": [
+      "0af63b7e44f34ea8b9925ae877b74194",
+      "668bcf368c8d43cd873c3a6514cbce66",
+      "f850c2b2e0d941f4b360457d5600f1a7"
+    ]
+  },
+  "R06": {
+    "before": {
+      "rows": {
+        "attempts": 1,
+        "grades": 1,
+        "receipts": 1,
+        "mistakes": 1,
+        "review_tasks": 1,
+        "learning_events": 1,
+        "plan_versions": 0,
+        "open": 1
+      },
+      "report": {
+        "week": "2026-12-14",
+        "version": 1,
+        "dataRevision": 1,
+        "id": "6ec06a8859884d4bb63fc310ed8ed8a6",
+        "previous": null,
+        "verified": {
+          "count": 1,
+          "earned": 0.0,
+          "possible": 1.0,
+          "correct": 0,
+          "percent": 0.0
+        },
+        "review": {
+          "completed": 0,
+          "due": 1,
+          "percent": 0.0
+        }
+      }
+    },
+    "events": [
+      {
+        "id": 1,
+        "kind": "attemptGraded",
+        "utc": "2026-12-18T04:00:00"
+      },
+      {
+        "id": 2,
+        "kind": "attemptGraded",
+        "utc": "2026-12-17T04:00:00"
+      },
+      {
+        "id": 3,
+        "kind": "gradeRevised",
+        "utc": "2026-12-21T04:00:00"
+      }
+    ],
+    "late": {
+      "rows": {
+        "attempts": 2,
+        "grades": 2,
+        "receipts": 2,
+        "mistakes": 1,
+        "review_tasks": 1,
+        "learning_events": 2,
+        "plan_versions": 0,
+        "open": 1
+      },
+      "report": {
+        "week": "2026-12-14",
+        "version": 2,
+        "dataRevision": 2,
+        "id": "1cc4d3a359254b20ac9b771f4f5841f2",
+        "previous": "6ec06a8859884d4bb63fc310ed8ed8a6",
+        "verified": {
+          "count": 2,
+          "earned": 1.0,
+          "possible": 2.0,
+          "correct": 1,
+          "percent": 50.0
+        },
+        "review": {
+          "completed": 0,
+          "due": 1,
+          "percent": 0.0
+        }
+      }
+    },
+    "corrected": {
+      "rows": {
+        "attempts": 2,
+        "grades": 3,
+        "receipts": 2,
+        "mistakes": 0,
+        "review_tasks": 1,
+        "learning_events": 3,
+        "plan_versions": 0,
+        "open": 0
+      },
+      "report": {
+        "week": "2026-12-14",
+        "version": 3,
+        "dataRevision": 3,
+        "id": "8016ea2d84a9414baf6a50024d0b1f60",
+        "previous": "1cc4d3a359254b20ac9b771f4f5841f2",
+        "verified": {
+          "count": 2,
+          "earned": 2.0,
+          "possible": 2.0,
+          "correct": 2,
+          "percent": 100.0
+        },
+        "review": {
+          "completed": 0,
+          "due": 0,
+          "percent": null
+        }
+      },
+      "tasks": [
+        {
+          "id": "b4137b1922544cab8e29a7219a25b92d",
+          "topic": "sample-topic",
+          "status": "withdrawn",
+          "streak": 0,
+          "original": "2026-12-19",
+          "due": "2026-12-19"
+        }
+      ]
+    },
+    "gradeRevisions": [
+      {
+        "attemptId": "257bf625a44e4a7aaa33a15902b69a22",
+        "questionVersionId": "sample-v2",
+        "selfAssessment": null,
+        "redoOf": null,
+        "category": "verified",
+        "revision": 1,
+        "score": 1.0,
+        "maximum": 1
+      },
+      {
+        "attemptId": "f4cf0aae77cd4d2d8a85f2f24903e09b",
+        "questionVersionId": "sample-v1",
+        "selfAssessment": null,
+        "redoOf": null,
+        "category": "verified",
+        "revision": 2,
+        "score": 1.0,
+        "maximum": 1
+      }
+    ],
+    "historicalSnapshotsEqual": true,
+    "historicalFactsEqual": true,
+    "originalReceiptEqual": true
+  },
+  "R07": {
+    "order": [
+      8,
+      7,
+      6,
+      5,
+      4,
+      3,
+      2,
+      1
+    ],
+    "duplicateKeysRejected": [
+      1,
+      3,
+      5,
+      7,
+      2,
+      4,
+      6,
+      8
+    ],
+    "kinds": [
+      "attemptGraded",
+      "attemptGraded",
+      "attemptGraded",
+      "attemptGraded",
+      "reviewComplete",
+      "reviewComplete",
+      "reviewComplete",
+      "reviewPostpone"
+    ],
+    "confirmedPlan": {
+      "course_id": "sample-course",
+      "has_active_plan": true,
+      "plan_version_id": 1,
+      "data_revision": "8",
+      "policy_version": "policy-greedy-1",
+      "tasks": [
+        {
+          "task_id": "5acb35d58eef4e9b89b657cafa6b5b46",
+          "task_date": "2026-12-21",
+          "start": "18:00",
+          "end": "18:15",
+          "kind": "review",
+          "topic": "函数与极限",
+          "estimated_minutes": 15,
+          "reason": "到期复习，原定 2026-12-21",
+          "original_due_date": "2026-12-21"
+        },
+        {
+          "task_id": "80a75de5473c4d829c7aecdaaa938c09",
+          "task_date": "2026-12-21",
+          "start": "18:15",
+          "end": "18:30",
+          "kind": "review",
+          "topic": "sample-topic",
+          "estimated_minutes": 15,
+          "reason": "到期复习，原定 2026-12-21",
+          "original_due_date": "2026-12-21"
+        },
+        {
+          "task_id": "fdd920c0850a4b38a9fb9e5298409422",
+          "task_date": "2026-12-21",
+          "start": "18:30",
+          "end": "18:45",
+          "kind": "review",
+          "topic": "不定积分",
+          "estimated_minutes": 15,
+          "reason": "到期复习，原定 2026-12-21",
+          "original_due_date": "2026-12-21"
+        },
+        {
+          "task_id": "b90eae1e8eac4533b8bade3d3c4797a9",
+          "task_date": "2026-12-21",
+          "start": "18:45",
+          "end": "19:00",
+          "kind": "review",
+          "topic": "导数与微分",
+          "estimated_minutes": 15,
+          "reason": "到期复习，原定 2026-12-19",
+          "original_due_date": "2026-12-19"
+        },
+        {
+          "task_id": "practice-2026-12-21",
+          "task_date": "2026-12-21",
+          "start": "19:00",
+          "end": "19:36",
+          "kind": "practice",
+          "topic": "错题处理",
+          "estimated_minutes": 36,
+          "reason": "错题处理练习组：15 题初始估时约 36 分钟，每天最多一组",
+          "original_due_date": null
+        }
+      ],
+      "uncovered": []
+    },
+    "regeneratedTasksEqual": true,
+    "activeUnchanged": true,
+    "before": {
+      "rows": {
+        "attempts": 4,
+        "grades": 4,
+        "receipts": 4,
+        "mistakes": 4,
+        "review_tasks": 7,
+        "learning_events": 8,
+        "plan_versions": 1,
+        "open": 4
+      },
+      "tasks": [
+        {
+          "id": "09a628a17f1e4a2e9274154b4d92eea1",
+          "topic": "sample-topic",
+          "status": "completed",
+          "streak": 0,
+          "original": "2026-12-19",
+          "due": "2026-12-19"
+        },
+        {
+          "id": "24fcb089de714a64b400997133b9b29b",
+          "topic": "不定积分",
+          "status": "completed",
+          "streak": 0,
+          "original": "2026-12-19",
+          "due": "2026-12-19"
+        },
+        {
+          "id": "4869e6e86f6a426488df56456522336d",
+          "topic": "函数与极限",
+          "status": "completed",
+          "streak": 0,
+          "original": "2026-12-19",
+          "due": "2026-12-19"
+        },
+        {
+          "id": "5acb35d58eef4e9b89b657cafa6b5b46",
+          "topic": "函数与极限",
+          "status": "open",
+          "streak": 0,
+          "original": "2026-12-21",
+          "due": "2026-12-21"
+        },
+        {
+          "id": "80a75de5473c4d829c7aecdaaa938c09",
+          "topic": "sample-topic",
+          "status": "open",
+          "streak": 0,
+          "original": "2026-12-21",
+          "due": "2026-12-21"
+        },
+        {
+          "id": "b90eae1e8eac4533b8bade3d3c4797a9",
+          "topic": "导数与微分",
+          "status": "open",
+          "streak": 0,
+          "original": "2026-12-19",
+          "due": "2026-12-22"
+        },
+        {
+          "id": "fdd920c0850a4b38a9fb9e5298409422",
+          "topic": "不定积分",
+          "status": "open",
+          "streak": 0,
+          "original": "2026-12-21",
+          "due": "2026-12-21"
+        }
+      ],
+      "report": {
+        "week": "2026-12-14",
+        "version": 2,
+        "dataRevision": 8,
+        "id": "9fff7f99ee124c4d871764d962d8a0c3",
+        "previous": "b6a2350e7c7e4109a7d0bb631ab7836f",
+        "verified": {
+          "count": 4,
+          "earned": 0.0,
+          "possible": 4.0,
+          "correct": 0,
+          "percent": 0.0
+        },
+        "review": {
+          "completed": 3,
+          "due": 4,
+          "percent": 75.0
+        }
+      }
+    },
+    "after": {
+      "rows": {
+        "attempts": 4,
+        "grades": 4,
+        "receipts": 4,
+        "mistakes": 4,
+        "review_tasks": 7,
+        "learning_events": 8,
+        "plan_versions": 1,
+        "open": 4
+      },
+      "tasks": [
+        {
+          "id": "09a628a17f1e4a2e9274154b4d92eea1",
+          "topic": "sample-topic",
+          "status": "completed",
+          "streak": 0,
+          "original": "2026-12-19",
+          "due": "2026-12-19"
+        },
+        {
+          "id": "24fcb089de714a64b400997133b9b29b",
+          "topic": "不定积分",
+          "status": "completed",
+          "streak": 0,
+          "original": "2026-12-19",
+          "due": "2026-12-19"
+        },
+        {
+          "id": "4869e6e86f6a426488df56456522336d",
+          "topic": "函数与极限",
+          "status": "completed",
+          "streak": 0,
+          "original": "2026-12-19",
+          "due": "2026-12-19"
+        },
+        {
+          "id": "5acb35d58eef4e9b89b657cafa6b5b46",
+          "topic": "函数与极限",
+          "status": "open",
+          "streak": 0,
+          "original": "2026-12-21",
+          "due": "2026-12-21"
+        },
+        {
+          "id": "80a75de5473c4d829c7aecdaaa938c09",
+          "topic": "sample-topic",
+          "status": "open",
+          "streak": 0,
+          "original": "2026-12-21",
+          "due": "2026-12-21"
+        },
+        {
+          "id": "b90eae1e8eac4533b8bade3d3c4797a9",
+          "topic": "导数与微分",
+          "status": "open",
+          "streak": 0,
+          "original": "2026-12-19",
+          "due": "2026-12-22"
+        },
+        {
+          "id": "fdd920c0850a4b38a9fb9e5298409422",
+          "topic": "不定积分",
+          "status": "open",
+          "streak": 0,
+          "original": "2026-12-21",
+          "due": "2026-12-21"
+        }
+      ],
+      "report": {
+        "week": "2026-12-14",
+        "version": 2,
+        "dataRevision": 8,
+        "id": "9fff7f99ee124c4d871764d962d8a0c3",
+        "previous": "b6a2350e7c7e4109a7d0bb631ab7836f",
+        "verified": {
+          "count": 4,
+          "earned": 0.0,
+          "possible": 4.0,
+          "correct": 0,
+          "percent": 0.0
+        },
+        "review": {
+          "completed": 3,
+          "due": 4,
+          "percent": 75.0
+        }
+      }
+    },
+    "factsEqual": true,
+    "fullSnapshotEqual": true
+  },
+  "finished": "2026-12-25T15:11:35.689135+08:00"
+}

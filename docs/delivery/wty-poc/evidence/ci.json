@@ -1,0 +1,83 @@
+{
+  "repo": "Eara-if/studymate",
+  "checkedAt": "2026-12-25T14:59:07.318925+08:00",
+  "workflow": ".github/workflows/ci.yml",
+  "runs": [
+    {
+      "id": 51045579894,
+      "html_url": "https://github.com/Eara-if/studymate/actions/runs/51045579894",
+      "head_sha": "b0c076e105104a8b3bff1578d031b4a700fb67be",
+      "name": "CI",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "created_at": "2026-12-22T11:26:42Z",
+      "updated_at": "2026-12-22T11:27:52Z",
+      "jobs": [
+        {
+          "name": "tasks",
+          "id": 157604398944,
+          "html_url": "https://github.com/Eara-if/studymate/actions/runs/51045579894/job/157604398944",
+          "started_at": "2026-12-22T11:26:49Z",
+          "completed_at": "2026-12-22T11:26:56Z",
+          "conclusion": "success"
+        },
+        {
+          "name": "frontend",
+          "id": 157604399587,
+          "html_url": "https://github.com/Eara-if/studymate/actions/runs/51045579894/job/157604399587",
+          "started_at": "2026-12-22T11:26:50Z",
+          "completed_at": "2026-12-22T11:27:04Z",
+          "conclusion": "success"
+        },
+        {
+          "name": "backend",
+          "id": 157604399948,
+          "html_url": "https://github.com/Eara-if/studymate/actions/runs/51045579894/job/157604399948",
+          "started_at": "2026-12-22T11:26:50Z",
+          "completed_at": "2026-12-22T11:27:51Z",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 51486351023,
+      "html_url": "https://github.com/Eara-if/studymate/actions/runs/51486351023",
+      "head_sha": "27b83ee0f0d741bd8a2ae37af7fcf4f59f76d56a",
+      "name": "CI",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "created_at": "2026-12-24T01:52:46Z",
+      "updated_at": "2026-12-24T01:53:54Z",
+      "jobs": [
+        {
+          "name": "backend",
+          "id": 159111052148,
+          "html_url": "https://github.com/Eara-if/studymate/actions/runs/51486351023/job/159111052148",
+          "started_at": "2026-12-24T01:52:53Z",
+          "completed_at": "2026-12-24T01:53:54Z",
+          "conclusion": "success"
+        },
+        {
+          "name": "tasks",
+          "id": 159111052551,
+          "html_url": "https://github.com/Eara-if/studymate/actions/runs/51486351023/job/159111052551",
+          "started_at": "2026-12-24T01:53:08Z",
+          "completed_at": "2026-12-24T01:53:17Z",
+          "conclusion": "success"
+        },
+        {
+          "name": "frontend",
+          "id": 159111052561,
+          "html_url": "https://github.com/Eara-if/studymate/actions/runs/51486351023/job/159111052561",
+          "started_at": "2026-12-24T01:53:05Z",
+          "completed_at": "2026-12-24T01:53:28Z",
+          "conclusion": "success"
+        }
+      ]
+    }
+  ]
+}

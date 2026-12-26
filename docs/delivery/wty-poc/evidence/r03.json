@@ -1,0 +1,129 @@
+{
+  "case": "R03",
+  "time": "2026-12-25T15:00:51.685214+08:00",
+  "commit": "27b83ee0f0d741bd8a2ae37af7fcf4f59f76d56a",
+  "postgresql": "16.16",
+  "python": "3.10.11",
+  "environment": "loopback / disposable schema / create_all + seed / FastAPI TestClient",
+  "before": {
+    "attempts": 0,
+    "grades": 0,
+    "mistakes": 0,
+    "receipts": 0,
+    "learning_events": 0,
+    "review_tasks": 0,
+    "open": 0
+  },
+  "requests": [
+    {
+      "courseId": "sample-course",
+      "practiceId": "demo-a-practice",
+      "submissionId": "r03-a",
+      "questionVersionId": "sample-v1",
+      "answer": "B"
+    },
+    {
+      "courseId": "sample-course",
+      "practiceId": "demo-a-practice",
+      "submissionId": "r03-b",
+      "questionVersionId": "sample-v2",
+      "answer": "A"
+    },
+    {
+      "courseId": "sample-course",
+      "practiceId": "demo-a-practice",
+      "submissionId": "r03-a",
+      "questionVersionId": "sample-v1",
+      "answer": "B"
+    }
+  ],
+  "responsesInRequestOrder": [
+    {
+      "http": 200,
+      "receipt": {
+        "submissionId": "r03-a",
+        "attemptId": "71233f4f13644ec9947d6d3aa160398e",
+        "questionVersionId": "sample-v1",
+        "category": "verified",
+        "score": 0.0,
+        "maximum": 1,
+        "redoOf": null,
+        "reviewTaskId": "4345cafdc1c54c50a824cca72ace878a"
+      }
+    },
+    {
+      "http": 200,
+      "receipt": {
+        "submissionId": "r03-b",
+        "attemptId": "5e5adab4c4d940d483dd86e8569dde73",
+        "questionVersionId": "sample-v2",
+        "category": "verified",
+        "score": 0.0,
+        "maximum": 1,
+        "redoOf": null,
+        "reviewTaskId": "4345cafdc1c54c50a824cca72ace878a"
+      }
+    },
+    {
+      "http": 200,
+      "receipt": {
+        "submissionId": "r03-a",
+        "attemptId": "71233f4f13644ec9947d6d3aa160398e",
+        "questionVersionId": "sample-v1",
+        "category": "verified",
+        "score": 0.0,
+        "maximum": 1,
+        "redoOf": null,
+        "reviewTaskId": "4345cafdc1c54c50a824cca72ace878a"
+      }
+    }
+  ],
+  "after": {
+    "attempts": 2,
+    "grades": 2,
+    "mistakes": 2,
+    "receipts": 2,
+    "learning_events": 2,
+    "review_tasks": 1,
+    "open": 1
+  },
+  "links": [
+    {
+      "attempt_id": "5e5adab4c4d940d483dd86e8569dde73",
+      "review_id": "4345cafdc1c54c50a824cca72ace878a",
+      "revision": 1,
+      "score": 0
+    },
+    {
+      "attempt_id": "71233f4f13644ec9947d6d3aa160398e",
+      "review_id": "4345cafdc1c54c50a824cca72ace878a",
+      "revision": 1,
+      "score": 0
+    }
+  ],
+  "tasks": [
+    {
+      "id": "4345cafdc1c54c50a824cca72ace878a",
+      "knowledge_point": "sample-topic",
+      "status": "open",
+      "streak": 0
+    }
+  ],
+  "events": [
+    "attemptGraded",
+    "attemptGraded"
+  ],
+  "checks": {
+    "threeIndependentSessions": true,
+    "http200": true,
+    "retryEqualsFirst": true,
+    "storedReceiptsMatch": true,
+    "twoAttempts": true,
+    "oneTaskForBoth": true,
+    "twoWrongGrades": true,
+    "twoEvents": true,
+    "counts": true
+  },
+  "schemaDropped": true,
+  "passed": true
+}
