@@ -125,7 +125,7 @@ def build_schedule(
 
 
 def _place(goal, week_start, review_demands, content_items, warnings, balance):
-    capacity = goal.weekly_budget_minutes
+    capacity = goal.capacity_minutes
     buffer_minutes = _floor(capacity * BUFFER_RATIO)
     learnable = capacity - buffer_minutes
 
@@ -204,7 +204,7 @@ def _place(goal, week_start, review_demands, content_items, warnings, balance):
     for item in ordered_items:
         if scheduled + item.estimated_minutes > learnable:
             uncovered.append(
-                UncoveredTask(topic=item.topic, kind=item.kind, reason="扣除错题预留后，本周剩余预算不足")
+                UncoveredTask(topic=item.topic, kind=item.kind, reason="扣除错题预留后，本周剩余可用时间不足")
             )
             continue
         placed = False

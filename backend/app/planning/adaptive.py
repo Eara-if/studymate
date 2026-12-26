@@ -20,7 +20,7 @@ def adaptive(goal, week_start, review_demands, content_items, warnings, *, cutof
     days = _build_days(goal, week_start)
     sizes = {}
     tasks, missing = [], []
-    left = goal.weekly_budget_minutes
+    left = goal.capacity_minutes
     for i, day in enumerate(days):
         first = ceil((cutoff - 1440 * i) / STEP) * STEP
         day.free = [[max(a, first), b] for a, b in day.free if b - max(a, first) >= STEP]
@@ -85,7 +85,7 @@ def adaptive(goal, week_start, review_demands, content_items, warnings, *, cutof
                     topic=r.topic,
                     kind="review",
                     original_due_date=due,
-                    reason="剩余预算不足" if left < r.estimated_minutes else "截止前无连续复习时段",
+                    reason="剩余可用时间不足" if left < r.estimated_minutes else "截止前无连续复习时段",
                 )
             )
 
@@ -94,7 +94,7 @@ def adaptive(goal, week_start, review_demands, content_items, warnings, *, cutof
     for d in ordered():
         if (
             d.day in review_days
-            and reserved + PRACTICE_SET_MINUTES <= goal.weekly_budget_minutes // 5
+            and reserved + PRACTICE_SET_MINUTES <= goal.capacity_minutes // 5
             and left >= PRACTICE_SET_MINUTES
             and any(b - a >= PRACTICE_SET_MINUTES for a, b in d.free)
         ):
@@ -119,7 +119,7 @@ def adaptive(goal, week_start, review_demands, content_items, warnings, *, cutof
     for index, item in enumerate(sorted(content_items, key=priority)):
         minutes = duration(item)
         if minutes > left:
-            missing.append(UncoveredTask(topic=item.topic, kind=item.kind, reason="剩余预算不足"))
+            missing.append(UncoveredTask(topic=item.topic, kind=item.kind, reason="剩余可用时间不足"))
             continue
         pieces = []
         for day in ordered():
@@ -153,7 +153,7 @@ def adaptive(goal, week_start, review_demands, content_items, warnings, *, cutof
         tasks=sorted(tasks, key=lambda t: (t.task_date, t.start)),
         uncovered=missing,
         warnings=warnings,
-        capacity_minutes=goal.weekly_budget_minutes,
+        capacity_minutes=goal.capacity_minutes,
         buffer_minutes=reserved,
-        scheduled_minutes=goal.weekly_budget_minutes - left,
+        scheduled_minutes=goal.capacity_minutes - left,
     )
