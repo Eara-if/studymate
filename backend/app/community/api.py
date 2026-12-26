@@ -12,7 +12,7 @@ from ..access import CurrentUser, DB
 from ..models import (Circle, CircleMember, CommunityFile, CommunityProfile, CommunityReview, CommunityReviewer,
                       Contribution, Course, Discussion, Enrollment, FeedbackFlag, User)
 from .resources import parse_upload, snapshot
-from .questions import prepare_card, public_card, public_visible
+from .questions import prepare_card
 
 router = APIRouter(prefix="/api/community", tags=["community"])
 
@@ -79,9 +79,7 @@ def selected_courses(user):
 
 
 def can_read(db, user, item):
-    if not item or item.status != "published" or db.get(FeedbackFlag, (item.id, user)):
-        return False
-    if item.course_id and not db.scalar(selected_courses(user).where(Course.id == item.course_id)):
+    if not item or item.course_id or item.status != "published" or db.get(FeedbackFlag, (item.id, user)):
         return False
     if item.circle_id and not is_member(db, user, item.circle_id):
         return False
@@ -104,7 +102,6 @@ def manages(db, user, cid):
 
 
 def render_posts(db, rows, user, *, reviewing=False):
-    courses = dict(db.execute(select(Course.id, Course.title).where(Course.owner_id.is_(None))).all())
     files = {}
     reports = {}
     disputed = set()
@@ -120,6 +117,8 @@ def render_posts(db, rows, user, *, reviewing=False):
             files.setdefault(file.post_id, []).append({"id": file.id, "path": file.path, "size": file.size})
     def details(item):
         info = item.details
+        if info and info.get("card"):
+            info = {**info, "card": {k: v for k, v in info["card"].items() if k != "publicCourseId"}}
         if not reviewing and item.id in disputed and info and info.get("card"):
             return {**info, "card": {"origin": info["card"]["origin"]}}
         return info
@@ -129,7 +128,6 @@ def render_posts(db, rows, user, *, reviewing=False):
          "nickname": item.nickname, "text": item.text, "status": item.status,
          "title": item.title, "circleId": item.circle_id, "details": details(item),
          "reports": reports.get(item.id, []), "disputed": item.id in disputed,
-         "courseId": item.course_id, "course": courses.get(item.course_id),
          "files": files.get(item.id, []), "createdAt": item.created_at,
          "reason": item.review_reason if item.user_id == user else None}
         for item in rows
@@ -144,9 +142,8 @@ def dashboard(db: DB, user: CurrentUser):
         return {"enabled": False, "posts": [], "canReview": reviewer}
     flags = set(db.scalars(select(FeedbackFlag.post_id).where(FeedbackFlag.user_id == user)))
     rows = db.scalars(select(Discussion).where(
-        Discussion.circle_id.is_(None),
-        (Discussion.user_id == user) | ((Discussion.status == "published") &
-        (Discussion.course_id.is_(None) | Discussion.course_id.in_(selected_courses(user))))
+        Discussion.circle_id.is_(None), Discussion.course_id.is_(None),
+        (Discussion.user_id == user) | (Discussion.status == "published")
     ).order_by(Discussion.created_at.desc())).all()
     visible = {item.id for item in rows if not item.parent_id and item.status == "published"}
     posts = [
@@ -231,10 +228,8 @@ class Report(BaseModel):
 @router.post("/posts/{post_id}/report")
 def report(post_id: str, db: DB, user: CurrentUser, body: Report | None = None):
     item = db.get(Discussion, post_id, with_for_update=True)
-    nominated = public_card(item) and db.get(CommunityReviewer, user)
-    if not nominated:
-        profile_for(db, user)
-    if not item or item.user_id == user or not (nominated or can_read(db, user, item) or public_visible(db, user, item)):
+    profile_for(db, user)
+    if not item or item.user_id == user or not can_read(db, user, item):
         raise HTTPException(404, "未找到可举报的内容。")
     db.merge(FeedbackFlag(post_id=post_id, user_id=user, reason=body.reason if body else None, resolved=False))
     db.commit()
@@ -265,18 +260,15 @@ async def share(request: Request, db: DB, user: CurrentUser):
 
 def save_resource(db, user, manifest, uploads):
     cid = manifest.circleId
-    if cid and not is_member(db, user, cid):
+    if not is_member(db, user, cid):
         raise HTTPException(403, "请先加入学习圈。")
-    if not cid and not db.scalar(selected_courses(user).where(Course.id == manifest.courseId)):
-        raise HTTPException(403, "请选择已加入的公共课程。")
     files, fingerprint, size = snapshot(db, user, manifest, uploads)
     profile = profile_for(db, user, write=True)
-    if cid:
-        member = db.get(CircleMember, (cid, user), populate_existing=True, with_for_update=True)
-        if not member or member.status != "active":
-            raise HTTPException(403, "成员资格已失效。")
-        if manifest.category == "PPT分享" and not any(f.path.lower().endswith(".pptx") for f in files):
-            raise HTTPException(422, "PPT 分享须附上 PPTX。")
+    member = db.get(CircleMember, (cid, user), populate_existing=True, with_for_update=True)
+    if not member or member.status != "active":
+        raise HTTPException(403, "成员资格已失效。")
+    if manifest.category == "PPT分享" and not any(f.path.lower().endswith(".pptx") for f in files):
+        raise HTTPException(422, "PPT 分享须附上 PPTX。")
     if not profile.share:
         raise HTTPException(403, "分享授权已关闭。")
     previous = db.scalar(select(Discussion).where(
@@ -285,18 +277,18 @@ def save_resource(db, user, manifest, uploads):
         if previous.fingerprint != fingerprint:
             raise HTTPException(409, "这次提交的内容已变化，请刷新。")
         return {"id": previous.id}
-    used = db.scalar(select(func.sum(CommunityFile.size)).join(Discussion).where(Discussion.user_id == user))
+    used = db.scalar(select(func.sum(CommunityFile.size)).join(Discussion).where(Discussion.user_id == user, Discussion.circle_id.is_not(None)))
     if (used or 0) + size > 50 * 1024 * 1024:
         raise HTTPException(413, "个人共享空间为 50 MB，请先撤回不再需要的分享。")
     post_id = uuid4().hex
-    card = prepare_card(db, user, manifest, selected_courses(user)) if manifest.stem else None
+    card = prepare_card(db, user, manifest) if manifest.stem else None
     db.add(Discussion(id=post_id, user_id=user, submission_id=manifest.submissionId,
                       title=manifest.title.strip(), text=manifest.description.strip(),
-                      nickname=profile.nickname, licensed=True, course_id=manifest.courseId,
+                      nickname=profile.nickname, licensed=True,
                       circle_id=cid, details={"category": manifest.category, "tags": manifest.tags,
                           "allowImport": manifest.allowImport, "allowAI": manifest.allowImport and manifest.allowAI,
                           "card": card
-                      } if cid else None,
+                      },
                       fingerprint=fingerprint, status="submitted" if files or card else "published",
                       created_at=datetime.now(timezone.utc)))
     db.flush()
@@ -318,7 +310,7 @@ def download(file_id: str, db: DB, user: CurrentUser):
     if not file:
         raise missing
     item = db.get(Discussion, file.post_id)
-    if item.status not in ("submitted", "published"):
+    if not item.circle_id or item.status not in ("submitted", "published"):
         raise missing
     reviewing = (db.get(CommunityReviewer, user) or manages(db, user, item.circle_id)) and (
         item.status == "submitted" or db.scalar(pending_flags().where(FeedbackFlag.post_id == item.id)))
@@ -347,6 +339,7 @@ def require_reviewer(db, user):
 def review_query():
     published = select(Discussion.id).where(Discussion.status == "published")
     return select(Discussion).where(
+        Discussion.course_id.is_(None),
         (Discussion.status == "submitted") |
         ((Discussion.status == "published") & Discussion.id.in_(pending_flags()) &
          (Discussion.parent_id.is_(None) | Discussion.parent_id.in_(published))))
