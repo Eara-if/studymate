@@ -186,3 +186,31 @@ def test_preset_ai_sources_and_citations(catalog, monkeypatch):
         c.post("/api/session", json={"token": tokens[0]})
         c.put(selection + "?selected=false").raise_for_status()
         assert c.get(page).status_code == c.get(result).status_code == 404
+
+def test_submit_generated_answers(catalog, monkeypatch):
+    c, tokens = catalog
+    monkeypatch.setenv("STUDYMATE_AI_PROVIDER", "demo")
+    _, req = setup_job(c)
+    req.pop("question")
+    req["purpose"] = "questionGeneration"
+    job = c.post("/api/ai/jobs", json=req).headers["location"]
+    for db in app.dependency_overrides[database]():
+        assert process_one(db.get_bind(), DemoProvider())
+        row = db.get(AiJob, job.split("/")[-1])
+        sample = row.result["items"][0]
+        cases = [
+            ("single", "A", "B", "A"), ("multiple", ["A", "B"], ["A"], ["B", "A"]),
+            ("trueFalse", False, True, False), ("fill", ["一", "二"], ["二", "一"], ["一", "二"]),
+            ("short", ["要点"], "简答", "简答"),
+        ]
+        row.result = {**row.result, "items": [
+            {**sample, "type": kind, "id": kind, "options": ["A", "B", "C"], "answerOrPoints": key}
+            for kind, key, _, _ in cases
+        ]}
+        db.commit()
+    for kind, _, wrong, right in cases:
+        path = job + "/items/" + kind + "/check"
+        assert c.post(path, json={"answer": wrong}).json()["correct"] is (None if kind == "short" else False)
+        assert c.post(path, json={"answer": right}).json()["correct"] is (None if kind == "short" else True)
+    c.post("/api/session", json={"token": tokens[1]})
+    assert c.post(path, json={"answer": "简答"}).status_code == 404

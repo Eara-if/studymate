@@ -99,6 +99,38 @@ def get_candidates(job_id: str, db: DB, user: CurrentUser, response: Response):
             "items": job.result["items"]}
 
 
+class StudyAnswer(Schema):
+    answer: str | bool | list[str]
+
+
+@router.post("/jobs/{job_id}/items/{item_id}/check")
+def check_answer(job_id: str, item_id: str, body: StudyAnswer, db: DB, user: CurrentUser):
+    job = read_job(db, user, job_id)
+    if job_view(db, job).status != "succeeded" or job.purpose != "questionGeneration":
+        raise HTTPException(404, "题目已不可用。")
+    item = next((row for row in job.result["items"] if row["id"] == item_id), None)
+    if item is None:
+        raise HTTPException(404, "题目已不可用。")
+    expected, answer, kind = item["answerOrPoints"], body.answer, item["type"]
+    if kind == "multiple":
+        valid = isinstance(answer, list) and bool(answer) and len(answer) == len(set(answer)) and set(answer) <= set(item["options"])
+        correct = valid and set(answer) == set(expected)
+    elif kind == "fill":
+        slots = expected if isinstance(expected, list) else [expected]
+        values = answer if isinstance(answer, list) else [answer]
+        valid = len(slots) == len(values) and all(isinstance(v, str) and v.strip() for v in values)
+        correct = valid and all(v.strip() == e.strip() for v, e in zip(values, slots))
+    elif kind == "short":
+        valid = isinstance(answer, str) and bool(answer.strip())
+        correct = None
+    else:
+        valid = isinstance(answer, bool) if kind == "trueFalse" else answer in item["options"]
+        correct = answer == expected
+    if not valid:
+        raise HTTPException(422, "请填写完整答案。")
+    return {"correct": correct}
+
+
 class MarkChange(Schema):
     feedback: Literal["helpful", "unhelpful", "incorrect"] | None = None
     saved: bool | None = None
