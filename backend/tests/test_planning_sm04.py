@@ -218,6 +218,21 @@ def test_stale_cross_course_draft_can_be_rescheduled(env, policy):
     confirm(client, updated)
 
 
+def test_weekly_calendar_includes_all_active_courses_for_current_learner(env):
+    client, tokens, _ = env
+    client.cookies.set("session", tokens["demo-a"])
+    for cid in ("sample-course", "demo-a-course"):
+        draft = client.post(f"/api/courses/{cid}/plan-drafts", json=payload()).json()
+        confirm(client, draft)
+    query = {"weekStart": WEEK_START.isoformat()}
+    calendar = client.get("/api/planning/calendar", params=query).json()
+    assert {item["courseTitle"] for item in calendar} == {"高等数学", "个人学习示例"}
+    other = client.get("/api/courses/sample-course/occupied-times", params=query).json()
+    assert other == [item for item in calendar if item["courseTitle"] != "高等数学"]
+    client.cookies.set("session", tokens["demo-b"])
+    assert client.get("/api/planning/calendar", params=query).json() == []
+
+
 def test_overview_uses_personal_course_scope(env):
     client, tokens, engine = env
     client.cookies.set("session", tokens["demo-a"])

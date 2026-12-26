@@ -135,6 +135,7 @@ export interface OccupiedTime {
   topic: string
 }
 
-export function readOccupiedTimes(courseId: string, weekStart: string, signal: AbortSignal) {
-  return request<OccupiedTime[]>(`/api/courses/${encodeURIComponent(courseId)}/occupied-times?${new URLSearchParams({ weekStart })}`, { signal })
+export function readOccupiedTimes(courseId: string | undefined, weekStart: string, signal: AbortSignal) {
+  const path = courseId ? `/api/courses/${encodeURIComponent(courseId)}/occupied-times` : '/api/planning/calendar'
+  return request<OccupiedTime[]>(`${path}?${new URLSearchParams({ weekStart })}`, { signal })
 }

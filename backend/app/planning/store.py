@@ -57,10 +57,12 @@ class PlanStore:
     def _active(self, course_id):
         return self.db.scalar(self._versions(course_id).order_by(PlanVersionRow.id.desc()).limit(1))
 
-    def other_plans(self, course_id, week):
+    def weekly_plans(self, week, exclude_course=None):
         latest = (select(func.max(PlanVersionRow.id))
-                  .where(PlanVersionRow.user_id == self.user, PlanVersionRow.course_id != course_id)
+                  .where(PlanVersionRow.user_id == self.user)
                   .group_by(PlanVersionRow.course_id))
+        if exclude_course is not None:
+            latest = latest.where(PlanVersionRow.course_id != exclude_course)
         rows = self.db.execute(select(Course.title, PlanDraftRow.payload)
             .select_from(PlanVersionRow)
             .join(PlanDraftRow, PlanDraftRow.id == PlanVersionRow.draft_id)
@@ -77,7 +79,7 @@ class PlanStore:
         warnings = validate_goal(goal, request.week_start)
         windows = list(goal.availability)
         total = goal.weekly_budget_minutes
-        for title, other in self.other_plans(course_id, request.week_start):
+        for title, other in self.weekly_plans(request.week_start, course_id):
             total += other.request.goal.weekly_budget_minutes
             reduced = scheduler.subtract_tasks(windows, other.result.tasks)
             if reduced != windows:
@@ -164,7 +166,7 @@ class PlanStore:
                 active = self._active(row.course_id)
                 if payload.expected_version != draft.base or draft.base != (active.id if active else None):
                     raise PlanConflict(409, "E_PLAN_VERSION_CONFLICT", "现行计划已更新，请重新生成草案")
-                for title, other in self.other_plans(row.course_id, draft.request.week_start):
+                for title, other in self.weekly_plans(draft.request.week_start, row.course_id):
                     if any(a.task_date == b.task_date and a.start < b.end and b.start < a.end
                            for a in draft.result.tasks for b in other.result.tasks):
                         raise PlanConflict(409, "E_COURSE_TIME_CONFLICT",

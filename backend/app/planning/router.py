@@ -154,6 +154,15 @@ def read_active_plan(
 def occupied_times(course_id: str, weekStart: date, db: DB, user: CurrentUser,
                    store: PlanStore = Depends(get_store)):
     accessible_course(db, user, course_id)
+    return calendar_slots(store, weekStart, course_id)
+
+
+@router.get("/api/planning/calendar")
+def personal_calendar(weekStart: date, store: PlanStore = Depends(get_store)):
+    return calendar_slots(store, weekStart)
+
+
+def calendar_slots(store, week, exclude_course=None):
     slots = [dict(courseTitle=title, date=task.task_date, start=task.start, end=task.end, topic=task.topic)
-             for title, plan in store.other_plans(course_id, weekStart) for task in plan.result.tasks]
+             for title, plan in store.weekly_plans(week, exclude_course) for task in plan.result.tasks]
     return sorted(slots, key=lambda slot: (slot["date"], slot["start"], slot["courseTitle"]))
