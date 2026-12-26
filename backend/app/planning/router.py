@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 
 from ..access import DB, CurrentUser, accessible_course
@@ -147,3 +149,11 @@ def read_active_plan(
 ) -> ActivePlanOut:
     accessible_course(db, user, course_id)
     return store.get_active(course_id)
+
+@router.get("/api/courses/{course_id}/occupied-times")
+def occupied_times(course_id: str, weekStart: date, db: DB, user: CurrentUser,
+                   store: PlanStore = Depends(get_store)):
+    accessible_course(db, user, course_id)
+    slots = [dict(courseTitle=title, date=task.task_date, start=task.start, end=task.end, topic=task.topic)
+             for title, plan in store.other_plans(course_id, weekStart) for task in plan.result.tasks]
+    return sorted(slots, key=lambda slot: (slot["date"], slot["start"], slot["courseTitle"]))

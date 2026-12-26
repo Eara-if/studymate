@@ -149,7 +149,7 @@ def test_cross_course_overlap_and_budget_warnings(env):
     )
     confirm(client, first.json())
 
-    # 同一周同一时段：两门课程的在用计划任务重叠，给出提示但不阻止草案生成。
+    # 从可用时段扣除高数已经确认的任务。
     overlap = payload(weeklyBudgetHours=100)
     overlap["goal"]["availability"] = [
         {"weekday": 1, "start": "19:00", "end": "21:00"}
@@ -157,7 +157,12 @@ def test_cross_course_overlap_and_budget_warnings(env):
     draft = client.post("/api/courses/demo-a-course/plan-drafts", json=overlap)
     assert draft.status_code == 201
     warnings = str(draft.json()["warnings"])
-    assert "与《高等数学》的在用计划有任务时间重叠" in warnings
+    assert "已避开与《高等数学》在用任务重叠的时段" in warnings
+    slots = client.get("/api/courses/demo-a-course/occupied-times",
+                       params={"weekStart": WEEK_START.isoformat()}).json()
+    assert slots and all(slot["courseTitle"] == "高等数学" for slot in slots)
+    assert not any(a["date"] == b["date"] and a["start"] < b["end"] and b["start"] < a["end"]
+                   for a in draft.json()["tasks"] for b in slots)
     assert "超过一周总时长" in warnings
 
     # 不同星期或不同周不视为冲突。
@@ -191,6 +196,56 @@ def test_cross_course_overlap_and_budget_warnings(env):
     assert "重叠" not in str(
         client.post("/api/courses/demo-b-course/plan-drafts", json=teammate).json()["warnings"]
     )
+
+
+@pytest.mark.parametrize("policy", ["adaptive-v1", "policy-greedy-1"])
+def test_stale_cross_course_draft_can_be_rescheduled(env, policy):
+    client, tokens, _ = env
+    client.cookies.set("session", tokens["demo-a"])
+    body = payload()
+    body.update(policyVersion=policy, weekStart=(WEEK_START + timedelta(days=7)).isoformat())
+    first, second = [client.post(f"/api/courses/{cid}/plan-drafts", json=body).json()
+                     for cid in ("sample-course", "demo-a-course")]
+    assert first["tasks"] and first["tasks"] == second["tasks"]
+    confirm(client, first)
+    path = "/api/plan-drafts/" + second["draftId"]
+    conflict = client.post(path + "/confirm", headers={"If-Match": "1"},
+                           json={"submissionId": "stale", "expectedVersion": None})
+    assert conflict.status_code == 409
+    assert conflict.json()["detail"]["code"] == "E_COURSE_TIME_CONFLICT"
+    updated = client.patch(path, headers={"If-Match": "1"}, json={}).json()
+    assert updated["tasks"][0]["start"] == first["tasks"][-1]["end"]
+    confirm(client, updated)
+
+
+def test_overview_uses_personal_course_scope(env):
+    client, tokens, engine = env
+    client.cookies.set("session", tokens["demo-a"])
+    with Session(engine) as db, db.begin():
+        for cid in ("demo-a-course", "sample-course"):
+            db.add(ReviewTask(id="review-" + cid, user_id="demo-a", course_id=cid,
+                              knowledge_point="本周复习", original_due=TODAY, due=TODAY,
+                              status="open", streak=0))
+    summary = client.get("/api/reports/overview").json()
+    ids = {row["courseId"] for row in summary["courses"]}
+    assert "demo-a-course" in ids and "demo-b-course" not in ids
+    assert summary["totals"]["review"] == {"completed": 0, "due": 2}
+    assert summary["weekStart"] == WEEK_START.isoformat()
+    for key in ("verified", "reference"):
+        assert summary["totals"][key]["possible"] == sum(row[key]["possible"] for row in summary["courses"])
+
+
+def test_report_draft_marks_fully_booked_week_uncovered(env):
+    client, tokens, _ = env
+    client.cookies.set("session", tokens["demo-a"])
+    body = payload(availability=[{"weekday": 0, "start": "07:00", "end": "07:30"}])
+    body.update(policyVersion="adaptive-v1", weekStart=(WEEK_START + timedelta(days=7)).isoformat())
+    confirm(client, client.post("/api/courses/sample-course/plan-drafts", json=body).json())
+    report = client.get("/api/reports/weekly", params={"courseId": "demo-a-course"}).json()
+    response = client.post(f"/api/reports/weekly/{report['aggregateId']}/plan-draft", json=body)
+    assert response.status_code == 201
+    assert not response.json()["tasks"]
+    assert response.json()["uncovered"][0]["topic"] == body["contentItems"][0]["topic"]
 
 
 def test_reject_then_regenerate_and_confirm(env):

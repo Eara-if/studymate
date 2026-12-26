@@ -3,7 +3,7 @@ from datetime import timezone
 from uuid import uuid4
 
 from pydantic import BaseModel
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from ..access import CurrentUser, DB
@@ -57,9 +57,35 @@ class PlanStore:
     def _active(self, course_id):
         return self.db.scalar(self._versions(course_id).order_by(PlanVersionRow.id.desc()).limit(1))
 
+    def other_plans(self, course_id, week):
+        latest = (select(func.max(PlanVersionRow.id))
+                  .where(PlanVersionRow.user_id == self.user, PlanVersionRow.course_id != course_id)
+                  .group_by(PlanVersionRow.course_id))
+        rows = self.db.execute(select(Course.title, PlanDraftRow.payload)
+            .select_from(PlanVersionRow)
+            .join(PlanDraftRow, PlanDraftRow.id == PlanVersionRow.draft_id)
+            .join(Course, Course.id == PlanVersionRow.course_id)
+            .where(PlanVersionRow.id.in_(latest), PlanDraftRow.user_id == self.user,
+                   Course.archived.is_(False)))
+        for title, payload in rows:
+            draft = Draft.model_validate(payload)
+            if draft.request.week_start == week:
+                yield title, draft
+
     def _schedule(self, course_id, request):
         goal = request.goal
         warnings = validate_goal(goal, request.week_start)
+        windows = list(goal.availability)
+        total = goal.weekly_budget_minutes
+        for title, other in self.other_plans(course_id, request.week_start):
+            total += other.request.goal.weekly_budget_minutes
+            reduced = scheduler.subtract_tasks(windows, other.result.tasks)
+            if reduced != windows:
+                warnings.append(f"已避开与《{title}》在用任务重叠的时段。")
+            windows = reduced
+        if total > MAX_WEEKLY_MINUTES:
+            warnings.append(f"本周跨课程预算合计 {total} 分钟，超过一周总时长。")
+        goal = goal.model_copy(update={"availability": windows})
         args = goal, request.week_start, request.review_demands, request.content_items, warnings
         if request.policy_version == "adaptive-v1":
             now = utc_now()
@@ -69,28 +95,6 @@ class PlanStore:
             result = adaptive(*args, cutoff=cutoff, mastery=diagnostics(self.db, self.user, course_id, now))
         else:
             result = scheduler.build_schedule(*args)
-        # Only compare this learner's current plans for the same calendar week.
-        seen = set()
-        total = goal.weekly_budget_minutes
-        others = self.db.execute(select(PlanVersionRow.course_id, PlanDraftRow.payload, Course.title)
-            .join(PlanDraftRow, PlanDraftRow.id == PlanVersionRow.draft_id)
-            .join(Course, Course.id == PlanVersionRow.course_id)
-            .where(PlanVersionRow.user_id == self.user, PlanDraftRow.user_id == self.user,
-                   PlanVersionRow.course_id != course_id, Course.archived.is_(False))
-            .order_by(PlanVersionRow.id.desc()))
-        for cid, data, title in others:
-            if cid in seen:
-                continue
-            seen.add(cid)
-            other = Draft.model_validate(data)
-            if other.request.week_start != request.week_start:
-                continue
-            total += other.request.goal.weekly_budget_minutes
-            if any(a.task_date == b.task_date and a.start < b.end and b.start < a.end
-                   for a in result.tasks for b in other.result.tasks):
-                result.warnings.append(f"与《{title}》的在用计划有任务时间重叠，请调整可用时段。")
-        if total > MAX_WEEKLY_MINUTES:
-            result.warnings.append(f"本周跨课程预算合计 {total} 分钟，超过一周总时长。")
         return result
 
     def _save(self, row, draft):
@@ -160,6 +164,11 @@ class PlanStore:
                 active = self._active(row.course_id)
                 if payload.expected_version != draft.base or draft.base != (active.id if active else None):
                     raise PlanConflict(409, "E_PLAN_VERSION_CONFLICT", "现行计划已更新，请重新生成草案")
+                for title, other in self.other_plans(row.course_id, draft.request.week_start):
+                    if any(a.task_date == b.task_date and a.start < b.end and b.start < a.end
+                           for a in draft.result.tasks for b in other.result.tasks):
+                        raise PlanConflict(409, "E_COURSE_TIME_CONFLICT",
+                                           f"《{title}》已占用草案中的时段，请重新生成草案。")
                 version = self._commit_confirmation(row, draft, payload)
             at = version.confirmed_at
             output = ConfirmedPlanOut(

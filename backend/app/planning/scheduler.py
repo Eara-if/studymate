@@ -15,6 +15,7 @@ from .models import (
     BUFFER_RATIO,
     PRACTICE_SET_MINUTES,
     SLOT_STEP_MINUTES,
+    AvailabilityWindow,
     ContentItem,
     PlanGoal,
     PlanTask,
@@ -63,6 +64,23 @@ class _Day:
 
 def _floor(minutes: int) -> int:
     return (minutes // SLOT_STEP_MINUTES) * SLOT_STEP_MINUTES
+
+
+def subtract_tasks(windows: list[AvailabilityWindow], tasks: list[PlanTask]) -> list[AvailabilityWindow]:
+    remaining = list(windows)
+    for task in tasks:
+        next_windows = []
+        for window in remaining:
+            if (window.weekday != task.task_date.weekday() or
+                    task.end <= window.start or window.end <= task.start):
+                next_windows.append(window)
+                continue
+            if window.start < task.start:
+                next_windows.append(window.model_copy(update={"end": task.start}))
+            if task.end < window.end:
+                next_windows.append(window.model_copy(update={"start": task.end}))
+        remaining = next_windows
+    return remaining
 
 
 def _build_days(goal: PlanGoal, week_start: date) -> list[_Day]:
