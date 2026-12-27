@@ -7,6 +7,7 @@ from sqlalchemy import exists, func, insert, select
 from sqlalchemy.orm import Session
 
 from .practice import ds_early, ds_recent, physics
+from .practice.tutorials import LESSONS, questions
 from .practice.bank import ITEMS, SOURCES
 from .access import token_digest
 from .db import engine
@@ -60,6 +61,11 @@ def seed_catalog(db: Session):
                 prompt={"topic": q.topic, "stem": q.stem, "options": q.options,
                         "source": q.source, "explanation": q.explanation},
             ))
+    for course in LESSONS:
+        for key, topic, answer, prompt in questions(course):
+            if db.get(QuestionVersion, key) is None:
+                db.add(QuestionVersion(id=key, course_id=course, knowledge_point=topic,
+                                       kind="single", verification="verified", answer=answer, prompt=prompt))
     db.flush()
     ensure_practice(db)
     return keys
@@ -84,6 +90,7 @@ def ensure_practice(db: Session, user_id: str | None = None):
     banks = {"sample-course": sample_keys(db)}
     banks.update({course: [q.id for q in bank] for course, bank in EXAM_BANKS.items()})
     for course, keys in banks.items():
+        keys.extend(key for key, *_ in questions(course))
         public = db.get(Course, course)
         if not public or public.owner_id is not None or public.archived:
             continue
