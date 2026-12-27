@@ -84,7 +84,10 @@ def check():
         send("/api/accounts/register", signup, 201, Origin="https://example.invalid")
         courses = send("/api/courses")
         assert len(courses) == 3 and not any(c["personal"] for c in courses)
-        assert len(send("/api/practice/preview?courseId=sample-course")["questions"]) == 15
+        questions = send("/api/practice/preview?courseId=sample-course")["questions"]
+        ids = {q["questionVersionId"] for q in questions}
+        assert len(questions) == len(ids) == 33, (len(questions), len(ids))
+        assert sum(key.startswith("tutorial-sample-course-") for key in ids) == 18
         course = send("/api/courses", {"title": "Persistence check"}, 201)
         assert send("/api/reports/weekly?courseId=sample-course")["courseId"] == "sample-course"
         docker("restart", web)
