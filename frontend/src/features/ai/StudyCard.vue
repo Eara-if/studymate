@@ -153,9 +153,9 @@ async function mark(body: {saved?:boolean; feedback?:string}) {
         <legend>简答自评</legend>
         <div class="actions">
           <button v-for="value in ['掌握','部分掌握','需要复习']" :key="value" type="button"
-            :aria-pressed="assessment===value" @click="assess(value)">{{ value==='需要复习'?'未学内容':value }}</button>
+            :aria-pressed="assessment===value" @click="assess(value)">{{ value }}</button>
         </div>
-        <small v-if="assessment" role="status">已记录 · {{ assessment==='需要复习'?'未学内容':assessment }}</small>
+        <small v-if="assessment" role="status">已记录 · {{ assessment }}</small>
       </fieldset>
       <div class="actions">
         <button class="text-action" v-for="s in citations" :key="s.materialVersionId+':'+s.location" :disabled="busy" :aria-expanded="current===s.materialVersionId+s.location" @click="showSource(s.materialVersionId,s.location)">

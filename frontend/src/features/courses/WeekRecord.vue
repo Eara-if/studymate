@@ -99,7 +99,7 @@ onMounted(load)
       </div>
       <h3>简答自评</h3>
       <div class="row">
-        <span v-for="(n, label) in week.assessments" :key="label">{{ label==='需要复习'?'未学内容':label }} {{ n }}</span>
+        <span v-for="(n, label) in week.assessments" :key="label">{{ label }} {{ n }}</span>
         <span>未自评 {{ week.unassessed }}</span>
       </div>
       <p>首次跳过 {{ week.skipped }} 题 · 重做 {{ week.redone }} 次</p>
