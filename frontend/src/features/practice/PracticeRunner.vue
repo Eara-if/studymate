@@ -26,6 +26,20 @@ interface Entry {
 interface Progress { phase: 'answer' | 'pending' | 'result'; entries: Entry[]; index: number; round: number }
 const bank = ref<Preview>({ practiceId: null, questions: [] })
 const state = ref<Progress>()
+const pendingGroups = ref<Progress[]>([])
+const pendingIds = computed(() => pendingGroups.value.flatMap(group => group.entries.map(e => e.questionVersionId)))
+function pause() {
+  if (!state.value) return
+  pendingGroups.value.unshift(state.value)
+  state.value = undefined
+  save()
+  focus()
+}
+function resumeGroup(index:number) {
+  state.value = pendingGroups.value.splice(index,1)[0]
+  save()
+  focus()
+}
 const history = ref<Assessment[]>([])
 const historyError = ref('')
 const records = computed(() => new Map(history.value.map(r => [r.attemptId, r])))
@@ -62,7 +76,7 @@ function score(category: string) {
 }
 function save() {
   try {
-    sessionStorage.setItem(key.value, JSON.stringify(state.value))
+    sessionStorage.setItem(key.value, JSON.stringify({active:state.value, groups:pendingGroups.value}))
     storageWarning.value = ''
   } catch { storageWarning.value = '当前浏览器无法保存进度，请保持页面打开。' }
 }
@@ -73,9 +87,12 @@ async function load() {
     bank.value = await api<Preview>('/practice/preview?' + new URLSearchParams({courseId:props.courseId}))
     await loadAssessments()
     try {
-      const stored = JSON.parse(sessionStorage.getItem(key.value) || 'null') as Progress | null
-      if (stored?.entries.length && stored.entries.every(e => byId.value.has(e.questionVersionId))) state.value = stored
-      else if (stored) storageWarning.value = '题目版本已更新，旧进度无法继续。'
+      const stored = JSON.parse(sessionStorage.getItem(key.value) || 'null')
+      const valid = (group:Progress) => group?.entries.length && group.entries.every(e => byId.value.has(e.questionVersionId))
+      pendingGroups.value = (stored?.groups ?? []).filter(valid)
+      const active = stored?.active ?? stored
+      if (valid(active)) state.value = active
+      else if (active?.entries || stored?.groups?.length !== pendingGroups.value.length && stored?.groups) storageWarning.value = '部分题目版本已更新，旧进度无法继续。'
     } catch { storageWarning.value = '无法恢复本标签页的练习进度。' }
   } catch (e) { error.value = explain(e) }
   finally { loading.value = false }
@@ -158,7 +175,7 @@ async function showFeedback(entry: Entry) {
   } catch (e) { error.value = explain(e) }
 }
 function reset() {
-  try { sessionStorage.removeItem(key.value) } catch { storageWarning.value = '进度无法清除。' }
+  try { sessionStorage.setItem(key.value, JSON.stringify({groups:pendingGroups.value})) } catch { storageWarning.value = '进度无法清除。' }
   state.value = undefined
   load().then(focus)
 }
@@ -172,7 +189,15 @@ function reset() {
     <p v-if="loading" role="status">正在加载练习…</p>
     <template v-else-if="!state">
       <h3 ref="heading" tabindex="-1">练习准备</h3>
-      <PracticeSetup :practice-count="practiceCount" v-if="items.length" :questions="items" @start="ids => start(ids)"/>
+      <section v-if="pendingGroups.length">
+        <h3>待做题目 · {{ pendingIds.length }} 题</h3>
+        <details v-for="(group,i) in pendingGroups" :key="i">
+          <summary>本组 {{ group.entries.length }} 题 · 已答 {{ group.entries.filter(answered).length }} 题</summary>
+          <p v-for="e in group.entries" :key="e.questionVersionId">{{ answered(e)?'已答':'待做' }} · {{ byId.get(e.questionVersionId)?.stem }}</p>
+          <button class="button-secondary" @click="resumeGroup(i)">继续练习</button>
+        </details>
+      </section>
+      <PracticeSetup :pending="pendingIds" :practice-count="practiceCount" v-if="items.length" :questions="items" @start="ids => start(ids)"/>
       <template v-else>
         <p v-if="!error">这门课暂时没有可用题目。可切换至预置课程练习，或稍后刷新。</p>
         <div class="line"><button class="button-secondary" @click="load">重新加载练习</button>
@@ -201,7 +226,7 @@ function reset() {
         <button class="button-secondary" :disabled="state.index===0" @click="go(state.index-1)">上一题</button>
         <button class="button-secondary" :disabled="state.index===entries.length-1" @click="go(state.index+1)">下一题</button>
         <button class="text-action" @click="skip">跳过本题</button>
-        <button class="text-action" @click="save(); $emit('back')">保存并退出</button>
+        <button class="text-action" @click="pause()">保存并退出</button>
         <button class="button-primary" @click="finish">提交练习</button>
       </div>
       <small>可提前提交，未答题不计错。进度在当前浏览器标签页保留。</small>

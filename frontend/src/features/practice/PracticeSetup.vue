@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { recommend, byType } from './recommend'
+import { recommend } from './recommend'
 import Icon from '../../Icon.vue'
 import VerificationBadge from './VerificationBadge.vue'
 import { labels, sourceLabel, verification, type Kind, type Question } from './question'
 
-const props = defineProps<{ questions: Question[]; practiceCount:number }>()
+const props = defineProps<{ questions: Question[]; practiceCount:number; pending:string[] }>()
 defineEmits<{ start: [ids: string[]] }>()
 const kinds = (Object.keys(labels) as Kind[]).filter(k => props.questions.some(q => q.type === k))
 const topics = computed(() => [...new Set(props.questions.map(q => q.topic))])
@@ -14,18 +14,20 @@ const years = computed(() => [...new Set(props.questions.flatMap(q => q.source?.
 const year = ref<number | ''>('')
 const chosenTopics = ref([...topics.value])
 const chosenKinds = ref([...kinds])
+const picked = ref<string[]>([])
 const smart = ref(false)
 const count = ref<number | string>(props.practiceCount)
 watch(() => props.practiceCount, n => { count.value = n })
 const valid = computed(() => Number.isSafeInteger(count.value) && Number(count.value) > 0)
 function reset() {
+  picked.value = []
   year.value = ''
   smart.value = false
   chosenTopics.value = [...topics.value]
   chosenKinds.value = [...kinds]
   count.value = props.practiceCount
 }
-const available = computed(() => props.questions.filter(q => !q.paused
+const available = computed(() => props.questions.filter(q => !q.paused && !props.pending.includes(q.questionVersionId)
   && (!year.value || q.source?.year === year.value)
   && chosenKinds.value.includes(q.type)))
 const topicCounts = computed(() => {
@@ -35,9 +37,9 @@ const topicCounts = computed(() => {
 })
 const pool = computed(() => available.value.filter(q => chosenTopics.value.includes(q.topic)))
 const selected = computed(() => {
+  if (!smart.value) return props.questions.filter(q => picked.value.includes(q.questionVersionId) && !q.paused && !props.pending.includes(q.questionVersionId))
   if (!valid.value) return []
-  if (smart.value) return recommend(pool.value, Number(count.value), 'adaptive')
-  return byType(pool.value, Number(count.value))
+  return recommend(pool.value, Number(count.value), 'adaptive')
 })
 const breakdown = computed(() => kinds.map(type => ({
   type, total: selected.value.filter(q => q.type === type).length,
@@ -77,7 +79,14 @@ const statusCounts = computed(() => {
           <label v-for="k in kinds" :key="k"><input type="checkbox" v-model="chosenKinds" :value="k"/>{{ labels[k] }}</label>
         </div>
       </fieldset>
-      <div class="amount">
+      <div v-if="!smart" class="bank">
+        <strong>全部题库 · {{ questions.length }} 题</strong>
+        <label v-for="q in questions.filter(q => (!year || q.source?.year===year) && chosenKinds.includes(q.type) && chosenTopics.includes(q.topic))" :key="q.questionVersionId">
+          <input type="checkbox" v-model="picked" :value="q.questionVersionId" :disabled="q.paused || pending.includes(q.questionVersionId)"/>
+          <span><small>{{ labels[q.type] }} · {{ q.topic }} {{ q.paused?' · 已暂停':pending.includes(q.questionVersionId)?' · 待做':'' }}</small><br>{{ q.stem }}</span>
+        </label>
+      </div>
+      <div v-else class="amount">
         <label>练习题量 <input type="number" min="1" step="1" v-model.number="count" :aria-invalid="!valid" /></label>
         <button v-for="n in [5,10,15]" :key="n" :aria-pressed="n===count" @click="count=n">{{ n }} 题</button>
       </div>
@@ -98,10 +107,11 @@ const statusCounts = computed(() => {
             · {{ selected.find(q=>q.topic===topic)?.hint }}
           </li>
         </ul>
-        <p v-if="!valid">请输入大于零的整数。</p>
+        <p v-if="smart && !valid">请输入大于零的整数。</p>
         <p v-else-if="!chosenTopics.length || !chosenKinds.length">请至少选择一个知识点和一种题型。</p>
+        <p v-else-if="!smart && !selected.length">请勾选想做的题目。</p>
         <p v-else-if="!selected.length">当前组合没有可用题目，请调整选择。</p>
-        <p v-else-if="selected.length < Number(count)">不足 {{ count }} 题，可以按实际题量开始。</p>
+        <p v-else-if="smart && selected.length < Number(count)">不足 {{ count }} 题，可以按实际题量开始。</p>
         <p v-if="selected.some(q => q.recent)">含近 24 小时练过的题目。</p>
       </div>
       <div class="actions">
@@ -118,6 +128,9 @@ const statusCounts = computed(() => {
 
 <style scoped>
 .setup { display:grid; grid-template-columns: 1.6fr minmax(18rem,1fr); gap:1.25rem; }
+.bank { max-height:32rem; overflow:auto; overflow-wrap:anywhere; }
+.bank label { display:flex; gap:.7rem; padding:.8rem 0; border-bottom:1px solid var(--color-rule); cursor:pointer; }
+.bank input { flex:none; width:1rem; height:1rem; }
 .configuration { display:grid; gap:1rem; }
 fieldset { border:0; padding:0; margin:0; }
 legend { padding:0; margin-bottom:.4rem; font-weight:650; }
