@@ -102,6 +102,7 @@ class JobResult(Schema):
 
 
 class QuestionCandidate(Schema):
+    review_topic: str | None = None
     id: str
     type: Literal["single", "multiple", "fill", "trueFalse", "short"]
     stem: str

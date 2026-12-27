@@ -22,6 +22,7 @@ const answer = computed(()=>{
 })
 const companion = useCompanion()
 const reviewDue = ref('')
+const reviewTopic = ref('')
 const submitted = ref(false)
 const visible = computed(() => submitted.value || (!props.card.type && !props.practice))
 const selected = ref<string[]>([])
@@ -46,9 +47,10 @@ async function submit() {
     if (c.type) {
       const response = c.type === 'multiple' ? selected.value : c.type === 'fill' ? blanks.value :
         c.type === 'short' ? attempt.value : choice.value
-      const result = await api<{correct:boolean | null; due?:string}>(`/ai/jobs/${c.jobId}/items/${c.id}/check`, 'POST', {answer:response})
+      const result = await api<{correct:boolean | null; due?:string; topic?:string}>(`/ai/jobs/${c.jobId}/items/${c.id}/check`, 'POST', {answer:response})
       correct.value = result.correct
       reviewDue.value = result.due || ''
+      reviewTopic.value = result.topic || ''
       if (reviewDue.value) void companion.refresh()
     }
     submitted.value = true
@@ -126,7 +128,7 @@ async function mark(body: {saved?:boolean; feedback?:string}) {
       <button v-if="!submitted" type="submit" class="button-primary" :disabled="busy || !canSubmit">提交答案</button>
       <template v-else>
         <p role="status">{{ correct===null?'已提交，请对照参考答案自评。':correct?'回答正确':'回答错误' }}</p>
-        <p v-if="reviewDue">已加入错题复习 · {{ reviewDue }}</p>
+        <p v-if="reviewDue">已加入错题复习 · {{ reviewTopic }} · {{ reviewDue }}</p>
         <button type="button" class="button-secondary" @click="retry">再做一次</button>
       </template>
     </form>

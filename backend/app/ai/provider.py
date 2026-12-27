@@ -70,9 +70,11 @@ def provider_identity(provider: Provider) -> dict:
 def prepare(request: JobInput, sources: Sources) -> Prepared:
     if request.purpose == "questionGeneration":
         shape = ('{"candidates":[{"type":"single","stem":"问题","options":["选项甲","选项乙"],'
-                 '"answer_or_points":"选项甲","knowledge_point_ids":[],"source_refs":["片段ID"]}]}')
+                 '"answer_or_points":"选项甲","knowledge_point_ids":[],"review_topic":"知识点名称","source_refs":["片段ID"]}]}')
         task = {"composition": {k: v for k, v in request.composition().items() if v}}
         extra = ("Generate distinct self-contained questions matching composition. "
+                 "For every question give a short review_topic naming the concept in the source language, not the question. "
+                 "Reuse exactly the same topic for questions on the same concept. Prefer the supplied topic name. "
                  "Use exact option text for single and a list of at least two correct option texts for multiple. "
                  "For fill return a string or list of answers. For true_false return a boolean. "
                  "For short return a list of reference points. Use [] when no knowledge point IDs are given.")
