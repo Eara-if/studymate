@@ -10,6 +10,7 @@ interface Consent { active:boolean; consentId:string; version:number }
 interface Job { jobId:string; status:string; reason?:string; warnings:string[]; completionKind?:string }
 const props = defineProps<{courseId:string; preset?:boolean}>()
 defineEmits<{materials:[]}>()
+const accessMode = ref<'open' | 'invited' | 'inviteOnly'>()
 const disclosure=ref<Disclosure>()
 const consent=ref<Consent>()
 const materials=ref<Material[]>([])
@@ -96,7 +97,12 @@ async function load() {
   job.value=undefined
   results.value=bank.value=[]
   try {
-    disclosure.value=await api<Disclosure>('/ai/consents/disclosure')
+    const [info, access] = await Promise.all([
+      api<Disclosure>('/ai/consents/disclosure'),
+      api<{mode:'open'|'invited'|'inviteOnly'}>('/ai/access'),
+    ])
+    disclosure.value=info
+    accessMode.value=access.mode
     consent.value=await api<Consent>('/ai/consents').catch(e=>{
       if (e instanceof RequestError && e.status===404) return undefined
       throw e
@@ -180,8 +186,13 @@ function changed(updated:Card) {
       <StudyCard v-for="item in bank" :key="item.id" :card="item" :materials="materials" practice @changed="changed"/>
     </template>
     <template v-else-if="disclosure">
-      <div class="surface">
-        <h3>{{ demo?'本地演示':disclosure.provider==='DeepSeek'?'DeepSeek · 资料问答':'暂未连接模型' }}</h3>
+      <div v-if="accessMode==='inviteOnly'" class="surface invitation">
+        <h3>AI 助教 · VIP 体验</h3>
+        <p>使用课程资料提问、查看引用，或生成练习题。目前由项目组邀请开通，你的账号暂未获邀。</p>
+        <button v-if="consent?.active" class="text-action" :disabled="busy" @click="authorize(false)">撤回已有 AI 授权</button>
+      </div>
+      <div v-else class="surface">
+        <h3>{{ demo?'本地演示':disclosure.provider==='DeepSeek'?'DeepSeek · 资料问答':'暂未连接模型' }} <span v-if="accessMode==='invited'" class="vip">{{ consent?.active?'VIP':'VIP 体验已开通' }}</span></h3>
         <p>{{ disclosure.scope }}</p>
         <template v-if="disclosure.provider!=='unavailable'">
           <p class="muted">同意后适用于本账号。问题和结果保存于本站，仅自己可见。撤回授权或删除来源后，相关结果将不可查看。</p>
@@ -237,6 +248,8 @@ function changed(updated:Card) {
 </template>
 
 <style scoped>
+.invitation { background:linear-gradient(115deg,#fff9ec,#fff 75%); border-inline-start:4px solid #b58a38; }
+.vip { display:inline-block; vertical-align:middle; padding:.15rem .6rem; border-radius:1rem; background:#fff1ca; color:#704b13; font-size:.8rem; }
 .tutor { max-width:50rem; margin:auto; overflow-wrap:anywhere; }
 header, footer, .modes { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; justify-content:space-between; }
 header { background:linear-gradient(110deg,#cdf6ed,#e3eaff 70%,#efe4fe); padding:1.25rem; border-radius:18px; margin-bottom:1rem; }

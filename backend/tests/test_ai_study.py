@@ -152,8 +152,10 @@ def test_trial_guard_at_queue_and_send(catalog, monkeypatch):
         db.commit()
         assert c.post("/api/ai/consents",json={"accepted":True,"disclosureVersion":2}).status_code == 403
         monkeypatch.setenv("STUDYMATE_AI_TRIAL_USERNAME","trial")
+        assert c.get("/api/ai/access").json() == {"mode": "invited"}
         _,req = setup_job(c)
         monkeypatch.setenv("STUDYMATE_AI_TRIAL_USERNAME","other")
+        assert c.get("/api/ai/access").json() == {"mode": "inviteOnly"}
         assert c.post("/api/ai/jobs",json=req).status_code == 403
         monkeypatch.setenv("STUDYMATE_AI_TRIAL_USERNAME","trial")
         assert c.post("/api/ai/jobs",json=req).status_code == 202
