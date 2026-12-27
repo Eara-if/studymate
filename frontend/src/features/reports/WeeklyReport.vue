@@ -40,7 +40,7 @@ const reviewStatuses: Record<Review['status'], string> = {
   pending: '待复习', postponed: '已推迟', ignored: '已忽略', completed: '已完成',
 }
 const attemptTypes: Record<Attempt['category'], string> = {
-  verified: '已核对客观题', reference: '参考练习', selfAssessment: '简答自评', skipped: '跳过',
+  verified: '已核对客观题', aiObjective: 'AI 客观题', reference: '参考练习', selfAssessment: '简答自评', skipped: '跳过',
 }
 const limitBudget = computed(() => props.planBaseline?.goal.availability.reduce((sum, w) => sum + toMinutes(w.end) - toMinutes(w.start), 0) ?? 0)
 const validBudget = computed(() => Number.isInteger(limitBudget.value)
@@ -189,7 +189,7 @@ async function savePlan(action: 'create' | 'confirm' | 'reject') {
       <p v-if="!report.attempts.length && !report.reviews.length" role="status">本周还没有作答或原定到期的复习。</p>
       <dl class="metrics">
         <div>
-          <dt>已核对客观题得分率</dt>
+          <dt>客观题得分率（含 AI）</dt>
           <dd>{{ showPercent(report.verified.percent) }}</dd>
           <dd class="metric-note">得分 {{ report.verified.earned }} / {{ report.verified.possible }} · 完整答对 {{ report.verified.correct }} / {{ report.verified.count }} 题</dd>
         </div>

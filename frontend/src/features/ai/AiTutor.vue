@@ -180,7 +180,7 @@ function changed(updated:Card) {
     <template v-if="library">
       <div class="surface">
         <h3>个人题库</h3>
-        <p>本课程的私人参考练习。先作答，再核对原文，不计入成绩和周报。</p>
+        <p>先作答，再核对原文。客观题计入成绩，简答题记录自评。标记有误的题目会从统计中移除。</p>
         <p v-if="!bank.length">还没有题卡。可以在回答下方点击「加入个人题库」。</p>
       </div>
       <StudyCard v-for="item in bank" :key="item.id" :card="item" :materials="materials" practice @changed="changed"/>

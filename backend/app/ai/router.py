@@ -160,6 +160,9 @@ def check_answer(job_id: str, item_id: str, body: StudyAnswer, db: DB, user: Cur
         correct = answer == expected
     if not valid:
         raise HTTPException(422, "请填写完整答案。")
+    mark = db.get(StudyMark, (job_id, item_id))
+    if mark and mark.feedback == "incorrect":
+        raise HTTPException(409, "题目已标记有误。")
     if kind == "short":
         submission = Event(user_id=user, course_id=job.course_id, kind="aiShortSubmitted",
                            occurred_at=datetime.now(timezone.utc),
@@ -169,13 +172,13 @@ def check_answer(job_id: str, item_id: str, body: StudyAnswer, db: DB, user: Cur
         result = {"correct": None, "assessmentId": submission.id}
         db.commit()
         return result
-    if correct is not False:
-        return {"correct": correct}
-    mark = db.get(StudyMark, (job_id, item_id))
-    if mark and mark.feedback == "incorrect":
-        return {"correct": False}
     topic = review_topic(db, job, item)
     now = datetime.now(timezone.utc)
+    db.add(Event(user_id=user, course_id=job.course_id, kind="aiObjectiveSubmitted", occurred_at=now,
+                 payload={"itemId": item_id, "topic": topic, "score": int(correct)}))
+    if correct:
+        db.commit()
+        return {"correct": True}
     task = schedule_mistake(db, user, job.course_id, topic, now)
     db.add(Event(user_id=user, course_id=job.course_id, kind="aiMistake", occurred_at=now,
                  payload={"taskId": task.id, "jobId": job.id, "itemId": item_id, "topic": topic}))
@@ -258,6 +261,10 @@ def mark_item(job_id: str, item_id: str, body: MarkChange, db: DB, user: Current
             mark = StudyMark(job_id=job_id, item_id=item_id)
             db.add(mark)
         if body.feedback:
+            if body.feedback == "incorrect" or mark.feedback == "incorrect":
+                db.add(Event(user_id=user, course_id=job.course_id, kind="aiQuestionFlag",
+                             occurred_at=datetime.now(timezone.utc),
+                             payload={"itemId": item_id, "excluded": body.feedback == "incorrect"}))
             mark.feedback = body.feedback
             if body.feedback == "incorrect":
                 mark.saved_at = None

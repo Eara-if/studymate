@@ -22,7 +22,7 @@ export interface Attempt {
   submittedAt: string
   revision: number
   redoOf: string | null
-  category: 'verified' | 'reference' | 'selfAssessment' | 'skipped'
+  category: 'verified' | 'aiObjective' | 'reference' | 'selfAssessment' | 'skipped'
   score: number | null
   maximum: number | null
 }

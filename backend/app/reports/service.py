@@ -110,17 +110,21 @@ def week_metrics(db, user, course, week_start, cutoff):
     window_start = min(midnight(end), cutoff) - RECENT_WINDOW - DAY
     attempts = read_attempts(db, user, course, window_start, midnight(end), cutoff, events)
     ratings = {e.payload["submissionId"]: e.payload["value"] for e in events if e.kind == "aiShortAssessed"}
+    excluded = {e.payload["itemId"]: e.payload["excluded"] for e in events if e.kind == "aiQuestionFlag"}
     first = {}
     for event in events:
-        if event.kind != "aiShortSubmitted" or not midnight(week_start) <= as_utc(event.occurred_at) < midnight(end):
+        if event.kind not in ("aiShortSubmitted", "aiObjectiveSubmitted") or not midnight(week_start) <= as_utc(event.occurred_at) < midnight(end):
             continue
         item_id = event.payload["itemId"]
+        if excluded.get(item_id):
+            continue
+        objective = event.kind == "aiObjectiveSubmitted"
         if item_id in first and event.id in ratings:
             first[item_id].self_assessment = ratings[event.id]
         attempts.append(AttemptRecord(
             attempt_id=f"ai-{event.id}", question_version_id=item_id, topic=event.payload["topic"],
-            submitted_at=as_utc(event.occurred_at), revision=1, category="selfAssessment",
-            score=None, maximum=None, redo_of=first[item_id].attempt_id if item_id in first else None,
+            submitted_at=as_utc(event.occurred_at), revision=1, category="aiObjective" if objective else "selfAssessment",
+            score=event.payload.get("score"), maximum=1 if objective else None, redo_of=first[item_id].attempt_id if item_id in first else None,
             self_assessment=ratings.get(event.id)))
         first.setdefault(item_id, attempts[-1])
     reviews, outstanding = read_reviews(db, user, course, week_start, end, cutoff, events)
