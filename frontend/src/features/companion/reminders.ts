@@ -1,7 +1,7 @@
-import type { Destination, Snapshot } from './state'
+import type { Destination, Snapshot, Task } from './state'
 
 export interface Reminder {
-  id:string; title:string; text:string; to?:Destination
+  id:string; title:string; text:string; to?:Destination; task?:Task; active?:boolean
 }
 
 // Keep browser-local timezone and DST out of course dates.
@@ -27,7 +27,7 @@ export function reminders(data: Snapshot, now:number, gap:number): Reminder[] {
     const phase = start>15?'later':start>0?'soon':end>15?'ongoing':end>0?'ending':'past'
     const urgent = phase==='soon'||phase==='ending'||phase==='ongoing'
     const card:Reminder = {
-      id:id+'-'+phase,title:data.courses[task.courseId]+' · '+when,
+      task, active:start<=0 && end>0, id:id+'-'+phase,title:data.courses[task.courseId]+' · '+when,
       text:task.topic+'　'+task.start+'–'+task.end,
       to:{courseId:task.courseId,section:task.linked?'review':'planning'}
     }

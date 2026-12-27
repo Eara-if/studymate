@@ -4,7 +4,6 @@ export const WEEKDAYS = ['周一', '周二', '周三', '周四', '周五', '周�
 
 export const KIND_LABEL: Record<TaskKind, string> = {
   review: '到期复习',
-  prerequisite: '前置补充',
   weak: '薄弱知识点',
   new: '未学内容',
   important: '重点',
@@ -13,7 +12,6 @@ export const KIND_LABEL: Record<TaskKind, string> = {
 }
 
 export const CONTENT_KIND_OPTIONS: { value: ContentKind; label: string }[] = [
-  { value: 'prerequisite', label: '前置补充' },
   { value: 'weak', label: '薄弱知识点' },
   { value: 'new', label: '未学内容' },
   { value: 'important', label: '重点' },

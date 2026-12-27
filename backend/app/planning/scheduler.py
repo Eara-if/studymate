@@ -26,9 +26,8 @@ from .models import (
     to_minutes,
 )
 
-_KIND_ORDER = {"prerequisite": 0, "weak": 1, "important": 2, "difficult": 2, "new": 3}
+_KIND_ORDER = {"weak": 1, "important": 2, "difficult": 2, "new": 3}
 _KIND_REASON = {
-    "prerequisite": "前置补充",
     "weak": "薄弱知识点",
     "new": "未学内容",
     "important": "重点",
@@ -219,7 +218,7 @@ def _place(goal, week_start, review_demands, content_items, warnings, balance):
                     task_date=day.day,
                     start=to_hhmm(start),
                     end=to_hhmm(start + item.estimated_minutes),
-                    kind=item.kind,
+                    kind=item.kind, activity=item.activity,
                     topic=item.topic,
                     estimated_minutes=item.estimated_minutes,
                     reason=_KIND_REASON[item.kind],
