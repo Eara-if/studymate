@@ -221,16 +221,21 @@ def test_submit_generated_answers(catalog, monkeypatch):
         assert c.put(rating, json={"value": value}).status_code == 200
     report = c.get("/api/reports/weekly?courseId=demo-a-course").json()
     assert report["selfAssessments"] == 1
-    assert report["attempts"][0]["selfAssessment"] == "部分掌握"
+    assert next(a for a in report["attempts"] if a["category"] == "selfAssessment")["selfAssessment"] == "部分掌握"
     assert c.get("/api/reports/overview").json()["totals"]["selfAssessments"] == 1
     reviews = c.get("/api/reviews?courseId=demo-a-course").json()
+    assert report["verified"]["possible"] == 4
+    assert c.put(job + "/items/single", json={"feedback": "incorrect"}).status_code == 200
+    assert c.put(job + "/items/short", json={"feedback": "incorrect"}).status_code == 200
+    updated = c.get("/api/reports/weekly?courseId=demo-a-course").json()
+    assert updated["verified"]["possible"] == 3 and updated["selfAssessments"] == 0
     assert len(reviews) == 3
     assert {row["knowledgePoint"] for row in reviews} == {"导数", "trueFalse", "fill"}
-    path = job + "/items/single/check"
-    repeated = c.post(path, json={"answer": "B"}).json()
+    path = job + "/items/multiple/check"
+    repeated = c.post(path, json={"answer": ["B"]}).json()
     assert len(c.get("/api/reviews?courseId=demo-a-course").json()) == 3
     fallback = "/api/ai/reviews/" + repeated["reviewTaskId"] + "/questions"
-    assert [card["id"] for card in c.get(fallback).json()] == ["single", "multiple"]
+    assert [card["id"] for card in c.get(fallback).json()] == ["multiple"]
     c.post("/api/session", json={"token": tokens[1]})
     assert c.get(fallback).status_code == 404
     assert c.post(path, json={"answer": "简答"}).status_code == 404

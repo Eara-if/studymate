@@ -69,7 +69,7 @@ def calculate(
     attempts = sorted(attempts, key=lambda row: (row.submitted_at, row.attempt_id))
     week_attempts = [row for row in attempts if start <= row.submitted_at < end]
     first_attempts = [row for row in week_attempts if row.redo_of is None]
-    verified = scores(row for row in first_attempts if row.category == "verified")
+    verified = scores(row for row in first_attempts if row.category in ("verified", "aiObjective"))
     reference = scores(row for row in first_attempts if row.category == "reference")
 
     eligible = list(reversed(eligible_attempts(attempts)))

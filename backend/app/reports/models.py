@@ -17,7 +17,7 @@ class AttemptRecord(ReportModel):
     submitted_at: datetime
     revision: int
     redo_of: str | None
-    category: Literal["verified", "reference", "selfAssessment", "skipped"]
+    category: Literal["verified", "aiObjective", "reference", "selfAssessment", "skipped"]
     score: float | None
     maximum: float | None
     answer_seen: bool = False
