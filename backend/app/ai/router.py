@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import select
 
 from ..access import CurrentUser, DB, accessible_course
-from ..models import User
+from ..models import Event, ReviewTask, User
+from ..review.api import schedule_mistake
 from .models import AiJob, Schema, StudyMark
 from .models import AiConsent, CandidateResult, ConsentInput, ConsentResult, DISCLOSURE_VERSION, JobInput, JobResult
 from .sources import catalog_source
@@ -111,6 +112,7 @@ class StudyAnswer(Schema):
 
 @router.post("/jobs/{job_id}/items/{item_id}/check")
 def check_answer(job_id: str, item_id: str, body: StudyAnswer, db: DB, user: CurrentUser):
+    db.get(User, user, with_for_update=True)
     job = read_job(db, user, job_id)
     if job_view(db, job).status != "succeeded" or job.purpose != "questionGeneration":
         raise HTTPException(404, "题目已不可用。")
@@ -134,7 +136,51 @@ def check_answer(job_id: str, item_id: str, body: StudyAnswer, db: DB, user: Cur
         correct = answer == expected
     if not valid:
         raise HTTPException(422, "请填写完整答案。")
-    return {"correct": correct}
+    if correct is not False:
+        return {"correct": correct}
+    mark = db.get(StudyMark, (job_id, item_id))
+    if mark and mark.feedback == "incorrect":
+        return {"correct": False}
+    points = item.get("knowledgePointIds") or job.request.get("knowledgePointIds") or []
+    topic = next((point.strip() for point in points if point.strip()), None)
+    if not topic:
+        topic = item["stem"].strip()[:100] + " · " + item_id[:8]
+    now = datetime.now(timezone.utc)
+    task = schedule_mistake(db, user, job.course_id, topic, now)
+    db.add(Event(user_id=user, course_id=job.course_id, kind="aiMistake", occurred_at=now,
+                 payload={"taskId": task.id, "jobId": job.id, "itemId": item_id, "topic": topic}))
+    result = {"correct": False, "reviewTaskId": task.id, "due": task.due.isoformat()}
+    db.commit()
+    return result
+
+
+@router.get("/reviews/{task_id}/questions")
+def review_questions(task_id: str, db: DB, user: CurrentUser, response: Response):
+    response.headers["Cache-Control"] = "private, no-store"
+    task = db.get(ReviewTask, task_id)
+    if not task or task.user_id != user or task.status != "open":
+        raise HTTPException(404, "复习任务不可用。")
+    accessible_course(db, user, task.course_id)
+    events = db.scalars(select(Event).where(
+        Event.user_id == user, Event.course_id == task.course_id, Event.kind == "aiMistake"
+    ).order_by(Event.id.desc()))
+    cards = []
+    seen = set()
+    for event in events:
+        link = event.payload
+        if link["topic"] != task.knowledge_point or link["itemId"] in seen:
+            continue
+        seen.add(link["itemId"])
+        job = db.get(AiJob, link["jobId"])
+        if not job or job.user_id != user or job.course_id != task.course_id or job_view(db, job).status != "succeeded":
+            continue
+        mark = db.get(StudyMark, (job.id, link["itemId"]))
+        if mark and mark.feedback == "incorrect":
+            continue
+        item = next((row for row in job.result["items"] if row["id"] == link["itemId"]), None)
+        if item:
+            cards.append(card(job, item, mark))
+    return cards
 
 
 class MarkChange(Schema):

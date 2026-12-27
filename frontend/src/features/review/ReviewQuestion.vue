@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { api, explain, RequestError } from '../../api'
+import StudyCard from '../ai/StudyCard.vue'
+import type { Card, Material } from '../ai/types'
 import QuestionInput from '../practice/QuestionInput.vue'
 import { cleanAnswer, emptyAnswer, hasAnswer } from '../practice/question'
 import type { Answer, Preview, Question } from '../practice/question'
@@ -8,6 +10,8 @@ import type { Answer, Preview, Question } from '../practice/question'
 const props = defineProps<{ courseId: string; taskId: string }>()
 const emit = defineEmits<{ close: []; done: [message: string] }>()
 const question = ref<Question>()
+const cards = ref<Card[]>([])
+const materials = ref<Material[]>([])
 const answer = ref<Answer>('')
 const loading = ref(true)
 const sending = ref(false)
@@ -24,6 +28,14 @@ onMounted(async () => {
       practiceId = preview.practiceId
       question.value = preview.questions[0]
       answer.value = emptyAnswer(question.value)
+    } else {
+      cards.value = await api<Card[]>('/ai/reviews/'+encodeURIComponent(props.taskId)+'/questions')
+      if (cards.value.length) {
+        const id = encodeURIComponent(props.courseId)
+        const path = cards.value[0].sourceRefs[0]?.materialVersionId.startsWith('catalog-')
+          ? '/ai/catalog/'+id : '/courses/'+id+'/materials'
+        materials.value = (await api<Material[]>(path)).map(m=>({...m,courseId:props.courseId}))
+      }
     }
   } catch (cause) {
     error.value = explain(cause)
@@ -63,6 +75,10 @@ async function submit() {
       <button class="button-primary" :disabled="sending || !hasAnswer(answer)" @click="submit">
         {{ sending ? '提交中…' : pending ? '重试提交' : '提交复习答案' }}
       </button>
+    </template>
+    <template v-else-if="cards.length">
+      <p>本次回顾 AI 错题，核对参考答案后可在复习列表标记已回顾。</p>
+      <StudyCard v-for="(card,i) in cards" :key="card.id" :card="card" :materials="materials" practice @changed="cards[i]=$event"/>
     </template>
     <p v-else-if="!error" role="status">当前没有近 24 小时内未作答的已核对客观题。可以先回看资料，再标记已回顾，连续答对次数不变。</p>
     <button class="text-action" :disabled="sending" @click="emit('close')">返回复习列表</button>

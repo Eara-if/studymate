@@ -194,11 +194,6 @@ async function savePlan(action: 'create' | 'confirm' | 'reject') {
           <dd class="metric-note">得分 {{ report.verified.earned }} / {{ report.verified.possible }} · 完整答对 {{ report.verified.correct }} / {{ report.verified.count }} 题</dd>
         </div>
         <div>
-          <dt>AI 题目参考得分率</dt>
-          <dd>{{ showPercent(report.reference.percent) }}</dd>
-          <dd class="metric-note">参考得分 {{ report.reference.earned }} / {{ report.reference.possible }} · {{ report.reference.count }} 题</dd>
-        </div>
-        <div>
           <dt>复习完成率</dt>
           <dd>{{ showPercent(report.review.percent, '不适用') }}</dd>
           <dd class="metric-note">周末前完成 {{ report.review.completed }} / 原定到期 {{ report.review.due }} 项</dd>

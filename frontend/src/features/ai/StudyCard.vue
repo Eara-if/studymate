@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useCompanion } from '../companion/state'
 import Icon from '../../Icon.vue'
 import { questionTypes, type Card, type Material } from './types'
 import { api, explain } from '../../api'
@@ -19,6 +20,8 @@ const answer = computed(()=>{
   if (typeof value==='boolean') return value?'正确':'错误'
   return Array.isArray(value)?value.join('\n'):value || props.card.text
 })
+const companion = useCompanion()
+const reviewDue = ref('')
 const submitted = ref(false)
 const visible = computed(() => submitted.value || (!props.card.type && !props.practice))
 const selected = ref<string[]>([])
@@ -43,8 +46,10 @@ async function submit() {
     if (c.type) {
       const response = c.type === 'multiple' ? selected.value : c.type === 'fill' ? blanks.value :
         c.type === 'short' ? attempt.value : choice.value
-      const result = await api<{correct:boolean | null}>(`/ai/jobs/${c.jobId}/items/${c.id}/check`, 'POST', {answer:response})
+      const result = await api<{correct:boolean | null; due?:string}>(`/ai/jobs/${c.jobId}/items/${c.id}/check`, 'POST', {answer:response})
       correct.value = result.correct
+      reviewDue.value = result.due || ''
+      if (reviewDue.value) void companion.refresh()
     }
     submitted.value = true
   } catch (e) { error.value = explain(e) }
@@ -57,6 +62,7 @@ function retry() {
   blanks.value = []
   attempt.value = ''
   correct.value = null
+  reviewDue.value = ''
   page.value = current.value = ''
 }
 const attempt = ref('')
@@ -120,6 +126,7 @@ async function mark(body: {saved?:boolean; feedback?:string}) {
       <button v-if="!submitted" type="submit" class="button-primary" :disabled="busy || !canSubmit">提交答案</button>
       <template v-else>
         <p role="status">{{ correct===null?'已提交，请对照参考答案自评。':correct?'回答正确':'回答错误' }}</p>
+        <p v-if="reviewDue">已加入错题复习 · {{ reviewDue }}</p>
         <button type="button" class="button-secondary" @click="retry">再做一次</button>
       </template>
     </form>
