@@ -219,7 +219,7 @@ async function savePlan(action: 'create' | 'confirm' | 'reject') {
 
       <details class="report-panel">
         <summary>作答记录（{{ report.attempts.length }}）</summary>
-        <p class="muted">得分率只计非重做的对应题目，简答、跳过和重做单列。</p>
+        <p class="muted">重做计入得分和简答自评，跳过单列。</p>
         <ul v-if="report.attempts.length" class="records">
           <li v-for="row in report.attempts" :key="row.attemptId">
             <strong>{{ row.topic }}</strong>

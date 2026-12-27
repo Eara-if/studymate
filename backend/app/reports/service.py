@@ -119,8 +119,6 @@ def week_metrics(db, user, course, week_start, cutoff):
         if excluded.get(item_id):
             continue
         objective = event.kind == "aiObjectiveSubmitted"
-        if item_id in first and event.id in ratings:
-            first[item_id].self_assessment = ratings[event.id]
         attempts.append(AttemptRecord(
             attempt_id=f"ai-{event.id}", question_version_id=item_id, topic=event.payload["topic"],
             submitted_at=as_utc(event.occurred_at), revision=1, category="aiObjective" if objective else "selfAssessment",

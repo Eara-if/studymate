@@ -5,8 +5,8 @@ import Icon from '../../Icon.vue'
 import { questionTypes, type Card, type Material } from './types'
 import { api, explain } from '../../api'
 
-const props = defineProps<{ card:Card; materials:Material[]; practice:boolean }>()
-const emit = defineEmits<{ changed:[updated:Card] }>()
+const props = defineProps<{ card:Card; materials:Material[]; practice:boolean; completed?:boolean }>()
+const emit = defineEmits<{ changed:[updated:Card]; answered:[card:Card] }>()
 const feedback = {helpful:'有帮助',unhelpful:'没帮助',incorrect:'答案有误'}
 const citations=computed(()=>{
   const pages=new Map<string,Card['sourceRefs'][number]>()
@@ -36,6 +36,7 @@ async function assess(value:string) {
   finally { busy.value = false }
 }
 const submitted = ref(false)
+const archived = ref(!!props.completed)
 const visible = computed(() => submitted.value || (!props.card.type && !props.practice))
 const selected = ref<string[]>([])
 const blanks = ref<string[]>([])
@@ -67,6 +68,7 @@ async function submit() {
       if (reviewDue.value) void companion.refresh()
     }
     submitted.value = true
+    if(c.type) emit("answered",c)
   } catch (e) { error.value = explain(e) }
   finally { busy.value = false }
 }
@@ -120,7 +122,8 @@ async function mark(body: {saved?:boolean; feedback?:string}) {
   <article class="surface">
     <small>{{ card.demo?'本地演示 · 示例内容':'AI 生成 · 待核对' }}{{ card.feedback==='incorrect'?' · 已标记有误，已移出练习':'' }}</small>
     <h3><span v-if="card.type && questionTypes[card.type]">【{{ questionTypes[card.type] }}】</span>{{ card.stem || card.question || '资料解读' }}</h3>
-    <form v-if="card.type || practice" @submit.prevent="submit">
+    <button v-if="archived" class="button-secondary" @click="archived=false">重做</button>
+    <form v-else-if="card.type || practice" @submit.prevent="submit">
       <fieldset :disabled="submitted || busy">
         <legend>我的答案</legend>
         <template v-if="card.type==='single' || card.type==='multiple'">

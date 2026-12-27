@@ -105,7 +105,7 @@ function start(ids: string[], redo = false) {
   state.value = { phase: 'answer', index: 0, round: redo ? (state.value?.round ?? 1) + 1 : 1,
     entries: ids.map((id,i) => ({
       questionVersionId: id, answer: emptyAnswer(byId.value.get(id)),
-      skipped: false, redoOf: redo ? prior[i].receipt?.attemptId : undefined, correction: redo && prior[i].viewed,
+      skipped: false, redoOf: redo ? prior[i].receipt?.attemptId : byId.value.get(id)?.completedAttemptId || undefined, correction: redo && prior[i].viewed,
     })) }
   feedback.value = {}
   error.value = ''

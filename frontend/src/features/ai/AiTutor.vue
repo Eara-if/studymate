@@ -36,6 +36,15 @@ watch(kinds, values=>{
 const library=ref(false)
 const results=ref<Card[]>([])
 const bank=ref<Card[]>([])
+const completed=ref<Card[]>([])
+const archive=ref(false)
+const doneIds=computed(()=>new Set(completed.value.map(c=>c.id)))
+const untried=computed(()=>bank.value.filter(c=>!doneIds.value.has(c.id)))
+const visibleBank=ref<Card[]>([])
+watch([archive,bank],()=>{visibleBank.value=untried.value},{immediate:true})
+function recordDone(card:Card){
+  if(!doneIds.value.has(card.id)) completed.value.unshift(card)
+}
 const job=ref<Job>()
 const busy=ref(false)
 const error=ref('')
@@ -95,7 +104,7 @@ async function load() {
   busy.value=true
   error.value=notice.value=''
   job.value=undefined
-  results.value=bank.value=[]
+  results.value=bank.value=completed.value=[]
   try {
     const [info, access] = await Promise.all([
       api<Disclosure>('/ai/consents/disclosure'),
@@ -111,8 +120,10 @@ async function load() {
     materials.value=versions.filter(v=>v.processingStatus==='completed'&&v.allowAI!==false).map(v=>({...v,courseId:props.courseId}))
     selected.value=selected.value.filter(id=>materials.value.some(m=>m.materialVersionId===id))
     if (materials.value.length===1) selected.value=[materials.value[0].materialVersionId]
-    const data=await api<{cards:Card[];latestJobId?:string}>('/ai/study?courseId='+encodeURIComponent(props.courseId))
+    const data=await api<{cards:Card[];completed:Card[];latestJobId?:string}>('/ai/study?courseId='+encodeURIComponent(props.courseId))
     bank.value=data.cards
+    completed.value=data.completed
+    visibleBank.value=untried.value
     if (data.latestJobId && consent.value?.active) await poll(data.latestJobId)
   } catch(e) { error.value=explain(e) }
   finally { busy.value=false }
@@ -129,7 +140,7 @@ async function authorize(allow:boolean) {
     submission=crypto.randomUUID()
     if (!allow) {
       job.value=undefined
-      results.value=bank.value=[]
+      results.value=bank.value=completed.value=[]
       question.value=topic.value=''
       notice.value='已撤回 AI 授权。'
     }
@@ -158,6 +169,7 @@ async function ask() {
   finally { busy.value=false }
 }
 function changed(updated:Card) {
+  completed.value=completed.value.filter(c=>c.id!==updated.id || updated.feedback!=='incorrect').map(c=>c.id===updated.id?updated:c)
   const existed=bank.value.some(i=>i.id===updated.id)
   results.value=results.value.map(i=>i.id===updated.id?updated:i)
   bank.value=bank.value.filter(i=>i.id!==updated.id)
@@ -172,7 +184,7 @@ function changed(updated:Card) {
     <header>
       <h2 id="ai-title" tabindex="-1"><Icon name="book"/> AI 辅导</h2>
       <button :class="library?'button-primary':'button-secondary'" @click="library=!library;notice=''">
-        {{ library?'返回提问':'个人题库 · '+bank.length }}
+        {{ library?'返回提问':'个人题库 · '+(untried.length+completed.length) }}
       </button>
     </header>
     <p v-if="error" role="alert">{{ error }} <button class="text-action" :disabled="busy" @click="load">重新加载</button></p>
@@ -181,9 +193,13 @@ function changed(updated:Card) {
       <div class="surface">
         <h3>个人题库</h3>
         <p>先作答，再核对原文。客观题计入成绩，简答题记录自评。标记有误的题目会从统计中移除。</p>
-        <p v-if="!bank.length">还没有题卡。可以在回答下方点击「加入个人题库」。</p>
+        <div class="modes">
+          <button :aria-pressed="!archive" @click="archive=false">未做 · {{ untried.length }}</button>
+          <button :aria-pressed="archive" @click="archive=true">已完成 · {{ completed.length }}</button>
+        </div>
+        <p v-if="!bank.length && !completed.length">还没有题卡。可以在回答下方点击「加入个人题库」。</p>
       </div>
-      <StudyCard v-for="item in bank" :key="item.id" :card="item" :materials="materials" practice @changed="changed"/>
+      <StudyCard v-for="item in (archive ? completed : visibleBank)" :key="item.id + (archive ? '-done' : '-new')" :card="item" :materials="materials" practice :completed="archive" @answered="recordDone" @changed="changed"/>
     </template>
     <template v-else-if="disclosure">
       <div v-if="accessMode==='inviteOnly'" class="surface invitation">
@@ -242,7 +258,7 @@ function changed(updated:Card) {
         <p v-for="warning in job?.warnings" :key="warning" class="muted">{{ formatWarning(warning) }}</p>
       </div>
       <p v-if="results[0]?.stem" role="status">本次生成 {{ results.length }} 道练习题，请对照原文核对答案。</p>
-      <StudyCard v-for="item in results" :key="item.id" :card="item" :materials="materials" :practice="false" @changed="changed"/>
+      <StudyCard v-for="item in results" :key="item.id" :card="item" :materials="materials" :practice="false" :completed="doneIds.has(item.id)" @answered="recordDone" @changed="changed"/>
     </template>
   </section>
 </template>

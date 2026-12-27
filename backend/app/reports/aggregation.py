@@ -69,8 +69,8 @@ def calculate(
     attempts = sorted(attempts, key=lambda row: (row.submitted_at, row.attempt_id))
     week_attempts = [row for row in attempts if start <= row.submitted_at < end]
     first_attempts = [row for row in week_attempts if row.redo_of is None]
-    verified = scores(row for row in first_attempts if row.category in ("verified", "aiObjective"))
-    reference = scores(row for row in first_attempts if row.category == "reference")
+    verified = scores(row for row in week_attempts if row.category in ("verified", "aiObjective"))
+    reference = scores(row for row in week_attempts if row.category == "reference")
 
     eligible = list(reversed(eligible_attempts(attempts)))
     current = sample((row for row in eligible if start <= row.submitted_at < end), 10)
@@ -111,7 +111,7 @@ def calculate(
 
     return WeeklyMetrics(
         verified=verified, reference=reference,
-        self_assessments=sum(row.category == "selfAssessment" for row in first_attempts),
+        self_assessments=sum(row.category == "selfAssessment" for row in week_attempts),
         skipped=sum(row.category == "skipped" for row in first_attempts),
         redone=sum(row.redo_of is not None for row in week_attempts),
         review=ReviewProgress(completed=completed, due=len(reviews),

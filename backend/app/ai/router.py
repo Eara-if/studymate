@@ -279,6 +279,14 @@ def mark_item(job_id: str, item_id: str, body: MarkChange, db: DB, user: Current
         return card(job, item, mark)
 
 
+def completed_items(db, user, course_id):
+    events = db.scalars(select(Event).where(
+        Event.user_id == user, Event.course_id == course_id,
+        Event.kind.in_(("aiShortSubmitted", "aiObjectiveSubmitted"))
+    ).order_by(Event.id.desc()))
+    return list(dict.fromkeys(event.payload["itemId"] for event in events))
+
+
 @router.get("/study")
 def study(courseId: str, db: DB, user: CurrentUser, response: Response):
     """Resume the last task and show only cards backed by currently accessible sources."""
@@ -300,7 +308,18 @@ def study(courseId: str, db: DB, user: CurrentUser, response: Response):
             item = next((row for row in job.result["items"] if row["id"] == mark.item_id), None)
             if item:
                 cards.append(card(job, item, mark))
-    return {"latestJobId": latest.id if latest else None, "cards": cards}
+    done = completed_items(db, user, courseId)
+    archived = []
+    if done:
+        for job in db.scalars(query.where(AiJob.purpose == "questionGeneration", AiJob.status == "succeeded")):
+            items = [item for item in job.result["items"] if item["id"] in done]
+            if not items or job_view(db, job).status != "succeeded":
+                continue
+            for item in items:
+                mark = db.get(StudyMark, (job.id, item["id"]))
+                if not mark or mark.feedback != "incorrect":
+                    archived.append(card(job, item, mark))
+    return {"latestJobId": latest.id if latest else None, "cards": cards, "completed": archived}
 
 
 @router.get("/jobs/{job_id}/study")

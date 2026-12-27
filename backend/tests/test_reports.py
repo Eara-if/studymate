@@ -51,7 +51,7 @@ def test_fixed_scoring_and_review_fixtures():
         for i in range(4)
     ]
     metrics = calculate(WEEK_START, END, attempts, reviews, [])
-    assert metrics.verified.percent == 62.5
+    assert metrics.verified.percent == 70
     assert metrics.reference.percent == 50
     assert (metrics.self_assessments, metrics.redone, metrics.skipped) == (2, 1, 1)
     assert (metrics.review.completed, metrics.review.due, metrics.review.percent) == (3, 4, 75)
