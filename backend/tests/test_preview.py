@@ -9,8 +9,8 @@ def test_preview_and_feedback(catalog):
     assert c.get(path + "demo-a-course").json()["questions"] == []
     data = c.get(path + "sample-course").json()
     questions = data["questions"]
-    assert len({q["questionVersionId"] for q in questions}) == 15
-    assert Counter(q["type"] for q in questions) == dict(single=4, multiple=3, fill=3, trueFalse=3, short=2)
+    assert len({q["questionVersionId"] for q in questions}) == 33
+    assert Counter(q["type"] for q in questions) == dict(single=22, multiple=3, fill=3, trueFalse=3, short=2)
     assert all("answer" not in q for q in questions)
     result = c.post("/api/practice/submissions", json={
         "courseId": "sample-course", "practiceId": data["practiceId"],

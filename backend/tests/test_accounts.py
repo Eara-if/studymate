@@ -20,7 +20,7 @@ def test_verified_signup_login_and_reset(catalog, tmp_path, monkeypatch):
     assert c.post(root + "verify", json=verify).status_code == 200
     assert c.post(root + "verify", json=verify).status_code == 400
     assert c.get("/api/session").json()["displayName"] == "learner"
-    assert len(c.get("/api/practice/preview?courseId=sample-course").json()["questions"]) == 15
+    assert len(c.get("/api/practice/preview?courseId=sample-course").json()["questions"]) == 33
     assert c.get("/api/courses/demo-a-course").status_code == 404
     c.delete("/api/session")
     assert c.post(root + "login", json=credentials).status_code == 200

@@ -13,6 +13,7 @@ RUN pip install --no-cache-dir -r requirements-dev.txt && useradd --create-home 
 COPY backend/alembic.ini ./
 COPY backend/migrations/ ./migrations/
 COPY backend/app/ ./app/
+COPY backend/scripts/weekly_demo_online.py ./scripts/weekly_demo_online.py
 COPY --from=web /web/dist ./public
 USER study
 EXPOSE 10000
