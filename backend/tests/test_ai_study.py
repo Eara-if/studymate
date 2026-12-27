@@ -214,5 +214,13 @@ def test_submit_generated_answers(catalog, monkeypatch):
         path = job + "/items/" + kind + "/check"
         assert c.post(path, json={"answer": wrong}).json()["correct"] is (None if kind == "short" else False)
         assert c.post(path, json={"answer": right}).json()["correct"] is (None if kind == "short" else True)
+    reviews = c.get("/api/reviews?courseId=demo-a-course").json()
+    assert len(reviews) == 4
+    path = job + "/items/single/check"
+    repeated = c.post(path, json={"answer": "B"}).json()
+    assert len(c.get("/api/reviews?courseId=demo-a-course").json()) == 4
+    fallback = "/api/ai/reviews/" + repeated["reviewTaskId"] + "/questions"
+    assert [card["id"] for card in c.get(fallback).json()] == ["single"]
     c.post("/api/session", json={"token": tokens[1]})
+    assert c.get(fallback).status_code == 404
     assert c.post(path, json={"answer": "简答"}).status_code == 404

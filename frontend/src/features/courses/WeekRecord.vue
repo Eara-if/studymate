@@ -6,7 +6,7 @@ import { api, explain } from '../../api'
 interface Score { earned:number; possible:number; percent:number | null; correct:number }
 interface Week {
   aggregateId:string; version:number; weekStart:string; weekEnd:string; dataRevision:number; ruleVersion:string
-  verified:Score; reference:Score; assessments:Record<string,number>; unassessed:number
+  verified:Score; assessments:Record<string,number>; unassessed:number
   skipped:number; redone:number; review:{due:number;completed:number}
   attempts:{category:string;redoOf:string|null;selfAssessment:string|null}[]
   adjustments:{topic:string;kind:string}[]; trend:{changePoints:number|null}
@@ -14,7 +14,6 @@ interface Week {
 
 interface Totals {
   verified: Pick<Score, 'percent' | 'possible' | 'earned'>
-  reference: Pick<Score, 'percent' | 'possible' | 'earned'>
   review: { completed: number; due: number }
   selfAssessments: number
   skipped: number
@@ -39,7 +38,7 @@ const props = defineProps<{ courseId:string }>()
 defineEmits<{ planning:[]; report:[id:string]; review:[] }>()
 const week = ref<Week>()
 const error = ref('')
-const scores = { verified:'已核对客观题', reference:'AI 参考分' }
+const scores = { verified:'已核对客观题' }
 async function load() {
   error.value = ''
   try {
@@ -126,7 +125,6 @@ onMounted(load)
 .stats { display:grid; gap:1rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); }
 article { padding:1.2rem; border-radius:16px; }
 .verified { color:var(--color-accent); background:var(--color-accent-wash); }
-.reference { color:var(--practice-brown); background:var(--practice-warm); }
 .reviews { color:var(--practice-green); background:var(--practice-mint); }
 strong { display:block; font-size:1.75rem; margin:.4rem 0; }
 h3 { font-size:1rem; }
