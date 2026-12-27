@@ -3,7 +3,6 @@
 from math import ceil
 
 from .models import (
-    PRACTICE_SET_MINUTES,
     SLOT_STEP_MINUTES,
     PlanTask,
     ScheduleResult,
@@ -93,20 +92,21 @@ def adaptive(goal, week_start, review_demands, content_items, warnings, *, cutof
     reserved = 0
     for d in ordered():
         if (
-            d.day in review_days
-            and reserved + PRACTICE_SET_MINUTES <= goal.capacity_minutes // 5
-            and left >= PRACTICE_SET_MINUTES
-            and any(b - a >= PRACTICE_SET_MINUTES for a, b in d.free)
+            goal.practice_minutes is not None
+            and d.day in review_days
+            and reserved + goal.practice_minutes <= goal.capacity_minutes // 5
+            and left >= goal.practice_minutes
+            and any(b - a >= goal.practice_minutes for a, b in d.free)
         ):
             add(
                 d,
                 "practice-" + str(d.day),
                 "practice",
                 "错题处理",
-                PRACTICE_SET_MINUTES,
+                goal.practice_minutes,
                 "复习日专项练习",
             )
-            reserved += PRACTICE_SET_MINUTES
+            reserved += goal.practice_minutes
 
     def duration(item):
         if item.auto_estimate and item.topic in mastery:

@@ -7,14 +7,14 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from ..access import CurrentUser, DB
-from ..models import Course, PlanDraftRow, PlanVersionRow, User
+from ..models import Course, PlanCheck, PlanExam, PlanDraftRow, PlanVersionRow, User
 from ..learning import diagnostics
 from ..reports.aggregation import SHANGHAI
 from .adaptive import adaptive
 from . import scheduler
 from .models import (
     MAX_WEEKLY_MINUTES, ActivePlanOut, ConfirmRequest, ConfirmedPlanOut, DraftCreateRequest,
-    DraftUpdateRequest, PlanConflict, PlanDraftOut, ScheduleResult, utc_now,
+    DraftUpdateRequest, PlanConflict, PlanDraftOut, PlanRuleViolation, PlanTask, to_minutes, to_hhmm, ScheduleResult, utc_now,
 )
 from .rules import validate_goal
 
@@ -54,12 +54,35 @@ class PlanStore:
         return select(PlanVersionRow).where(PlanVersionRow.user_id == self.user,
                                             PlanVersionRow.course_id == course_id)
 
-    def _active(self, course_id):
-        return self.db.scalar(self._versions(course_id).order_by(PlanVersionRow.id.desc()).limit(1))
+    def _active(self, course_id, week=None):
+        query = self._versions(course_id)
+        if week is not None:
+            query = query.join(PlanDraftRow, PlanDraftRow.id == PlanVersionRow.draft_id).where(
+                PlanDraftRow.payload["request"]["week_start"].as_string() == week.isoformat())
+        return self.db.scalar(query.order_by(PlanVersionRow.id.desc()).limit(1))
+
+    def exam_date(self, course_id):
+        saved = self.db.get(PlanExam, (self.user, course_id))
+        if saved:
+            return saved.exam_date
+        first = self.db.scalar(self._versions(course_id).order_by(PlanVersionRow.id).limit(1))
+        if first:
+            return Draft.model_validate(self._row(first.draft_id).payload).request.goal.exam_date
+
+    def _check_request(self, course_id, request):
+        if self._active(course_id, request.week_start):
+            raise PlanConflict(409, "E_WEEK_EXISTS", "本周已有计划，请直接修改计划中的任务。")
+        exam = self.exam_date(course_id)
+        if exam and exam != request.goal.exam_date:
+            raise PlanConflict(409, "E_EXAM_LOCKED", f"本课程的考核日期已设为 {exam}。")
+        if not self.db.get(PlanExam, (self.user, course_id)):
+            self.db.add(PlanExam(user_id=self.user, course_id=course_id, exam_date=request.goal.exam_date))
 
     def weekly_plans(self, week, exclude_course=None):
         latest = (select(func.max(PlanVersionRow.id))
-                  .where(PlanVersionRow.user_id == self.user)
+                  .join(PlanDraftRow, PlanDraftRow.id == PlanVersionRow.draft_id)
+                  .where(PlanVersionRow.user_id == self.user,
+                         PlanDraftRow.payload["request"]["week_start"].as_string() == week.isoformat())
                   .group_by(PlanVersionRow.course_id))
         if exclude_course is not None:
             latest = latest.where(PlanVersionRow.course_id != exclude_course)
@@ -77,6 +100,7 @@ class PlanStore:
     def _schedule(self, course_id, request):
         goal = request.goal
         warnings = validate_goal(goal, request.week_start)
+        self._check_request(course_id, request)
         windows = list(goal.availability)
         total = goal.capacity_minutes
         for title, other in self.weekly_plans(request.week_start, course_id):
@@ -166,6 +190,8 @@ class PlanStore:
                 active = self._active(row.course_id)
                 if payload.expected_version != draft.base or draft.base != (active.id if active else None):
                     raise PlanConflict(409, "E_PLAN_VERSION_CONFLICT", "现行计划已更新，请重新生成草案")
+                self._check_request(row.course_id, draft.request)
+                validate_goal(draft.request.goal, draft.request.week_start)
                 for title, other in self.weekly_plans(draft.request.week_start, row.course_id):
                     if any(a.task_date == b.task_date and a.start < b.end and b.start < a.end
                            for a in draft.result.tasks for b in other.result.tasks):
@@ -195,12 +221,61 @@ class PlanStore:
         self.db.flush()
         return version
 
-    def get_active(self, course_id):
-        version = self._active(course_id)
+    def edit_task(self, course_id, week, edit):
+        self._lock()
+        current = self._active(course_id, week)
+        if not current or current.id != edit.version:
+            raise PlanConflict(409, "E_PLAN_CHANGED", "计划已更新，请刷新后再修改。")
+        draft = Draft.model_validate(self._row(current.draft_id).payload)
+        tasks = draft.result.tasks
+        index = edit.position
+        if (index is not None and index >= len(tasks)) or (edit.remove and index is None):
+            raise PlanConflict(409, "E_TASK_MISSING", "任务不存在。")
+        # Keep the original positions until check-ins have been transferred.
+        indexed = [(i, t) for i, t in enumerate(tasks) if i != index]
+        if not edit.remove:
+            day = edit.day
+            if not day or not 0 <= (day - week).days < 7 or day >= self.exam_date(course_id):
+                raise PlanRuleViolation("E_TASK_DATE", "请选择本周且在考核日之前的复习时间。")
+            end = to_minutes(edit.start) + edit.minutes
+            if end > 1440 or not edit.topic.strip():
+                raise PlanRuleViolation("E_TASK_INPUT", "请填写任务名称，并确保任务在当天结束。")
+            finish = to_hhmm(end)
+            others = [t for _, t in indexed]
+            for _, plan in self.weekly_plans(week, course_id):
+                others.extend(plan.result.tasks)
+            if any(t.task_date == day and t.start < finish and edit.start < t.end for t in others):
+                raise PlanRuleViolation("E_TASK_OVERLAP", "该时间已安排任务，请选择其他时段。")
+            old = tasks[index] if index is not None else None
+            task = PlanTask(task_id=old.task_id if old else uuid4().hex, task_date=day,
+                            start=edit.start, end=finish, kind=edit.kind, topic=edit.topic.strip(),
+                            estimated_minutes=edit.minutes, reason="手动安排",
+                            original_due_date=old.original_due_date if old and edit.kind == "review" else None,
+                            activity=old.activity if old else "learn")
+            indexed.append((index, task))
+        indexed.sort(key=lambda pair: (pair[1].task_date, pair[1].start))
+        draft.result.tasks = [task for _, task in indexed]
+        draft.result.scheduled_minutes = sum(t.estimated_minutes for t in draft.result.tasks)
+        draft.result.buffer_minutes = sum(t.estimated_minutes for t in draft.result.tasks if t.kind == "practice")
+        draft.base = current.id
+        row = PlanDraftRow(id=uuid4().hex, user_id=self.user, course_id=course_id)
+        self.db.add(row)
+        version = self._commit_confirmation(row, draft, ConfirmRequest(expected_version=current.id, submission_id=uuid4().hex))
+        for position, (previous, _) in enumerate(indexed):
+            if previous is not None:
+                mark = self.db.get(PlanCheck, (current.id, previous))
+                if mark:
+                    mark.version_id, mark.position = version.id, position
+        self.db.commit()
+        return self.get_active(course_id, week)
+
+    def get_active(self, course_id, week=None):
+        exam = self.exam_date(course_id)
+        version = self._active(course_id, week)
         if version is None:
-            return ActivePlanOut(course_id=course_id, has_active_plan=False)
+            return ActivePlanOut(course_id=course_id, exam_date=exam, has_active_plan=False)
         draft = Draft.model_validate(self._row(version.draft_id).payload)
-        return ActivePlanOut(course_id=course_id, has_active_plan=True, plan_version_id=version.id,
+        return ActivePlanOut(course_id=course_id, exam_date=exam, has_active_plan=True, plan_version_id=version.id,
                              data_revision=draft.request.data_revision, policy_version=draft.request.policy_version,
                              tasks=draft.result.tasks, uncovered=draft.result.uncovered)
 

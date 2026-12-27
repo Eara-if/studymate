@@ -108,10 +108,18 @@ export function rejectDraft(
   )
 }
 
-export function readActivePlan(courseId: string): Promise<ActivePlan> {
+export function readActivePlan(courseId: string, weekStart: string): Promise<ActivePlan> {
   return request<ActivePlan>(
-    `/api/courses/${encodeURIComponent(courseId)}/active-plan`,
+    `/api/courses/${encodeURIComponent(courseId)}/active-plan?weekStart=${encodeURIComponent(weekStart)}`,
   )
+}
+
+export function editTask(courseId: string, week: string, payload: {
+  version: number; position: number | null; remove: boolean; topic: string
+  kind: import('./types').TaskKind; day: string; start: string; minutes: number
+}) {
+  return request<ActivePlan>(`/api/courses/${encodeURIComponent(courseId)}/active-plan/tasks?weekStart=${encodeURIComponent(week)}`,
+    { method: 'PATCH', body: JSON.stringify(payload) })
 }
 
 export interface DueReviewTask {

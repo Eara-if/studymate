@@ -114,8 +114,8 @@ def count_violations(goal: PlanGoal, result) -> list[str]:
         per_day.setdefault(task.task_date, []).append((start, end))
         total += task.estimated_minutes
         if task.kind == "practice":
-            if task.estimated_minutes != 36:
-                problems.append(f"{task.task_id} 练习组不是 36 分钟")
+            if task.estimated_minutes != goal.practice_minutes:
+                problems.append(f"{task.task_id} 练习组与设定时长不一致")
             practice[task.task_date] = practice.get(task.task_date, 0) + 1
         if task.kind == "review":
             if task.original_due_date is None:
@@ -155,6 +155,7 @@ def main() -> int:
         for hours in BUDGET_CASES:
             index += 1
             goal = PlanGoal(
+                practice_minutes=25,
                 exam_date=EXAM_DATE,
                 scope=["函数", "极限"],
                 weekly_budget_hours=hours,

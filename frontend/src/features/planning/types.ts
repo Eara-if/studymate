@@ -13,6 +13,7 @@ export interface AvailabilityWindow {
 }
 
 export interface PlanGoal {
+  practiceMinutes?: number
   examDate: string
   scope: string[]
   availability: AvailabilityWindow[]
@@ -90,6 +91,7 @@ export interface ConfirmedPlan {
 }
 
 export interface ActivePlan {
+  examDate: string | null
   courseId: string
   hasActivePlan: boolean
   planVersionId: number | null

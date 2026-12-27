@@ -4,6 +4,7 @@ import { computed, onActivated, nextTick, ref, watch } from 'vue'
 import { api } from '../../api'
 import WeeklyCalendar from './WeeklyCalendar.vue'
 import AvailabilityEditor from './AvailabilityEditor.vue'
+import WeeklyTaskEditor from './WeeklyTaskEditor.vue'
 import PlanTaskList from './PlanTaskList.vue'
 import { useCompanion } from '../companion/state'
 const companion = useCompanion()
@@ -54,6 +55,7 @@ watch(courseId, async (id, _, cleanup) => {
 const weekStart = ref(mondayOf(new Date()))
 const refreshCalendar = ref(0)
 const examDate = ref('')
+const practiceMinutes = ref<number | ''>('')
 const availability = ref<AvailabilityWindow[]>([])
 const minutes = computed(() => availability.value.reduce((sum, window) => {
   const length = toMinutes(window.end) - toMinutes(window.start)
@@ -89,7 +91,7 @@ const syncing = ref(false)
 const status = ref<{ tone: 'info' | 'success' | 'error'; message: string } | null>(null)
 
 const edited = ref(false)
-watch([weekStart, examDate, availability, reviewDemands, contentItems],
+watch([weekStart, examDate, practiceMinutes, availability, reviewDemands, contentItems],
   () => {
     if (draft.value?.status === 'draft') edited.value = true
     status.value = null
@@ -113,7 +115,8 @@ function setStatus(tone: 'info' | 'success' | 'error', message: string) {
 function buildGoal(): PlanGoal {
   return {
     examDate: examDate.value,
-    scope: scopeItems.value,
+    scope: scopeItems.value.length ? scopeItems.value : reviewDemands.value.map(r => r.topic.trim()).filter((v,i,a) => a.indexOf(v) === i),
+    practiceMinutes: practiceMinutes.value || undefined,
     availability: availability.value,
   }
 }
@@ -121,12 +124,17 @@ function buildGoal(): PlanGoal {
 function validate(): string | null {
   if (!weekStart.value) return '请选择计划周的周一。'
   if (!examDate.value) return '请填写考核日期。'
-  if (examDate.value < toISODate(new Date())) return '考核日期不能早于今天。'
-  if (examDate.value < weekStart.value) return '考核日期不能早于计划周的周一。'
+  if (examDate.value <= toISODate(new Date()) || examDate.value <= weekStart.value || availability.value.some(w => {
+    const day = parseISODate(weekStart.value)
+    day.setDate(day.getDate() + w.weekday)
+    return toISODate(day) >= examDate.value
+  })) return '时间不足，请选择考核日之前的复习时间。'
+  if (practiceMinutes.value !== '' && (!Number.isInteger(practiceMinutes.value) || practiceMinutes.value < 15 || practiceMinutes.value > 180))
+    return '错题练习时长请填写 15 到 180 的整数。'
   const lastExamDate = parseISODate(weekStart.value)
   lastExamDate.setDate(lastExamDate.getDate() + 365)
   if (examDate.value > toISODate(lastExamDate)) return '考核日期须在计划周开始后的 365 天内。'
-  if (scopeItems.value.length === 0) return '请至少填写一项学习范围。'
+  if (!scopeItems.value.length && !reviewDemands.value.length) return '请至少添加一项学习或复习任务。'
   if (new Set(scopeItems.value).size !== scopeItems.value.length) return '学习范围有重复项，请合并后再生成。'
   if (!availability.value.length) return '请至少添加一个可用时段。'
   if (props.reportId && !suggestion.value) return '请先等待周报建议加载。'
@@ -152,7 +160,7 @@ function validate(): string | null {
 }
 
 async function submitDraft() {
-  if (busy.value || syncing.value) return
+  if (busy.value || syncing.value || !activePlan.value || activePlan.value.hasActivePlan) return
   const problem = validate()
   if (problem) {
     setStatus('error', problem)
@@ -183,7 +191,8 @@ async function submitDraft() {
       }, props.reportId)
       submissionId.value = createSubmissionId()
       confirmed.value = null
-      setStatus('info', '草案已生成；确认后才会替换在用计划。')
+      await loadActivePlan()
+      setStatus('info', '草案已生成，请核对安排后确认。')
     }
     edited.value = false
   } catch (error) {
@@ -200,7 +209,7 @@ async function confirmPlan() {
     const result = await confirmDraft(
       draft.value.draftId,
       {
-        expectedVersion: activePlan.value?.planVersionId ?? null,
+        expectedVersion: draft.value.baseActivePlanVersionId,
         submissionId: submissionId.value ?? createSubmissionId(),
       },
       draft.value.draftRevision,
@@ -269,9 +278,14 @@ async function reloadDraft() {
 
 async function loadActivePlan() {
   try {
-    activePlan.value = await readActivePlan(courseId.value)
+    const course = courseId.value
+    const week = weekStart.value
+    const result = await readActivePlan(course, week)
+    if (course !== courseId.value || week !== weekStart.value) return
+    activePlan.value = result
+    if (result.examDate) examDate.value = result.examDate
   } catch (error) {
-    handleFailure(error)
+    setStatus('error', error instanceof Error ? error.message : '计划读取失败。')
   }
 }
 
@@ -351,6 +365,12 @@ async function loadDueReviews() {
 }
 
 let loadingPlan: Promise<void> | undefined
+watch([courseId, weekStart], () => {
+  activePlan.value = null
+  draft.value = null
+  confirmed.value = null
+  if (weekStart.value) loadingPlan = loadActivePlan()
+}, { immediate: true })
 onActivated(() => {
   refreshCalendar.value++
   if (draft.value?.status !== 'draft') loadingPlan = loadActivePlan()
@@ -370,7 +390,7 @@ onActivated(loadDueReviews)
       <h2 id="planning-title" tabindex="-1">学习计划</h2>
       <p class="subtitle">
         填写考核日期、学习范围与每周可用时段，系统先排到期复习，再安排学习范围内的知识点，
-        尽量分散到不同日期，按需安排错题练习（最多 20%），跳过已过去的北京时间。可用时段是可选时间，任务较少时无需填满。确认后才会替换在用计划。
+        尽量分散到不同日期，按需安排错题练习（最多 20%），跳过已过去的北京时间。可用时段是可选时间，任务较少时无需填满。每周计划确认后，可直接增删或修改任务。
       </p>
     </header>
 
@@ -395,7 +415,7 @@ onActivated(loadDueReviews)
 
           <label class="field">
             <span>考核日期</span>
-            <input v-model="examDate" type="date" :disabled="busy" />
+            <input v-model="examDate" type="date" :disabled="busy || !!activePlan?.examDate || !activePlan" />
           </label>
 
         </div>
@@ -408,6 +428,11 @@ onActivated(loadDueReviews)
         </div>
       </fieldset>
 
+      <button v-if="!activePlan && status?.tone === 'error'" type="button" @click="loadActivePlan">重新读取计划</button>
+      <WeeklyTaskEditor v-if="activePlan?.hasActivePlan" :key="courseId + weekStart + activePlan.planVersionId"
+        :course-id="courseId" :week="weekStart" :plan="activePlan"
+        @saved="activePlan = $event; draft = null; refreshCalendar++; companion.refresh()" />
+      <template v-else-if="activePlan">
       <fieldset>
         <legend>学习范围</legend>
         <p v-if="contentItems.length === 0" class="hint">
@@ -453,7 +478,7 @@ onActivated(loadDueReviews)
                 type="number"
                 min="15"
                 max="180"
-                step="15"
+                step="1"
                 :disabled="busy"
               />
             </label>
@@ -478,7 +503,10 @@ onActivated(loadDueReviews)
       <AvailabilityEditor v-model="availability" :disabled="busy" />
 
       <fieldset>
-        <legend>到期复习（来自复习策略）</legend>
+        <legend>复习任务</legend>
+        <label class="field">复习日错题练习时长（分钟，可选）
+          <input v-model.number="practiceMinutes" type="number" min="15" max="180" placeholder="留空则不安排" :disabled="busy" />
+        </label>
         <p v-if="reportId" class="hint">周报建议按所选可用时段自动排入。这里仅填写额外复习任务。</p>
         <div v-else class="review-sync">
           <span v-if="syncing" role="status">正在同步到期复习…</span>
@@ -515,7 +543,7 @@ onActivated(loadDueReviews)
                 type="number"
                 min="15"
                 max="180"
-                step="15"
+                step="1"
                 :disabled="busy"
               />
             </label>
@@ -537,6 +565,7 @@ onActivated(loadDueReviews)
 
 
 
+      </template>
       <p v-if="status" class="status" :class="`status-${status.tone}`"
          :role="status.tone === 'error' ? 'alert' : 'status'">
         <span class="status-tone">
@@ -547,9 +576,9 @@ onActivated(loadDueReviews)
       <p v-else-if="edited && draft?.status === 'draft'" class="budget-note" role="status">
         输入已修改，请重新生成草案后再确认。
       </p>
-      <p v-else-if="!draft" class="hint">手动填写后，先点“生成草案”预览安排，再点“确认计划”使其生效。</p>
+      <p v-else-if="activePlan && !activePlan.hasActivePlan && !draft" class="hint">手动填写后，先点“生成草案”预览安排，再点“确认计划”使其生效。</p>
       <p class="hint" v-if="draft && !draft.tasks.length && !edited">没有排入任务，请调整学习时段或改选下一周再生成。</p>
-      <div class="actions">
+      <div v-if="activePlan && !activePlan.hasActivePlan" class="actions">
         <button type="submit" class="button-primary" :disabled="busy || syncing">
           {{ draft && draft.status === 'draft' ? '重新生成草案' : '生成草案' }}
         </button>
@@ -577,7 +606,7 @@ onActivated(loadDueReviews)
     </form>
     </div>
 
-    <section v-if="draft" class="draft" aria-labelledby="draft-title">
+    <section v-if="draft && !activePlan?.hasActivePlan" class="draft" aria-labelledby="draft-title">
       <h2 id="draft-title">
         草案
         <span class="badge">{{ draft.status === 'draft' ? '待确认' : draft.status==='rejected'?'已拒绝':'已确认' }}</span>
@@ -616,7 +645,7 @@ onActivated(loadDueReviews)
     <section v-if="activePlan" class="active-plan" aria-labelledby="active-title">
       <h2 id="active-title">在用计划</h2>
       <p v-if="!activePlan.hasActivePlan" class="hint">
-        本学期还没有生效的计划。确认草案后就成为在用计划。
+        所选周还没有生效的计划。确认草案后就成为在用计划。
       </p>
       <template v-else>
         <p class="hint">
@@ -629,11 +658,7 @@ onActivated(loadDueReviews)
 
     <p v-if="confirmed" class="status status-success" role="status">
       <span class="status-tone">成功：</span>
-      计划版本 {{ confirmed.planVersionId }} 已生效<template
-        v-if="confirmed.supersededPlanVersionId"
-      >
-        ，原版本 {{ confirmed.supersededPlanVersionId }} 已作废</template
-      >。
+      计划版本 {{ confirmed.planVersionId }} 已生效。
     </p>
   </section>
 </template>

@@ -64,9 +64,9 @@ def summary(db: DB, user: CurrentUser, response: Response):
     response.headers["Cache-Control"] = "private, no-store"
     day = today()
     selected = {c["courseId"]: c["title"] for c in courses(db, user) if c["selected"]}
-    latest = select(func.max(PlanVersionRow.id)).where(
+    latest = select(func.max(PlanVersionRow.id)).join(PlanDraftRow, PlanDraftRow.id == PlanVersionRow.draft_id).where(
         PlanVersionRow.user_id == user, PlanVersionRow.course_id.in_(selected)
-    ).group_by(PlanVersionRow.course_id)
+    ).group_by(PlanVersionRow.course_id, PlanDraftRow.payload["request"]["week_start"].as_string())
     plans = db.execute(select(PlanVersionRow, PlanDraftRow.payload)
                        .join(PlanDraftRow, PlanDraftRow.id == PlanVersionRow.draft_id)
                        .where(PlanVersionRow.id.in_(latest), PlanDraftRow.user_id == user)).all()
@@ -85,7 +85,7 @@ def summary(db: DB, user: CurrentUser, response: Response):
         deadlines = {r.task_id: r.due_date for r in draft.request.review_demands}
         cid = version.course_id
         exam = draft.request.goal.exam_date
-        if exam >= day:
+        if exam >= day and not any(e["courseId"] == cid for e in exams):
             exams.append({"courseId": cid, "date": exam})
         for index, task in enumerate(draft.result.tasks):
             linked = reviews.get(task.task_id) if task.kind == "review" else None
@@ -118,9 +118,10 @@ def check(version: int, index: int, body: Check, db: DB, user: CurrentUser):
     if not row or row.user_id != user or not any(
             c["courseId"] == row.course_id and c["selected"] for c in courses(db, user)):
         raise HTTPException(404, "计划不可用")
-    if store._active(row.course_id).id != version:
+    draft = Draft.model_validate(store._row(row.draft_id).payload)
+    if store._active(row.course_id, draft.request.week_start).id != version:
         raise HTTPException(409, "计划已更新，请刷新")
-    tasks = Draft.model_validate(store._row(row.draft_id).payload).result.tasks
+    tasks = draft.result.tasks
     if not 0 <= index < len(tasks):
         raise HTTPException(404, "任务不存在")
     task = tasks[index]

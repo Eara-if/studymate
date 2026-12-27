@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 
 from ..access import DB, CurrentUser, accessible_course
 from .models import (
-    ActivePlanOut,
+    ActivePlanOut, TaskEdit,
     ConfirmRequest,
     ConfirmedPlanOut,
     DraftCreateRequest,
@@ -32,7 +32,7 @@ def _require_owned_draft(db: DB, user: CurrentUser, store: PlanStore, draft_id: 
 
     try:
         course_id = store.draft_course(draft_id)
-    except PlanConflict as exc:
+    except (PlanConflict, PlanRuleViolation) as exc:
         raise _to_http(exc) from exc
     accessible_course(db, user, course_id)
 
@@ -53,7 +53,7 @@ def create_draft(
     accessible_course(db, user, course_id)
     try:
         return store.create_draft(course_id, payload)
-    except PlanRuleViolation as exc:
+    except (PlanRuleViolation, PlanConflict) as exc:
         raise _to_http(exc) from exc
 
 
@@ -71,7 +71,7 @@ def read_draft(
     _require_owned_draft(db, user, store, draft_id)
     try:
         return store.get_draft(draft_id)
-    except PlanConflict as exc:
+    except (PlanConflict, PlanRuleViolation) as exc:
         raise _to_http(exc) from exc
 
 
@@ -113,7 +113,7 @@ def confirm_draft(
     try:
         result, _created = store.confirm(draft_id, payload, if_match)
         return result
-    except PlanConflict as exc:
+    except (PlanConflict, PlanRuleViolation) as exc:
         raise _to_http(exc) from exc
 
 
@@ -132,7 +132,7 @@ def reject_draft(
     _require_owned_draft(db, user, store, draft_id)
     try:
         return store.reject(draft_id, if_match)
-    except PlanConflict as exc:
+    except (PlanConflict, PlanRuleViolation) as exc:
         raise _to_http(exc) from exc
 
 
@@ -146,9 +146,20 @@ def read_active_plan(
     db: DB,
     user: CurrentUser,
     store: PlanStore = Depends(get_store),
+    weekStart: date | None = None,
 ) -> ActivePlanOut:
     accessible_course(db, user, course_id)
-    return store.get_active(course_id)
+    return store.get_active(course_id, weekStart)
+
+@router.patch("/api/courses/{course_id}/active-plan/tasks", response_model=ActivePlanOut)
+def edit_task(course_id: str, weekStart: date, payload: TaskEdit, db: DB, user: CurrentUser,
+              store: PlanStore = Depends(get_store)):
+    accessible_course(db, user, course_id)
+    try:
+        return store.edit_task(course_id, weekStart, payload)
+    except (PlanRuleViolation, PlanConflict) as exc:
+        raise _to_http(exc) from exc
+
 
 @router.get("/api/courses/{course_id}/occupied-times")
 def occupied_times(course_id: str, weekStart: date, db: DB, user: CurrentUser,

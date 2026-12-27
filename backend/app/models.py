@@ -272,6 +272,13 @@ class FeedbackFlag(Base):
     post_id = mapped_column(ForeignKey("discussion_posts.id"), primary_key=True)
     user_id = mapped_column(ForeignKey("users.id"), primary_key=True)
 
+class PlanExam(Base):
+    __tablename__ = "plan_exams"
+    user_id = mapped_column(ForeignKey("users.id"), primary_key=True)
+    course_id = mapped_column(ForeignKey("courses.id"), primary_key=True)
+    exam_date = mapped_column(Date, nullable=False)
+
+
 class PlanDraftRow(Base):
     __tablename__ = "plan_drafts"
     id = mapped_column(String(32), primary_key=True)
