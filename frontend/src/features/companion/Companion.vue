@@ -98,7 +98,45 @@ function clamp(left:number,top:number){
   pos.value={left:Math.max(6,Math.min(left,innerWidth-(size?.width||100)-6)),
     top:Math.max(6,Math.min(top,innerHeight-(size?.height||115)-6))}
 }
-function resize(){if(pos.value)clamp(pos.value.left,pos.value.top)}
+const popup = ref<HTMLElement>()
+const popupStyle = ref<{left:string; top:string; maxHeight:string}>()
+function placePopup(){
+  if(!actor.value || !popup.value)return
+  const pet=actor.value.getBoundingClientRect()
+  const box=popup.value
+  const gap=8
+  const above=pet.top-2*gap, below=innerHeight-pet.bottom-2*gap
+  const height=box.scrollHeight+box.offsetHeight-box.clientHeight
+  let maxHeight=innerHeight-2*gap
+  let x=pet.right-box.offsetWidth
+  let y:number
+  if(height>Math.max(above,below) && Math.max(pet.left,innerWidth-pet.right)>=box.offsetWidth+2*gap){
+    x=pet.left>=box.offsetWidth+2*gap ? pet.left-box.offsetWidth-gap : pet.right+gap
+    y=pet.top+(pet.height-Math.min(height,maxHeight))/2
+  }else{
+    const up=height<=above || above>=below
+    maxHeight=Math.max(0,up?above:below)
+    y=up ? pet.top-gap-Math.min(height,maxHeight) : pet.bottom+gap
+  }
+  popupStyle.value={
+    left:Math.max(gap,Math.min(x,innerWidth-box.offsetWidth-gap))+'px',
+    top:Math.max(gap,Math.min(y,innerHeight-Math.min(height,maxHeight)-gap))+'px',
+    maxHeight:maxHeight+'px'
+  }
+}
+watch([popup,actor],([box,pet],_,cleanup)=>{
+  if(!box || !pet)return
+  const observer=new ResizeObserver(placePopup)
+  observer.observe(box)
+  observer.observe(pet)
+  cleanup(()=>observer.disconnect())
+  placePopup()
+},{flush:'post'})
+watch([pos,panel,snapshot,cards],placePopup,{flush:'post'})
+function resize(){
+  if(pos.value)clamp(pos.value.left,pos.value.top)
+  placePopup()
+}
 function down(e:PointerEvent){
   if(!e.isPrimary||e.button!==0||!actor.value)return
   const rect=actor.value.getBoundingClientRect()
@@ -147,8 +185,8 @@ onUnmounted(()=>{
       <img :src="skin==='q'?q:portrait" alt="" draggable="false" @load="resize">
       <span v-if="!silent && cards.length && !panel" class="dot"></span>
     </button>
-    <div v-if="tip && !panel" class="tip" role="status">{{ tip }}</div>
-    <div v-if="panel" class="sheet">
+    <div v-if="tip && !panel" ref="popup" :style="popupStyle" class="tip" role="status">{{ tip }}</div>
+    <div v-if="panel" ref="popup" :style="popupStyle" class="sheet">
       <div class="top">
         <strong>{{ panel==='list'?'今日学习':'学习搭子设置' }}</strong>
         <button class="link" @click="panel=panel==='list'?'settings':'list'">{{panel==='list'?'设置':'返回提醒'}}</button>
@@ -202,9 +240,9 @@ onUnmounted(()=>{
 .buddy-icon img{width:100%;height:100%;object-fit:contain;object-position:bottom;animation:breathe 4s ease-in-out infinite}
 .buddy-icon.happy img{animation:cheer .45s ease-out 2}
 .dot{position:absolute;right:3px;top:10px;border:3px solid white;border-radius:50%;width:15px;height:15px;background:#f38836}
-.sheet,.tip{position:fixed;z-index:13;right:18px;bottom:154px;width:min(340px,calc(100vw - 36px));background:#fff;border:1px solid #dbe3fb;box-shadow:0 10px 38px #182f6426;border-radius:20px;padding:17px;overflow-wrap:anywhere}
-.sheet{max-height:calc(100dvh - 176px);overflow:auto}
-.tip{width:fit-content;max-width:min(300px,85vw);pointer-events:none;bottom:155px;padding:10px 16px;border-radius:16px 16px 4px 16px}
+.sheet,.tip{position:fixed;z-index:13;box-sizing:border-box;width:min(340px,calc(100vw - 36px));background:#fff;border:1px solid #dbe3fb;box-shadow:0 10px 38px #182f6426;border-radius:20px;padding:17px;overflow-wrap:anywhere}
+.sheet{overflow:auto}
+.tip{width:max-content;max-width:min(300px,85vw);pointer-events:none;overflow:auto;padding:10px 16px;border-radius:16px 16px 4px 16px}
 .top,.stats,.skins,label{display:flex;align-items:center;gap:8px;justify-content:space-between}
 .top strong{font-size:17px;margin-right:auto}
 .close{font-size:23px;color:#56678e;padding:1px 10px}
@@ -221,8 +259,8 @@ small{display:block;color:#556987;font-size:12px;margin-top:12px}
 select{padding:8px;border-radius:10px;color:inherit}
 @keyframes breathe{50%{transform:translateY(-4px)}}
 @keyframes cheer{50%{transform:translateY(-9px) rotate(4deg)}}
-@media(max-width:670px){.buddy{--size:58px}.buddy-icon{bottom:12px;right:12px}.sheet,.tip{bottom:96px}.sheet{max-height:calc(100dvh - 112px)}}
-@media(max-height:400px){.sheet{bottom:8px;max-height:95dvh}}
+@media(max-width:670px){.buddy{--size:58px}.buddy-icon{bottom:12px;right:12px}}
+
 :global(body:has([data-studying="true"]) .buddy-icon){--size:40px;opacity:.65}
 :global(body:has([data-studying="true"]) .buddy .tip){display:none}
 @media(prefers-reduced-motion:reduce){.buddy-icon img{animation:none!important}}
