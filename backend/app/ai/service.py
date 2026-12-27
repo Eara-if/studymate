@@ -87,12 +87,18 @@ def stop_unsent(db: Session, job: AiJob, reason: str, *, status: str = "blocked"
     job.status, job.reason, job.leased_until = status, reason, None
 
 
-def trial_allowed(db, user, provider):
+def trial_access(db, user, provider):
     name = os.getenv("STUDYMATE_AI_TRIAL_USERNAME")
     if not provider or provider.name != "DeepSeek" or name is None:
-        return True
+        return "open"
     account = db.get(Account, user)
-    return bool(name.strip() and account and account.username == name.strip().lower())
+    if name.strip() and account and account.username == name.strip().lower():
+        return "invited"
+    return "inviteOnly"
+
+
+def trial_allowed(db, user, provider):
+    return trial_access(db, user, provider) != "inviteOnly"
 
 
 def queue_job(db: Session, user: str, request: JobInput, provider: Provider | None, now: datetime) -> str:

@@ -10,7 +10,7 @@ from .models import AiJob, Schema, StudyMark
 from .models import AiConsent, CandidateResult, ConsentInput, ConsentResult, DISCLOSURE_VERSION, JobInput, JobResult
 from .sources import catalog_source
 from .provider import Provider, get_provider
-from .service import change_consent, job_view, queue_job, read_job, trial_allowed, write
+from .service import change_consent, job_view, queue_job, read_job, trial_access, trial_allowed, write
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 ConfiguredProvider = Annotated[Provider | None, Depends(get_provider)]
@@ -42,6 +42,12 @@ def disclosure(provider: ConfiguredProvider):
         "localDemo": "演示模式仅摘录资料或生成固定示例，不调用外部模型。",
     }.get(name, "模型服务未启用。你仍可查看课程资料。")
     return {"disclosureVersion": DISCLOSURE_VERSION, "provider": name, "scope": scope}
+
+
+@router.get("/access")
+def access(db: DB, user: CurrentUser, provider: ConfiguredProvider, response: Response):
+    response.headers["Cache-Control"] = "private, no-store"
+    return {"mode": trial_access(db, user, provider)}
 
 
 @router.get("/consents", response_model=ConsentResult)
