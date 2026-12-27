@@ -23,6 +23,18 @@ const answer = computed(()=>{
 const companion = useCompanion()
 const reviewDue = ref('')
 const reviewTopic = ref('')
+const assessmentId = ref<number>()
+const assessment = ref('')
+async function assess(value:string) {
+  if (busy.value || !assessmentId.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    await api('/ai/assessments/'+assessmentId.value, 'PUT', {value})
+    assessment.value = value
+  } catch(e) { error.value = explain(e) }
+  finally { busy.value = false }
+}
 const submitted = ref(false)
 const visible = computed(() => submitted.value || (!props.card.type && !props.practice))
 const selected = ref<string[]>([])
@@ -47,8 +59,9 @@ async function submit() {
     if (c.type) {
       const response = c.type === 'multiple' ? selected.value : c.type === 'fill' ? blanks.value :
         c.type === 'short' ? attempt.value : choice.value
-      const result = await api<{correct:boolean | null; due?:string; topic?:string}>(`/ai/jobs/${c.jobId}/items/${c.id}/check`, 'POST', {answer:response})
+      const result = await api<{correct:boolean | null; assessmentId?:number; due?:string; topic?:string}>(`/ai/jobs/${c.jobId}/items/${c.id}/check`, 'POST', {answer:response})
       correct.value = result.correct
+      assessmentId.value = result.assessmentId
       reviewDue.value = result.due || ''
       reviewTopic.value = result.topic || ''
       if (reviewDue.value) void companion.refresh()
@@ -59,6 +72,8 @@ async function submit() {
 }
 function retry() {
   submitted.value = false
+  assessmentId.value = undefined
+  assessment.value = ''
   choice.value = null
   selected.value = []
   blanks.value = []
@@ -134,6 +149,14 @@ async function mark(body: {saved?:boolean; feedback?:string}) {
     </form>
     <template v-if="visible">
       <p class="answer"><strong v-if="submitted">参考答案：</strong>{{ answer }}</p>
+      <fieldset v-if="assessmentId" :disabled="busy">
+        <legend>简答自评</legend>
+        <div class="actions">
+          <button v-for="value in ['掌握','部分掌握','需要复习']" :key="value" type="button"
+            :aria-pressed="assessment===value" @click="assess(value)">{{ value }}</button>
+        </div>
+        <small v-if="assessment" role="status">已记录 · {{ assessment }}</small>
+      </fieldset>
       <div class="actions">
         <button class="text-action" v-for="s in citations" :key="s.materialVersionId+':'+s.location" :disabled="busy" :aria-expanded="current===s.materialVersionId+s.location" @click="showSource(s.materialVersionId,s.location)">
           <Icon name="book" :size="16"/>{{ material(s.materialVersionId)?.name || '资料' }} · 第 {{ s.location.split(':')[1] }} {{ s.location.startsWith('slide:')?'张':'页' }}

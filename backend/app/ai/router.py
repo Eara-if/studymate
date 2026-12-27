@@ -160,6 +160,15 @@ def check_answer(job_id: str, item_id: str, body: StudyAnswer, db: DB, user: Cur
         correct = answer == expected
     if not valid:
         raise HTTPException(422, "请填写完整答案。")
+    if kind == "short":
+        submission = Event(user_id=user, course_id=job.course_id, kind="aiShortSubmitted",
+                           occurred_at=datetime.now(timezone.utc),
+                           payload={"itemId": item_id, "topic": review_topic(db, job, item)})
+        db.add(submission)
+        db.flush()
+        result = {"correct": None, "assessmentId": submission.id}
+        db.commit()
+        return result
     if correct is not False:
         return {"correct": correct}
     mark = db.get(StudyMark, (job_id, item_id))
@@ -173,6 +182,24 @@ def check_answer(job_id: str, item_id: str, body: StudyAnswer, db: DB, user: Cur
     result = {"correct": False, "reviewTaskId": task.id, "topic": topic, "due": task.due.isoformat()}
     db.commit()
     return result
+
+
+class ShortAssessment(Schema):
+    value: Literal["掌握", "部分掌握", "需要复习"]
+
+
+@router.put("/assessments/{submission_id}")
+def assess_short(submission_id: int, body: ShortAssessment, db: DB, user: CurrentUser):
+    db.get(User, user, with_for_update=True)
+    submission = db.get(Event, submission_id)
+    if not submission or submission.user_id != user or submission.kind != "aiShortSubmitted":
+        raise HTTPException(404, "简答记录不可用。")
+    accessible_course(db, user, submission.course_id)
+    db.add(Event(user_id=user, course_id=submission.course_id, kind="aiShortAssessed",
+                 occurred_at=datetime.now(timezone.utc),
+                 payload={"submissionId": submission_id, "value": body.value}))
+    db.commit()
+    return {"value": body.value}
 
 
 @router.get("/reviews/{task_id}/questions")

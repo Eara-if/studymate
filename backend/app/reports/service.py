@@ -109,6 +109,20 @@ def week_metrics(db, user, course, week_start, cutoff):
     data_revision = events[-1].id if events else 0
     window_start = min(midnight(end), cutoff) - RECENT_WINDOW - DAY
     attempts = read_attempts(db, user, course, window_start, midnight(end), cutoff, events)
+    ratings = {e.payload["submissionId"]: e.payload["value"] for e in events if e.kind == "aiShortAssessed"}
+    first = {}
+    for event in events:
+        if event.kind != "aiShortSubmitted" or not midnight(week_start) <= as_utc(event.occurred_at) < midnight(end):
+            continue
+        item_id = event.payload["itemId"]
+        if item_id in first and event.id in ratings:
+            first[item_id].self_assessment = ratings[event.id]
+        attempts.append(AttemptRecord(
+            attempt_id=f"ai-{event.id}", question_version_id=item_id, topic=event.payload["topic"],
+            submitted_at=as_utc(event.occurred_at), revision=1, category="selfAssessment",
+            score=None, maximum=None, redo_of=first[item_id].attempt_id if item_id in first else None,
+            self_assessment=ratings.get(event.id)))
+        first.setdefault(item_id, attempts[-1])
     reviews, outstanding = read_reviews(db, user, course, week_start, end, cutoff, events)
     metrics = calculate(week_start, cutoff, attempts, reviews, outstanding)
     return metrics, data_revision
