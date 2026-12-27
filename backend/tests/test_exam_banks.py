@@ -62,7 +62,7 @@ def test_catalog_backfills_existing_accounts_and_preserves_versions():
         assert db.get(QuestionVersion, key).prompt == {"stem": "previous version"}
         assert db.get(PracticeItem, ("existing-ds", key))
         assert db.scalar(select(func.count()).select_from(Practice)) == 3
-        assert db.scalar(select(func.count()).select_from(PracticeItem)) == 15 + 72 + 36
+        assert db.scalar(select(func.count()).select_from(PracticeItem)) == 15 + 72 + 36 + 54
         for bank in EXAM_BANKS.values():
             for item in bank:
                 q = db.get(QuestionVersion, item.id)
@@ -84,7 +84,8 @@ def test_new_and_existing_users_answer_and_review_independently(catalog, course)
     assert bank["practiceId"] != existing["practiceId"]
     items = EXAM_BANKS[course]
     questions = {q["questionVersionId"]: q for q in bank["questions"]}
-    assert set(questions) == {q.id for q in items}
+    from app.practice.tutorials import questions as tutorial_questions
+    assert set(questions) == {q.id for q in items} | {key for key, *_ in tutorial_questions(course)}
     for q in items:
         preview = questions[q.id]
         assert preview["source"] == q.source

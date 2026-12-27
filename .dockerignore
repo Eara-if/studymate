@@ -20,3 +20,6 @@
 **/*.pyc
 **/.env*
 **/*.sqlite*
+
+!backend/scripts/
+!backend/scripts/weekly_demo_online.py
