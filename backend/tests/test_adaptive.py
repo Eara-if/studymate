@@ -9,9 +9,9 @@ from app.reports.models import AttemptRecord
 MON = date(2026, 12, 21)
 
 
-def schedule(items, slots=4, budget=120, exam=5, reviews=(), cutoff=0, **kw):
+def schedule(items, slots=4, budget=120, exam=5, reviews=(), cutoff=0, practice=None, **kw):
     goal = PlanGoal(
-        scope=["A"],
+        practice_minutes=practice, scope=["A"],
         exam_date=MON + timedelta(days=exam),
         weekly_budget_minutes=budget,
         availability=[dict(weekday=d, start="19:00", end="20:00") for d in range(slots)],
@@ -30,7 +30,7 @@ def test_reclaimed_buffer_and_balance():
 
 
 def test_today_and_exam():
-    plan = schedule([item(t) for t in "AB"], cutoff=1440 + 19 * 60 + 1, exam=1)
+    plan = schedule([item(t) for t in "AB"], cutoff=1440 + 19 * 60 + 1, exam=2)
     assert [(t.task_date, t.start) for t in plan.tasks] == [(MON + timedelta(days=1), "19:15")]
     assert len(plan.uncovered) == 1
     assert not schedule([item()], cutoff=1440 * 7).tasks
@@ -47,9 +47,9 @@ def test_split_atomic_and_opt_out():
 
 def test_review_deadline_and_real_reserve():
     review = ReviewDemand(task_id="R", topic="T", estimated_minutes=15, due_date=MON)
-    plan = schedule([item()], reviews=[review], budget=180)
+    plan = schedule([item()], reviews=[review], budget=180, practice=29)
     assert plan.tasks[0].kind == "review" and plan.tasks[0].task_date == MON
-    assert plan.buffer_minutes == 36
+    assert plan.buffer_minutes == 29
     assert schedule([], reviews=[review], budget=120).buffer_minutes == 0
 
 

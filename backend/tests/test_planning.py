@@ -88,6 +88,7 @@ def _goal(
     return PlanGoal(
         exam_date=WEEK_START + timedelta(days=exam_days),
         scope=scope or ["函数", "极限"],
+        practice_minutes=27,
         weekly_budget_hours=hours,
         availability=availability,
     )
@@ -132,7 +133,7 @@ def _assert_hard_constraints(goal: PlanGoal, result) -> None:
         per_day.setdefault(task.task_date, []).append((start, end))
         total += task.estimated_minutes
         if task.kind == "practice":
-            assert task.estimated_minutes == 36
+            assert task.estimated_minutes == goal.practice_minutes
             practice[task.task_date] = practice.get(task.task_date, 0) + 1
         if task.kind == "review":
             assert task.original_due_date is not None
@@ -318,7 +319,7 @@ def test_draft_lifecycle_and_conflicts(client: TestClient) -> None:
     assert active.json()["planVersionId"] == first["planVersionId"]
 
 
-def test_second_plan_supersedes_first(client: TestClient) -> None:
+def test_weekly_plan_task_edits(client: TestClient) -> None:
     goal = _goal([AvailabilityWindow(weekday=2, start="19:00", end="21:00")], hours=1.0)
     first_draft = client.post("/api/courses/c1/plan-drafts", json=_payload(goal)).json()
     first = client.post(
@@ -327,27 +328,21 @@ def test_second_plan_supersedes_first(client: TestClient) -> None:
         headers={"If-Match": "1"},
     ).json()
 
-    second_draft = client.post("/api/courses/c1/plan-drafts", json=_payload(goal)).json()
-    assert second_draft["baseActivePlanVersionId"] == first["planVersionId"]
-
-    stale = client.post(
-        f"/api/plan-drafts/{second_draft['draftId']}/confirm",
-        json={"expectedVersion": None, "submissionId": "s2"},
-        headers={"If-Match": "1"},
-    )
-    assert stale.status_code == 409, stale.text
-    assert stale.json()["detail"]["code"] == "E_PLAN_VERSION_CONFLICT"
-
-    second = client.post(
-        f"/api/plan-drafts/{second_draft['draftId']}/confirm",
-        json={"expectedVersion": first["planVersionId"], "submissionId": "s2"},
-        headers={"If-Match": "1"},
-    )
-    assert second.status_code == 201, second.text
-    assert second.json()["supersededPlanVersionId"] == first["planVersionId"]
-
-    active = client.get("/api/courses/c1/active-plan").json()
-    assert active["planVersionId"] == second.json()["planVersionId"]
+    url = "/api/courses/c1"
+    assert client.post(url + "/plan-drafts", json=_payload(goal)).status_code == 409
+    endpoint = url + "/active-plan/tasks?weekStart=" + WEEK_START.isoformat()
+    edit = dict(version=first["planVersionId"], topic="复习", kind="review",
+                day=WEEK_START.isoformat(), start="09:15", minutes=27)
+    added = client.patch(endpoint, json=edit)
+    assert added.status_code == 200, added.text
+    assert added.json()["tasks"][0]["end"] == "09:42"
+    assert client.patch(endpoint, json=edit).status_code == 409
+    edit.update(version=added.json()["planVersionId"], position=0, minutes=19)
+    changed = client.patch(endpoint, json=edit).json()
+    assert changed["tasks"][0]["end"] == "09:34"
+    edit.update(version=changed["planVersionId"], remove=True)
+    assert client.patch(endpoint, json=edit).json()["tasks"] == []
+    assert client.post(url + "/plan-drafts", json=_payload(goal)).status_code == 409
 
 
 def test_overload_reports_uncovered(client: TestClient) -> None:
@@ -447,6 +442,7 @@ def test_failed_commit_rolls_back_previous_plan(monkeypatch: pytest.MonkeyPatch)
     assert created is True
     assert store.get_active("c1").plan_version_id == first.plan_version_id
 
+    payload.week_start += timedelta(days=7)
     second_draft = store.create_draft("c1", payload)
     assert second_draft.base_active_plan_version_id == first.plan_version_id
 

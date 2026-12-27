@@ -22,8 +22,6 @@ MAX_WEEKLY_MINUTES = 7 * 24 * 60
 MAX_WEEKLY_HOURS = MAX_WEEKLY_MINUTES / 60
 HORIZON_DAYS = 365
 
-# BR-15：15 题初始估时约 36 分钟。
-PRACTICE_SET_MINUTES = 36
 # BR-15：预留 20% 时间处理错题。
 BUFFER_RATIO = 0.20
 # 排程最小粒度，与界面 15 分钟时段一致。
@@ -70,6 +68,7 @@ class AvailabilityWindow(BaseSchema):
 class PlanGoal(BaseSchema):
     """BR-15 的目标输入。"""
 
+    practice_minutes: int | None = Field(default=None, ge=15, le=180)
     exam_date: date = Field(description="考核日期，须在未来一年内")
     scope: Annotated[list[str], Field(min_length=1, description="学习范围")]
     weekly_budget_minutes: int | None = Field(default=None, ge=30, le=MAX_WEEKLY_MINUTES, strict=True)
@@ -220,7 +219,19 @@ class ConfirmedPlanOut(BaseSchema):
     replay: bool = Field(default=False, description="true 表示本次是按 submissionId 返回的既有结果")
 
 
+class TaskEdit(BaseSchema):
+    version: int
+    position: int | None = Field(default=None, ge=0)
+    remove: bool = False
+    topic: str = ""
+    kind: TaskKind = "new"
+    day: date | None = None
+    start: str = Field(default="09:00", pattern=TIME_PATTERN)
+    minutes: int = Field(default=30, ge=1, le=1440)
+
+
 class ActivePlanOut(BaseSchema):
+    exam_date: date | None = None
     course_id: str
     has_active_plan: bool
     plan_version_id: int | None = None
@@ -282,7 +293,6 @@ __all__ = [
     "MAX_WEEKLY_HOURS",
     "MIN_WEEKLY_HOURS",
     "PLAN_TASK_KINDS",
-    "PRACTICE_SET_MINUTES",
     "PlanConflict",
     "PlanDraftOut",
     "PlanGoal",

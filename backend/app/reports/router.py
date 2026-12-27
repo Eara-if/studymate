@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from ..access import CurrentUser, DB, accessible_course
 from ..planning.models import MAX_WEEKLY_MINUTES, ContentItem, DraftCreateRequest, PlanDraftOut, PlanRuleViolation, ReviewDemand
+from ..planning.models import PlanConflict
 from ..planning.store import PlanStore, get_store
 from .aggregation import SHANGHAI, WEEK
 from .models import PlanSuggestion, WeeklySnapshot
@@ -74,5 +75,7 @@ def create_plan_draft(aggregate_id: str, baseline: DraftCreateRequest, db: DB, u
     })
     try:
         return store.create_draft(course.id, payload)
+    except PlanConflict as exc:
+        raise HTTPException(exc.status_code, detail=exc.detail()) from exc
     except PlanRuleViolation as exc:
         raise HTTPException(422, detail=exc.detail()) from exc

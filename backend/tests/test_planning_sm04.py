@@ -130,13 +130,28 @@ def test_week_start_and_exam_date_boundaries(env):
     body["weekStart"] = (WEEK_START + timedelta(days=1)).isoformat()
     assert client.post(url, json=body).status_code == 422
 
-    for delta, expected in ((-1, 422), (365, 201), (366, 422)):
+    for delta, expected in ((-1, 422), (366, 422), (1, 422), (365, 201)):
         body = payload(examDate=(WEEK_START + timedelta(days=delta)).isoformat())
         assert client.post(url, json=body).status_code == expected, delta
 
     body = payload()
     body["goal"]["examDate"] = "2026-02-30"
     assert client.post(url, json=body).status_code == 422
+
+
+def test_exam_date_persists_after_reject_and_across_weeks(env):
+    client, tokens, _ = env
+    client.cookies.set("session", tokens["demo-a"])
+    root = "/api/courses/sample-course"
+    body = payload()
+    draft = client.post(root + "/plan-drafts", json=body).json()
+    client.post("/api/plan-drafts/" + draft["draftId"] + "/reject",
+                headers={"If-Match": "1"}).raise_for_status()
+    body["weekStart"] = (WEEK_START + timedelta(days=7)).isoformat()
+    selected = client.get(root + "/active-plan", params={"weekStart": body["weekStart"]}).json()
+    assert not selected["hasActivePlan"] and selected["examDate"] == body["goal"]["examDate"]
+    body["goal"]["examDate"] = (WEEK_START + timedelta(days=60)).isoformat()
+    assert client.post(root + "/plan-drafts", json=body).json()["detail"]["code"] == "E_EXAM_LOCKED"
 
 
 def test_cross_course_overlap_and_budget_warnings(env):
@@ -175,7 +190,7 @@ def test_cross_course_overlap_and_budget_warnings(env):
     )
     other_week = payload(weeklyBudgetHours=3)
     other_week["weekStart"] = (WEEK_START + timedelta(days=7)).isoformat()
-    other_week["goal"]["examDate"] = (WEEK_START + timedelta(days=37)).isoformat()
+
     assert "重叠" not in str(
         client.post("/api/courses/demo-a-course/plan-drafts", json=other_week).json()["warnings"]
     )
@@ -273,7 +288,8 @@ def test_reject_then_regenerate_and_confirm(env):
     first_draft = first.json()
     active_v1 = confirm(client, first_draft)
 
-    second = client.post(url, json=payload(weeklyBudgetHours=4)).json()
+    next_week = (WEEK_START + timedelta(days=7)).isoformat()
+    second = client.post(url, json={**payload(weeklyBudgetHours=4), "weekStart": next_week}).json()
     draft_url = f"/api/plan-drafts/{second['draftId']}"
     assert second["baseActivePlanVersionId"] == active_v1["planVersionId"]
 
@@ -305,7 +321,7 @@ def test_reject_then_regenerate_and_confirm(env):
     assert active["planVersionId"] == active_v1["planVersionId"]
 
     # 修改输入后可生成新草案并确认，替换上一版本。
-    regenerated = client.post(url, json=payload(weeklyBudgetHours=6))
+    regenerated = client.post(url, json={**payload(weeklyBudgetHours=6), "weekStart": next_week})
     assert regenerated.status_code == 201
     new_draft = regenerated.json()
     assert new_draft["baseActivePlanVersionId"] == active_v1["planVersionId"]
@@ -380,7 +396,6 @@ def test_due_review_link_to_plan_and_weekly_report(env):
     next_week = date.fromisoformat(data["weekStart"]) + timedelta(days=7)
     report_body = payload()
     report_body["weekStart"] = next_week.isoformat()
-    report_body["goal"]["examDate"] = (next_week + timedelta(days=30)).isoformat()
     report_body["goal"]["availability"] = [
         {"weekday": 0, "start": "19:00", "end": "21:00"}
     ]
@@ -392,6 +407,15 @@ def test_due_review_link_to_plan_and_weekly_report(env):
     review_tasks = [item for item in merged.json()["tasks"] if item["kind"] == "review"]
     assert [item["topic"] for item in review_tasks] == ["夹逼定理"]
     assert review_tasks[0]["originalDueDate"] == TODAY.isoformat()
+
+    # 同一任务已由前端带入时不会重复。
+    deduped = client.post(
+        f"/api/reports/weekly/{data['aggregateId']}/plan-draft",
+        json=body | {"weekStart": next_week.isoformat()},
+    )
+    assert deduped.status_code == 201, deduped.text
+    review_tasks = [item for item in deduped.json()["tasks"] if item["kind"] == "review"]
+    assert [item["topic"] for item in review_tasks] == ["夹逼定理"]
 
     # 周报建议生成的草案可直接确认，并成为该课程下一周的在用计划。
     merged_draft = merged.json()
@@ -412,16 +436,8 @@ def test_due_review_link_to_plan_and_weekly_report(env):
     )
     assert all(task["date"] >= next_week.isoformat() for task in active_payload["tasks"])
 
-    # 同一任务已由前端带入时不会重复。
-    deduped = client.post(
-        f"/api/reports/weekly/{data['aggregateId']}/plan-draft",
-        json=body | {"weekStart": next_week.isoformat(),
-                     "goal": body["goal"] | {"examDate": (next_week + timedelta(days=30)).isoformat(),
-                                             "availability": [{"weekday": 0, "start": "19:00", "end": "21:00"}]}},
-    )
-    assert deduped.status_code == 201, deduped.text
-    review_tasks = [item for item in deduped.json()["tasks"] if item["kind"] == "review"]
-    assert [item["topic"] for item in review_tasks] == ["夹逼定理"]
+    assert client.post(f"/api/reports/weekly/{data['aggregateId']}/plan-draft",
+                       json=report_body).status_code == 409
 
 
 def test_companion_private_versioned_checks_and_streak(env, monkeypatch):
@@ -452,9 +468,9 @@ def test_companion_private_versioned_checks_and_streak(env, monkeypatch):
     client.put(mark, json={"done": False})
     assert client.get(path).json()["completedToday"] == 0
     assert client.get(path).json()["streak"] == 0
-    other = client.post(url, json=body).json()
-    assert client.post("/api/plan-drafts/" + other["draftId"] + "/confirm",
-                       headers={"If-Match": "1"}, json={"submissionId": "next", "expectedVersion": version}).status_code == 201
+    edit = {"version": version, "position": 1, "remove": True}
+    assert client.patch("/api/courses/demo-a-course/active-plan/tasks",
+                        params={"weekStart": body["weekStart"]}, json=edit).status_code == 200
     assert client.put(mark, json={"done": True}).status_code == 409
     monkeypatch.setattr(companion, "today", lambda: TODAY + timedelta(days=7))
     assert client.post(path + "/visit").json()["gap"] == 7

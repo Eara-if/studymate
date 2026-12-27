@@ -123,7 +123,8 @@ def test_closed_loop_records_versions_and_events(client: TestClient) -> None:
     assert replay.json()["planVersionId"] == first["planVersionId"]
 
     # 新草案基于当前生效版本，确认后旧版作废。
-    second_draft = client.post("/api/courses/c1/plan-drafts", json=_payload())
+    following = {**_payload(), "weekStart": (WEEK_START + timedelta(days=7)).isoformat()}
+    second_draft = client.post("/api/courses/c1/plan-drafts", json=following)
     assert second_draft.status_code == 201, second_draft.text
     assert second_draft.json()["baseActivePlanVersionId"] == first["planVersionId"]
 

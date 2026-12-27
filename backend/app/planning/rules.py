@@ -23,8 +23,8 @@ def validate_goal(goal: PlanGoal, week_start: date) -> list[str]:
     warnings: list[str] = []
     horizon_end = week_start + timedelta(days=HORIZON_DAYS)
 
-    if goal.exam_date < week_start:
-        raise PlanRuleViolation("E_EXAM_DATE_PAST", "考核日期不能早于计划周起始日")
+    if goal.exam_date <= week_start or any(week_start + timedelta(days=w.weekday) >= goal.exam_date for w in goal.availability):
+        raise PlanRuleViolation("E_EXAM_DATE_PAST", "时间不足，请选择考核日之前的复习时间。")
     if goal.exam_date > horizon_end:
         raise PlanRuleViolation(
             "E_EXAM_DATE_RANGE", "考核日期须在计划周起始日起一年以内"

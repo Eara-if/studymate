@@ -1,7 +1,7 @@
 """ADR-02 第三层：贪心装槽。
 
 先排到期复习，再排学习范围内的知识点，最后用预留的 20% 时间安排
-错题处理练习组（每天最多一组，15 题约 36 分钟）。装不下的条目保留原复习
+错题处理练习组（每个复习日最多一组，按用户设定时长安排）。装不下的条目保留原复习
 截止日并标为「本周未覆盖」。
 """
 
@@ -13,7 +13,6 @@ from datetime import date, timedelta
 
 from .models import (
     BUFFER_RATIO,
-    PRACTICE_SET_MINUTES,
     SLOT_STEP_MINUTES,
     AvailabilityWindow,
     ContentItem,
@@ -88,7 +87,7 @@ def _build_days(goal: PlanGoal, week_start: date) -> list[_Day]:
     days: list[_Day] = []
     for offset in range(7):
         current = week_start + timedelta(days=offset)
-        if current > goal.exam_date:
+        if current >= goal.exam_date:
             break
         day = _Day(day=current)
         for window in goal.availability:
@@ -125,7 +124,7 @@ def build_schedule(
 
 def _place(goal, week_start, review_demands, content_items, warnings, balance):
     capacity = goal.capacity_minutes
-    buffer_minutes = _floor(capacity * BUFFER_RATIO)
+    buffer_minutes = _floor(capacity * BUFFER_RATIO) if goal.practice_minutes else 0
     learnable = capacity - buffer_minutes
 
     days = _build_days(goal, week_start)
@@ -233,24 +232,24 @@ def _place(goal, week_start, review_demands, content_items, warnings, balance):
 
     # 第三层后半：错题处理练习组，只用预留时间，每天最多一组。
     for day in days:
-        if day.day not in review_days:
+        if not goal.practice_minutes or day.day not in review_days:
             continue
-        if scheduled + PRACTICE_SET_MINUTES > capacity:
+        if scheduled + goal.practice_minutes > capacity:
             continue
-        start = day.allocate(PRACTICE_SET_MINUTES)
+        start = day.allocate(goal.practice_minutes)
         if start is None:
             continue
-        scheduled += PRACTICE_SET_MINUTES
+        scheduled += goal.practice_minutes
         tasks.append(
             PlanTask(
                 task_id=f"practice-{day.day.isoformat()}",
                 task_date=day.day,
                 start=to_hhmm(start),
-                end=to_hhmm(start + PRACTICE_SET_MINUTES),
+                end=to_hhmm(start + goal.practice_minutes),
                 kind="practice",
                 topic="错题处理",
-                estimated_minutes=PRACTICE_SET_MINUTES,
-                reason="错题处理练习组：15 题初始估时约 36 分钟，每天最多一组",
+                estimated_minutes=goal.practice_minutes,
+                reason="按设定时长安排错题练习",
             )
         )
 
