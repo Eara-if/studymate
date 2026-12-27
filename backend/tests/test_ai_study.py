@@ -215,6 +215,14 @@ def test_submit_generated_answers(catalog, monkeypatch):
         path = job + "/items/" + kind + "/check"
         assert c.post(path, json={"answer": wrong}).json()["correct"] is (None if kind == "short" else False)
         assert c.post(path, json={"answer": right}).json()["correct"] is (None if kind == "short" else True)
+    answer = c.post(path, json={"answer": "简答"}).json()
+    rating = "/api/ai/assessments/" + str(answer["assessmentId"])
+    for value in ("掌握", "部分掌握"):
+        assert c.put(rating, json={"value": value}).status_code == 200
+    report = c.get("/api/reports/weekly?courseId=demo-a-course").json()
+    assert report["selfAssessments"] == 1
+    assert report["attempts"][0]["selfAssessment"] == "部分掌握"
+    assert c.get("/api/reports/overview").json()["totals"]["selfAssessments"] == 1
     reviews = c.get("/api/reviews?courseId=demo-a-course").json()
     assert len(reviews) == 3
     assert {row["knowledgePoint"] for row in reviews} == {"导数", "trueFalse", "fill"}
