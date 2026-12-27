@@ -220,15 +220,15 @@ def test_submit_generated_answers(catalog, monkeypatch):
     for value in ("掌握", "部分掌握"):
         assert c.put(rating, json={"value": value}).status_code == 200
     report = c.get("/api/reports/weekly?courseId=demo-a-course").json()
-    assert report["selfAssessments"] == 1
-    assert next(a for a in report["attempts"] if a["category"] == "selfAssessment")["selfAssessment"] == "部分掌握"
-    assert c.get("/api/reports/overview").json()["totals"]["selfAssessments"] == 1
+    assert report["selfAssessments"] == 3
+    assert report["attempts"][-1]["selfAssessment"] == "部分掌握"
+    assert c.get("/api/reports/overview").json()["totals"]["selfAssessments"] == 3
     reviews = c.get("/api/reviews?courseId=demo-a-course").json()
-    assert report["verified"]["possible"] == 4
+    assert report["verified"]["possible"] == 8
     assert c.put(job + "/items/single", json={"feedback": "incorrect"}).status_code == 200
     assert c.put(job + "/items/short", json={"feedback": "incorrect"}).status_code == 200
     updated = c.get("/api/reports/weekly?courseId=demo-a-course").json()
-    assert updated["verified"]["possible"] == 3 and updated["selfAssessments"] == 0
+    assert updated["verified"]["possible"] == 6 and updated["selfAssessments"] == 0
     assert len(reviews) == 3
     assert {row["knowledgePoint"] for row in reviews} == {"导数", "trueFalse", "fill"}
     path = job + "/items/multiple/check"

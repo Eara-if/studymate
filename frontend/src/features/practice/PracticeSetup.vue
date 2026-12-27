@@ -14,12 +14,14 @@ const years = computed(() => [...new Set(props.questions.flatMap(q => q.source?.
 const year = ref<number | ''>('')
 const chosenTopics = ref([...topics.value])
 const chosenKinds = ref([...kinds])
+const archive = ref(false)
 const picked = ref<string[]>([])
 const smart = ref(false)
 const count = ref<number | string>(props.practiceCount)
 watch(() => props.practiceCount, n => { count.value = n })
 const valid = computed(() => Number.isSafeInteger(count.value) && Number(count.value) > 0)
 function reset() {
+  archive.value = false
   picked.value = []
   year.value = ''
   smart.value = false
@@ -27,7 +29,7 @@ function reset() {
   chosenKinds.value = [...kinds]
   count.value = props.practiceCount
 }
-const available = computed(() => props.questions.filter(q => !q.paused && !props.pending.includes(q.questionVersionId)
+const available = computed(() => props.questions.filter(q => !q.completedAttemptId && !q.paused && !props.pending.includes(q.questionVersionId)
   && (!year.value || q.source?.year === year.value)
   && chosenKinds.value.includes(q.type)))
 const topicCounts = computed(() => {
@@ -56,7 +58,7 @@ const statusCounts = computed(() => {
     <div class="configuration">
       <div class="amount">
         <button :aria-pressed="!smart" @click="smart=false">自主选题</button>
-        <button :aria-pressed="smart" @click="smart=true">智能推荐</button>
+        <button :aria-pressed="smart" @click="smart=true; picked=[]">智能推荐</button>
       </div>
       <p v-if="smart">优先选到期、近期表现较弱的知识点，兼顾新题与不同考点。记录不足时按到期和多样性选题。</p>
       <div v-if="years.length" class="amount">
@@ -80,8 +82,11 @@ const statusCounts = computed(() => {
         </div>
       </fieldset>
       <div v-if="!smart" class="bank">
-        <strong>全部题库 · {{ questions.length }} 题</strong>
-        <label v-for="q in questions.filter(q => (!year || q.source?.year===year) && chosenKinds.includes(q.type) && chosenTopics.includes(q.topic))" :key="q.questionVersionId">
+        <div class="amount">
+          <button :aria-pressed="!archive" @click="archive=false; picked=[]">未做 · {{ questions.filter(q=>!q.completedAttemptId).length }}</button>
+          <button :aria-pressed="archive" @click="archive=true; picked=[]">已完成 · {{ questions.filter(q=>q.completedAttemptId).length }}</button>
+        </div>
+        <label v-for="q in questions.filter(q => !!q.completedAttemptId===archive && (!year || q.source?.year===year) && chosenKinds.includes(q.type) && chosenTopics.includes(q.topic))" :key="q.questionVersionId">
           <input type="checkbox" v-model="picked" :value="q.questionVersionId" :disabled="q.paused || pending.includes(q.questionVersionId)"/>
           <span><small>{{ labels[q.type] }} · {{ q.topic }} {{ q.paused?' · 已暂停':pending.includes(q.questionVersionId)?' · 待做':'' }}</small><br>{{ q.stem }}</span>
         </label>
@@ -115,7 +120,7 @@ const statusCounts = computed(() => {
         <p v-if="selected.some(q => q.recent)">含近 24 小时练过的题目。</p>
       </div>
       <div class="actions">
-        <button class="button-primary" :disabled="!selected.length" @click="$emit('start',selected.map(q=>q.questionVersionId))">开始练习 <Icon name="go" :size="17"/></button>
+        <button class="button-primary" :disabled="!selected.length" @click="$emit('start',selected.map(q=>q.questionVersionId))">{{ !smart && archive ? '重做所选题目' : '开始练习' }} <Icon name="go" :size="17"/></button>
         <button class="text-action" @click="reset">恢复默认</button>
       </div>
     </div>

@@ -46,7 +46,7 @@ async function load() {
     data.assessments = {'掌握':0,'部分掌握':0,'需要复习':0}
     data.unassessed = 0
     for (const a of data.attempts) {
-      if (a.category !== 'selfAssessment' || a.redoOf) continue
+      if (a.category !== 'selfAssessment') continue
       if (a.selfAssessment) data.assessments[a.selfAssessment]++
       else data.unassessed++
     }
@@ -103,7 +103,7 @@ onMounted(load)
         <span>未自评 {{ week.unassessed }}</span>
       </div>
       <p>首次跳过 {{ week.skipped }} 题 · 重做 {{ week.redone }} 次</p>
-      <small>重做单列，已暂停的题目不计入得分。推迟和忽略仍按原定复习日统计。</small>
+      <small>重做计入得分和自评，已暂停的题目不计入得分。推迟和忽略仍按原定复习日统计。</small>
       <article class="verified">
         <h3>下周建议 · 周报第 {{week.version}} 版</h3>
         <p>{{ week.trend.changePoints == null ? '相邻两周样本不足，暂不比较。' : '与上周相比变化 '+week.trend.changePoints+' 个百分点' }}</p>

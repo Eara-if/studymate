@@ -39,6 +39,9 @@ def preview(courseId: str, db: DB, user: CurrentUser, reviewTaskId: str | None =
         return {"practiceId": None, "questions": []}
     now = datetime.now(timezone.utc)
     answered = recent_questions(db, user, courseId, now) if task else set()
+    completed = dict(db.execute(select(Attempt.question_id, Attempt.id).where(
+        Attempt.practice_id == practice.id, Attempt.skipped.is_(False)
+    ).order_by(Attempt.created_at, Attempt.id)).all())
     recent = set(db.scalars(select(Attempt.question_id).where(
         Attempt.practice_id == practice.id, Attempt.created_at >= now - timedelta(days=1))))
     due = set(db.scalars(select(ReviewTask.knowledge_point).where(
@@ -61,7 +64,7 @@ def preview(courseId: str, db: DB, user: CurrentUser, reviewTaskId: str | None =
                           "options": prompt.get("options", []), "topic": prompt["topic"],
                           "mastery": rates.get(prompt["topic"]),
                           "source": prompt.get("source"), "verification": q.verification,
-                          "recent": q.id in recent, "due": q.knowledge_point in due})
+                          "completedAttemptId": completed.get(q.id), "recent": q.id in recent, "due": q.knowledge_point in due})
     questions.sort(key=lambda q: (not q["due"], q["recent"]))
     return {"practiceId": practice.id, "questions": questions[:1] if task else questions}
 
