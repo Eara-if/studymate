@@ -16,6 +16,7 @@ class Question(BaseModel):
     stem: str = Field(min_length=1, max_length=2000)
     options: list[str] = Field(default_factory=list, max_length=10)
     answer_or_points: str | list[str] | bool
+    review_topic: str = Field(default="", max_length=80)
     knowledge_point_ids: list[str] = Field(max_length=30)
     source_refs: list[str] = Field(min_length=1, max_length=8)
 
@@ -102,6 +103,8 @@ def validate_reply(request: JobInput, prepared: Prepared, reply: Reply,
         item = {"id": str(uuid5(UUID(invocation_id), str(index))), "sourceRefs": refs}
         if questions:
             counts[record.type] += 1
+            if record.review_topic.strip():
+                item["reviewTopic"] = " ".join(record.review_topic.split())
             item.update(type=TYPE_NAMES[record.type], stem=record.stem, options=record.options,
                         answerOrPoints=record.answer_or_points, knowledgePointIds=record.knowledge_point_ids)
         else:

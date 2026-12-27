@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import select
 
 from ..access import CurrentUser, DB, accessible_course
-from ..models import Event, ReviewTask, User
+from ..models import Event, MaterialVersion, ReviewTask, User
 from ..review.api import schedule_mistake
 from .models import AiJob, Schema, StudyMark
 from .models import AiConsent, CandidateResult, ConsentInput, ConsentResult, DISCLOSURE_VERSION, JobInput, JobResult
@@ -106,6 +106,30 @@ def get_candidates(job_id: str, db: DB, user: CurrentUser, response: Response):
             "items": job.result["items"]}
 
 
+def review_topic(db, job, item):
+    points = item.get("knowledgePointIds") or job.request.get("knowledgePointIds") or []
+    if len(points) == 1:
+        return points[0].strip()
+    if item.get("reviewTopic"):
+        return item["reviewTopic"]
+    if points:
+        return points[0].strip()
+    if topic := job.request.get("question"):
+        return topic.strip()[:128]
+    # Earlier jobs did not record a concept. Group by the cited source instead of the question.
+    ref = item["sourceRefs"][0]
+    version = ref["materialVersionId"]
+    if version.startswith("catalog-"):
+        from ..models import Course
+        source = catalog_source(db, job.user_id, db.get(Course, job.course_id))
+        if source:
+            text = source[1].get(ref["location"].split(":")[1], "")
+            if text:
+                return text.split("：", 1)[0].splitlines()[0][:128]
+    material = db.get(MaterialVersion, version)
+    return material.filename[:128] if material else "课程资料"
+
+
 class StudyAnswer(Schema):
     answer: str | bool | list[str]
 
@@ -141,15 +165,12 @@ def check_answer(job_id: str, item_id: str, body: StudyAnswer, db: DB, user: Cur
     mark = db.get(StudyMark, (job_id, item_id))
     if mark and mark.feedback == "incorrect":
         return {"correct": False}
-    points = item.get("knowledgePointIds") or job.request.get("knowledgePointIds") or []
-    topic = next((point.strip() for point in points if point.strip()), None)
-    if not topic:
-        topic = item["stem"].strip()[:100] + " · " + item_id[:8]
+    topic = review_topic(db, job, item)
     now = datetime.now(timezone.utc)
     task = schedule_mistake(db, user, job.course_id, topic, now)
     db.add(Event(user_id=user, course_id=job.course_id, kind="aiMistake", occurred_at=now,
                  payload={"taskId": task.id, "jobId": job.id, "itemId": item_id, "topic": topic}))
-    result = {"correct": False, "reviewTaskId": task.id, "due": task.due.isoformat()}
+    result = {"correct": False, "reviewTaskId": task.id, "topic": topic, "due": task.due.isoformat()}
     db.commit()
     return result
 
