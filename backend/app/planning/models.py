@@ -10,7 +10,7 @@ import re
 from datetime import date, datetime, timezone
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BeforeValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic.alias_generators import to_camel
 
 TIME_PATTERN = r"^([01]\d|2[0-3]):([0-5]\d)$"
@@ -114,14 +114,19 @@ class ReviewDemand(BaseSchema):
     estimated_minutes: int = Field(default=15, ge=SLOT_STEP_MINUTES, le=180)
 
 
-ContentKind = Literal["prerequisite", "weak", "new", "important", "difficult"]
-TaskKind = Literal["review", "prerequisite", "weak", "new", "important", "difficult", "practice"]
+def migrate_topic_kind(value):
+    return "new" if value == "prerequisite" else value
+
+
+ContentKind = Annotated[Literal["weak", "new", "important", "difficult"], BeforeValidator(migrate_topic_kind)]
+TaskKind = Annotated[Literal["review", "weak", "new", "important", "difficult", "practice"], BeforeValidator(migrate_topic_kind)]
 
 
 class ContentItem(BaseSchema):
     """学习范围内可排入计划的知识点。"""
 
     topic: str = Field(min_length=1)
+    activity: Literal["learn", "exercise"] = "learn"
     auto_estimate: bool = False
     allow_split: bool = True
     kind: ContentKind
@@ -161,6 +166,7 @@ class ConfirmRequest(BaseSchema):
 
 
 class PlanTask(BaseSchema):
+    activity: Literal["learn", "exercise"] = "learn"
     task_id: str
     task_date: date = Field(serialization_alias="date", validation_alias="date")
     start: str
@@ -292,4 +298,4 @@ __all__ = [
     "utc_now",
 ]
 
-PLAN_TASK_KINDS: tuple[str, ...] = ("review", "prerequisite", "weak", "new", "important", "difficult", "practice")
+PLAN_TASK_KINDS: tuple[str, ...] = ("review", "weak", "new", "important", "difficult", "practice")

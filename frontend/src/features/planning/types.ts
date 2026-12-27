@@ -1,6 +1,6 @@
 /** IF01（docs/interfaces.md）的外部数据结构，字段一律 camelCase。 */
 
-export type ContentKind = 'prerequisite' | 'weak' | 'new' | 'important' | 'difficult'
+export type ContentKind = 'weak' | 'new' | 'important' | 'difficult'
 export type TaskKind = 'review' | ContentKind | 'practice'
 
 export interface AvailabilityWindow {
@@ -27,6 +27,7 @@ export interface ReviewDemand {
 }
 
 export interface ContentItem {
+  activity?: 'learn' | 'exercise'
   allowSplit?: boolean
   autoEstimate?: boolean
   topic: string
@@ -35,6 +36,7 @@ export interface ContentItem {
 }
 
 export interface PlanTask {
+  activity?: 'learn' | 'exercise'
   taskId: string
   date: string
   start: string

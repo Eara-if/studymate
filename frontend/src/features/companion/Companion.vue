@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import TaskResources from '../planning/TaskResources.vue'
 import { api } from '../../api'
 import { useCompanion, type Destination } from './state'
 import { beijing, reminders } from './reminders'
@@ -36,9 +37,17 @@ function notify(){
     celebration.value=''
     return
   }
-  if(!celebration.value && Date.now()-lastTip<60000)return
   const [date,...ids]=(read('seen')||'').split('\n')
   if(date===day.value)ids.forEach(id=>seen.add(id))
+  const dueTask=cards.value.find(c=>c.active && c.task && !seen.has('start-'+c.task.version+'-'+c.task.index))
+  if(dueTask?.task){
+    seen.add('start-'+dueTask.task.version+'-'+dueTask.task.index)
+    save('seen',[day.value,...seen].join('\n'))
+    tip.value=''
+    panel.value='list'
+    return
+  }
+  if(!celebration.value && Date.now()-lastTip<60000)return
   const card=cards.value.find(c=>!seen.has(c.id))
   if(!celebration.value && !card)return
   if(card && !celebration.value){
@@ -72,6 +81,18 @@ async function tick(force=false){
   }
   if(alive)notify()
 }
+// Wake at the next confirmed start even between periodic dashboard refreshes.
+watch([snapshot, now], ([plan], _, cleanup) => {
+  if (!plan) return
+  const time=Date.now()
+  const starts=plan.tasks.filter(t=>t.state==='pending')
+    .map(t=>Date.parse(t.date+'T'+t.start+':00+08:00')).filter(t=>t>time)
+  if (!starts.length) return
+  const wait=Math.min(...starts)-time
+  if (wait>2147483647) return
+  const timer=window.setTimeout(()=>{now.value=Date.now();notify()},wait)
+  cleanup(()=>clearTimeout(timer))
+},{immediate:true})
 function resume(){void tick(true)}
 watch([cards,celebration],notify,{flush:'post'})
 watch(skin,v=>save('skin',v))
@@ -208,6 +229,8 @@ onUnmounted(()=>{
           <p v-if="!cards.length">{{greeting}} 今天暂无待提醒的安排。</p>
           <div v-for="card in cards" :key="card.id" class="reminder">
             <b>{{card.title}}</b><p>{{card.text}}</p>
+            <TaskResources v-if="card.task && card.active" :course-id="card.task.courseId" :topic="card.task.topic"
+              :activity="card.task.activity || 'learn'" expanded/>
             <button v-if="card.to" class="link" @click="jump(card.to)">{{card.to.section==='review'?'去复习':'查看计划'}} →</button>
           </div>
           <small>按北京时间统计 · 作答、复习和任务打卡计入学习</small>

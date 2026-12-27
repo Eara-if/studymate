@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onActivated, nextTick, ref, watch } from 'vue'
 
+import { api } from '../../api'
 import WeeklyCalendar from './WeeklyCalendar.vue'
 import AvailabilityEditor from './AvailabilityEditor.vue'
 import PlanTaskList from './PlanTaskList.vue'
@@ -40,6 +41,16 @@ const props = defineProps<{ courseId: string; courseTitle: string; reportId?:str
 
 const courseId = computed(() => props.courseId)
 
+const suggestedTopics = ref<string[]>([])
+watch(courseId, async (id, _, cleanup) => {
+  let active=true
+  cleanup(()=>{active=false})
+  suggestedTopics.value=[]
+  try {
+    const topics=await api<string[]>('/courses/'+encodeURIComponent(id)+'/plan-topics')
+    if(active)suggestedTopics.value=topics
+  } catch { /* Manual topic entry remains available. */ }
+},{immediate:true})
 const weekStart = ref(mondayOf(new Date()))
 const refreshCalendar = ref(0)
 const examDate = ref('')
@@ -286,7 +297,7 @@ function patchReviewDemand(index: number, change: Partial<ReviewDemand>) {
 function addContentItem() {
   contentItems.value = [
     ...contentItems.value,
-    { topic: '', kind: 'weak', estimatedMinutes: 30 },
+    { topic: '', kind: 'new', activity: 'learn', estimatedMinutes: 30 },
   ]
 }
 
@@ -363,6 +374,7 @@ onActivated(loadDueReviews)
       </p>
     </header>
 
+    <datalist :id="'plan-topics-'+courseId"><option v-for="topic in suggestedTopics" :key="topic" :value="topic"/></datalist>
     <div class="planning-columns">
       <aside class="calendar-side">
         <WeeklyCalendar :course-title="props.courseTitle" :current-tasks="calendarTasks" :preview="!!previewDraft" :course-id="courseId" :week-start="weekStart" :refresh="refreshCalendar" />
@@ -406,11 +418,17 @@ onActivated(loadDueReviews)
             <label class="field">
               <span>知识点</span>
               <input
-                :value="item.topic"
+                :list="'plan-topics-'+courseId" :value="item.topic"
                 :disabled="busy"
                 placeholder="例如：洛必达法则"
                 @input="patchContentItem(index, { topic: ($event.target as HTMLInputElement).value })"
               />
+            </label>
+            <label class="field">
+              <span>学习方式</span>
+              <select v-model="item.activity" :disabled="busy">
+                <option value="learn">学新课</option><option value="exercise">做题</option>
+              </select>
             </label>
             <label class="field">
               <span>类型</span>
@@ -468,14 +486,14 @@ onActivated(loadDueReviews)
           <span class="hint" role="status">{{ reviewHint }}</span>
         </div>
         <p v-if="!reportId && reviewDemands.length === 0" class="hint">
-          没有到期复习时，本周会优先安排前置补充与薄弱知识点。
+          没有到期复习时，本周会优先安排学习范围内的知识点。
         </p>
         <ol v-else class="rows">
           <li v-for="(demand, index) in reviewDemands" :key="demand.taskId" class="row">
             <label class="field">
               <span>知识点</span>
               <input
-                :value="demand.topic"
+                :list="'plan-topics-'+courseId" :value="demand.topic"
                 :disabled="busy"
                 placeholder="例如：函数极限"
                 @input="patchReviewDemand(index, { topic: ($event.target as HTMLInputElement).value })"
@@ -592,7 +610,7 @@ onActivated(loadDueReviews)
         <li v-for="warning in draft.warnings" :key="warning">{{ warning }}</li>
       </ul>
 
-      <PlanTaskList :tasks="draft.tasks" :uncovered="draft.uncovered" />
+      <PlanTaskList :course-id="courseId" :tasks="draft.tasks" :uncovered="draft.uncovered" />
     </section>
 
     <section v-if="activePlan" class="active-plan" aria-labelledby="active-title">
@@ -605,7 +623,7 @@ onActivated(loadDueReviews)
           版本 {{ activePlan.planVersionId }} · {{ activePlan.tasks.length }} 项任务 ·
           数据版本 {{ activePlan.dataRevision }}
         </p>
-        <PlanTaskList :version="activePlan.planVersionId" :tasks="activePlan.tasks" :uncovered="activePlan.uncovered" title="在用任务" />
+        <PlanTaskList :course-id="courseId" :version="activePlan.planVersionId" :tasks="activePlan.tasks" :uncovered="activePlan.uncovered" title="在用任务" />
       </template>
     </section>
 

@@ -99,6 +99,7 @@ def summary(db: DB, user: CurrentUser, response: Response):
                     state = "inactive"
             items.append({"courseId": cid, "version": version.id, "index": index,
                           "date": task.task_date, "start": task.start, "end": task.end,
+                          "activity": "review" if task.kind == "review" else "exercise" if task.kind == "practice" else task.activity,
                           "topic": task.topic, "state": state, "linked": bool(linked)})
     return {"userId": user, "day": day, "courses": selected, "tasks": items,
             "completedToday": completions_today(db, user, day),

@@ -36,14 +36,14 @@ def adaptive(goal, week_start, review_demands, content_items, warnings, *, cutof
             key=lambda d: (d.used / max(1, sizes[d.day]), (-1 if review else 1) * d.day.toordinal()),
         )
 
-    def add(day, key, kind, topic, minutes, reason, due=None):
+    def add(day, key, kind, topic, minutes, reason, due=None, activity="learn"):
         nonlocal left
         start = day.allocate(minutes)
         assert start is not None and minutes <= left
         left -= minutes
         tasks.append(
             PlanTask(
-                task_id=key,
+                task_id=key, activity=activity,
                 task_date=day.day,
                 start=to_hhmm(start),
                 end=to_hhmm(start + minutes),
@@ -146,7 +146,7 @@ def adaptive(goal, week_start, review_demands, content_items, warnings, *, cutof
             reason += f" · 按近期表现估时 {minutes} 分钟"
         for j, (d, m) in enumerate(sorted(pieces, key=lambda p: p[0].day), 1):
             part = f" · 第 {j}/{len(pieces)} 段" if len(pieces) > 1 else ""
-            add(d, f"learn-{index}-{j}", item.kind, item.topic, m, reason + part)
+            add(d, f"learn-{index}-{j}", item.kind, item.topic, m, reason + part, activity=item.activity)
     if missing:
         warnings.append(f"本周有 {len(missing)} 项任务未覆盖，请调整计划。")
     return ScheduleResult(

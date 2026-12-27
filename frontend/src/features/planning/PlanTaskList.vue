@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
 
+import TaskResources from './TaskResources.vue'
 import { KIND_LABEL, minutesLabel, weekdayOf } from './format'
 import type { PlanTask, UncoveredTask } from './types'
 import { useCompanion } from '../companion/state'
@@ -11,6 +12,7 @@ const finished = computed(()=>counted.value.filter(t=>t.state==='done').length)
 type Row = PlanTask & { position:number }
 
 const props = defineProps<{
+  courseId?:string
   tasks: PlanTask[]
   uncovered?: UncoveredTask[]
   title?: string
@@ -81,6 +83,8 @@ const totalMinutes = computed(() =>
             <td class="time">{{ task.start }}–{{ task.end }}</td>
             <td class="kind">{{ KIND_LABEL[task.kind] }}</td>
             <td class="topic"><span>{{ task.topic }}</span>
+              <TaskResources v-if="courseId" :key="courseId+task.topic+task.taskId" :course-id="courseId" :topic="task.topic"
+                :activity="task.kind==='review'?'review':task.kind==='practice'?'exercise':task.activity || 'learn'" />
               <template v-for="mark in marks.filter(m=>m.index===task.position)" :key="mark.index">
                 <small v-if="mark.linked">{{ mark.state==='inactive'?'已调整，不计进度':mark.state==='done'?'已复习':'请到错题复习完成' }}</small>
                 <button v-else class="check" :aria-pressed="mark.state==='done'" :disabled="saving"

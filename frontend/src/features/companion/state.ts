@@ -2,6 +2,7 @@ import { inject, provide, ref, type InjectionKey } from 'vue'
 import { api, explain } from '../../api'
 
 export interface Task {
+  activity?:'learn'|'exercise'|'review'
   version:number; index:number; courseId:string; date:string; start:string; end:string; topic:string
   state:'done'|'inactive'|'pending'; linked:boolean
 }

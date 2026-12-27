@@ -610,3 +610,26 @@ def test_available_windows_set_capacity_without_budget(env):
     edited = client.patch("/api/plan-drafts/" + draft["draftId"], headers={"If-Match": "1"},
                           json={"goal": body["goal"], "contentItems": body["contentItems"]}).json()
     assert edited["capacityMinutes"] == edited["scheduledMinutes"] == 120
+
+
+def test_exercise_plan_resolves_course_resources(env):
+    client, tokens, _ = env
+    client.cookies.set("session", tokens["demo-a"])
+    root = "/api/courses/sample-course"
+    client.put(root + "/selection?selected=true").raise_for_status()
+    topic = "导数与微分"
+    assert topic in client.get(root + "/plan-topics").json()
+    body = payload()
+    body["contentItems"] = [{"kind": "prerequisite", "topic": topic, "activity": "exercise"}]
+    draft = client.post(root + "/plan-drafts", json=body).json()
+    task = draft["tasks"][0]
+    assert (task["activity"], task["kind"]) == ("exercise", "new")
+    confirm(client, draft)
+    assert client.get("/api/companion").json()["tasks"][0]["activity"] == "exercise"
+    data = client.get(root + "/plan-resources", params={"topic": topic, "activity": "exercise"}).json()
+    assert data["questions"] and all(q["topic"] == topic for q in data["questions"])
+    for mode in ("learn", "review"):
+        data = client.get(root + "/plan-resources", params={"topic": topic, "activity": mode}).json()
+        assert data["readings"] and topic in data["readings"][0]["text"]
+    assert client.get("/api/courses/demo-b-course/plan-resources",
+                      params={"topic": topic, "activity": "learn"}).status_code == 404
