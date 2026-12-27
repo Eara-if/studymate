@@ -24,7 +24,7 @@ async function assess(value:string) {
   <fieldset :disabled="busy">
     <legend>简答自评</legend>
     <button v-for="value in ['掌握','部分掌握','需要复习']" :key="value"
-      :aria-pressed="record.value === value" @click="assess(value)">{{ value==='需要复习'?'未学内容':value }}</button>
+      :aria-pressed="record.value === value" @click="assess(value)">{{ value }}</button>
     <small role="status">{{ busy ? '保存中…' : record.assessedAt ? '已保存 · ' + localDate(record.assessedAt) + '（北京时间）' : '选择后自动保存，独立于客观题得分。' }}</small>
     <button v-if="record.reviewTaskId" class="text-action" @click="$emit('review')">查看复习安排</button>
     <p v-if="error" role="alert">{{ error }} <button class="text-action" @click="$emit('reload')">重新加载自评</button></p>
