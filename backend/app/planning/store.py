@@ -7,7 +7,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from ..access import CurrentUser, DB
-from ..models import Course, PlanCheck, PlanExam, PlanDraftRow, PlanVersionRow, User
+from ..models import Course, PlanCheck, PlanExam, PlanDraftRow, PlanVersionRow, ReviewTask, User
 from ..learning import review_signals
 from ..review.schedule import adjust_open_reviews, course_exam
 from ..reports.aggregation import SHANGHAI
@@ -117,7 +117,14 @@ class PlanStore:
             cutoff = ((local.date()-request.week_start).days*1440 + local.hour*60 + local.minute
                       + int(bool(local.second or local.microsecond)))
             mastery, error_rates = review_signals(self.db, self.user, course_id, now)
-            result = adaptive(*args, cutoff=cutoff, mastery=mastery, error_rates=error_rates)
+            # Repeating one question can reach the final streak without enough
+            # distinct versions for a diagnostic score. Use server-owned state.
+            streaks = dict(self.db.execute(select(ReviewTask.id, ReviewTask.streak).where(
+                ReviewTask.user_id == self.user, ReviewTask.course_id == course_id,
+                ReviewTask.status == "open",
+            )).all()) if request.review_demands else {}
+            result = adaptive(*args, cutoff=cutoff, mastery=mastery, error_rates=error_rates,
+                              streaks=streaks)
         else:
             result = scheduler.build_schedule(*args)
         return result
