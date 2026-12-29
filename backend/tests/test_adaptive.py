@@ -158,3 +158,30 @@ def test_weak_topic_even_with_high_overall_score():
     sparse = calculate(MON, midnight(MON) + timedelta(days=1), rows[:2], [], [])
     assert sparse.recent_performance[0].sample.percent is None
     assert [a.reason for a in sparse.adjustments] == ["recent_miss"]
+
+
+def test_mastered_review_yields_to_learning_when_time_runs_out():
+    for kind in ("weak", "new"):
+        content = ContentItem(topic="B", kind=kind, estimated_minutes=30)
+        options = dict(reviews=[review("A")], mastery={"A": 1}, error_rates={"A": 0})
+        plan = schedule([content], budget=30, **options)
+        assert [t.topic for t in plan.tasks] == ["B"]
+        assert [t.topic for t in plan.uncovered] == ["A"]
+        assert "已掌握" in plan.uncovered[0].reason
+        full = schedule([content], budget=60, **options)
+        assert not full.uncovered and full.scheduled_minutes == 60
+        assert schedule([content], budget=30, reviews=[review("A")]).tasks[0].topic == "A"
+
+
+def test_fresh_mistake_beats_overdue_stable_review_despite_old_scores():
+    plan = schedule([item("C")], budget=30, reviews=[review("A", -1), review("B")],
+                    mastery={"B": 0.95}, error_rates={"B": 0.1}, streaks={"A": 4, "B": 0})
+    assert [t.topic for t in plan.tasks] == ["B"]
+
+
+def test_multiple_checks_use_only_leftover_time():
+    plan = schedule([item("C"), ContentItem(topic="D", kind="weak")], budget=90,
+                    reviews=[review("A", 2), review("B", 2)], streaks={"A": 4, "B": 4})
+    assert {t.topic for t in plan.tasks} == {"C", "D", "A"}
+    assert [t.topic for t in plan.uncovered] == ["B"]
+    assert plan.scheduled_minutes == 90

@@ -15,9 +15,31 @@ STEP = SLOT_STEP_MINUTES
 
 
 def adaptive(goal, week_start, review_demands, content_items, warnings, *, cutoff, mastery=None,
-             error_rates=None):
+             error_rates=None, streaks=None):
     mastery = mastery or {}
     error_rates = error_rates or {}
+    # Keep the deadline-first layout if everything fits. A second pass lets
+    # learning use scarce windows before stable reviews, even on the last day.
+    streaks = streaks or {}
+    optional = {
+        r.task_id for r in review_demands
+        if streaks.get(r.task_id, 0) >= 4 or (
+            streaks.get(r.task_id) != 0 and
+            mastery.get(r.topic, 0) >= 0.85 and error_rates.get(r.topic, 1) <= 0.20
+        )
+    }
+    args = goal, week_start, review_demands, content_items, cutoff, mastery, error_rates
+    # A fresh mistake must not lose to a four-correct check, even if overdue.
+    known_stable = optional.intersection(streaks)
+    result = _place(*args, warnings.copy(), set(), known_stable)
+    if optional and any(t.kind != "review" for t in result.uncovered):
+        result = _place(*args, warnings.copy(), optional, known_stable)
+    warnings[:] = result.warnings
+    return result
+
+
+def _place(goal, week_start, review_demands, content_items, cutoff, mastery, error_rates,
+           warnings, deferred, known_stable):
     days = _build_days(goal, week_start)
     sizes = {}
     tasks, missing = [], []
@@ -75,10 +97,12 @@ def adaptive(goal, week_start, review_demands, content_items, warnings, *, cutof
                  + 0.25 * error_rates.get(r.topic, 0.5))
         # Protect a review's only feasible day from more flexible requests.
         flexible = sum(n > 0 for n in fits) > 1
-        return (not overdue(r), flexible, -score, r.due_date, -r.estimated_minutes, r.task_id)
+        return (r.task_id in known_stable, not overdue(r), flexible, -score,
+                r.due_date, -r.estimated_minutes, r.task_id)
 
     review_days = set()
-    for r in sorted(review_demands, key=review_priority):
+
+    def place_review(r):
         due = r.original_due_date or r.due_date
         limit = deadline(r)
         for d in ordered(True):
@@ -102,14 +126,22 @@ def adaptive(goal, week_start, review_demands, content_items, warnings, *, cutof
                 review_days.add(d.day)
                 break
         else:
+            reason = "剩余可用时间不足" if left < r.estimated_minutes else "截止前无连续复习时段"
+            if r.task_id in deferred:
+                reason = f"已掌握，优先安排学习任务。{reason}"
             missing.append(
                 UncoveredTask(
                     topic=r.topic,
                     kind="review",
                     original_due_date=due,
-                    reason="剩余可用时间不足" if left < r.estimated_minutes else "截止前无连续复习时段",
+                    reason=reason,
                 )
             )
+
+    reviews = sorted(review_demands, key=review_priority)
+    for r in reviews:
+        if r.task_id not in deferred:
+            place_review(r)
 
     # Reserve only a complete practice set that can actually run.
     reserved = 0
@@ -170,6 +202,10 @@ def adaptive(goal, week_start, review_demands, content_items, warnings, *, cutof
         for j, (d, m) in enumerate(sorted(pieces, key=lambda p: p[0].day), 1):
             part = f" · 第 {j}/{len(pieces)} 段" if len(pieces) > 1 else ""
             add(d, f"learn-{index}-{j}", item.kind, item.topic, m, reason + part, activity=item.activity)
+    for r in reviews:
+        if r.task_id in deferred:
+            place_review(r)
+
     if missing:
         warnings.append(f"本周有 {len(missing)} 项任务未覆盖，请调整计划。")
     return ScheduleResult(

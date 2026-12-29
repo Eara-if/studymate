@@ -228,3 +228,21 @@ def test_eve_new_error_due_today_but_no_same_day_loop(student):
     assert current(client)["due"] == (TODAY + 2 * DAY).isoformat()
     assert not client.get(LIST + "&weekStart=2026-12-28").json()
     assert current(client)["streak"] == 0
+
+
+def test_four_correct_exam_check_yields_to_weak_content(student):
+    client, _ = student
+    check = fourth_answer(client, pin_before_last=True)
+    payload = dict(
+        weekStart=(TODAY - DAY).isoformat(), policyVersion="adaptive-v1",
+        goal=dict(examDate=EXAM.isoformat(), scope=["B"],
+                  availability=[dict(weekday=1, start="18:00", end="18:30")]),
+        reviewDemands=[dict(taskId=check["taskId"], topic="A", dueDate=check["due"], estimatedMinutes=30)],
+        contentItems=[dict(topic="B", kind="weak", estimatedMinutes=30)],
+    )
+    response = client.post(f"/api/courses/{COURSE}/plan-drafts", json=payload)
+    assert response.status_code == 201, response.text
+    result = response.json()
+    assert [t["topic"] for t in result["tasks"]] == ["B"]
+    assert [t["topic"] for t in result["uncovered"]] == ["A"]
+    assert current(client)["taskId"] == check["taskId"]
