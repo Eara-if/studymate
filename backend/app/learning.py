@@ -16,6 +16,11 @@ def weighted(answers):
 
 
 def diagnostics(db, user, course, now):
+    return review_signals(db, user, course, now)[0]
+
+
+def review_signals(db, user, course, now):
+    """Weighted mastery and unweighted miss rate from the same independent answers."""
     events = db.scalars(
         select(Event)
         .where(
@@ -31,8 +36,12 @@ def diagnostics(db, user, course, now):
     for row in eligible_attempts(sorted(rows, key=lambda r: (r.submitted_at, r.attempt_id))):
         if row.submitted_at >= start:
             by_topic[row.topic].append(row)
-    return {
-        topic: weighted([r.score == r.maximum for r in history[-10:]])
-        for topic, history in by_topic.items()
-        if len({r.question_version_id for r in history[-10:]}) >= 3
-    }
+    mastery, error_rates = {}, {}
+    for topic, history in by_topic.items():
+        latest = history[-10:]
+        if len({r.question_version_id for r in latest}) < 3:
+            continue
+        answers = [r.score == r.maximum for r in latest]
+        mastery[topic] = weighted(answers)
+        error_rates[topic] = answers.count(False) / len(answers)
+    return mastery, error_rates

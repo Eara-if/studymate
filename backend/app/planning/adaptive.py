@@ -14,8 +14,10 @@ from .scheduler import _build_days, _KIND_ORDER, _KIND_REASON
 STEP = SLOT_STEP_MINUTES
 
 
-def adaptive(goal, week_start, review_demands, content_items, warnings, *, cutoff, mastery=None):
+def adaptive(goal, week_start, review_demands, content_items, warnings, *, cutoff, mastery=None,
+             error_rates=None):
     mastery = mastery or {}
+    error_rates = error_rates or {}
     days = _build_days(goal, week_start)
     sizes = {}
     tasks, missing = [], []
@@ -54,26 +56,47 @@ def adaptive(goal, week_start, review_demands, content_items, warnings, *, cutof
             )
         )
 
-    review_days = set()
-    for r in sorted(review_demands, key=lambda t: (t.due_date, -t.estimated_minutes, t.task_id)):
-        due = r.original_due_date or r.due_date
+    earliest = next((d.day for d in days if sizes[d.day]), week_start)
+
+    def overdue(r):
+        return (r.due_date - week_start).days < max(0, cutoff // 1440)
+
+    def deadline(r):
         # Old deadlines may be made up on the first remaining study day.
-        earliest = next((d.day for d in days if sizes[d.day]), week_start)
-        overdue = (r.due_date - week_start).days < max(0, cutoff // 1440)
-        limit = max(r.due_date, earliest) if overdue else r.due_date
+        return max(r.due_date, earliest) if overdue(r) else r.due_date
+
+    def review_priority(r):
+        # Count complete opportunities, not gaps too short for this review.
+        limit = deadline(r)
+        fits = [sum((b - a) // r.estimated_minutes for a, b in d.free)
+                for d in days if d.day <= limit]
+        urgency = 1.0 if overdue(r) else 1 / max(1, sum(fits))
+        score = (0.40 * urgency + 0.35 * (1 - mastery.get(r.topic, 0.5))
+                 + 0.25 * error_rates.get(r.topic, 0.5))
+        # Protect a review's only feasible day from more flexible requests.
+        flexible = sum(n > 0 for n in fits) > 1
+        return (not overdue(r), flexible, -score, r.due_date, -r.estimated_minutes, r.task_id)
+
+    review_days = set()
+    for r in sorted(review_demands, key=review_priority):
+        due = r.original_due_date or r.due_date
+        limit = deadline(r)
         for d in ordered(True):
             if (
                 d.day <= limit
                 and r.estimated_minutes <= left
                 and any(b - a >= r.estimated_minutes for a, b in d.free)
             ):
+                reason = "逾期补复习" if d.day > r.due_date else "到期复习"
+                if r.due_date < due:
+                    reason = f"提前复习，当前截止日 {r.due_date}"
                 add(
                     d,
                     r.task_id,
                     "review",
                     r.topic,
                     r.estimated_minutes,
-                    ("逾期补复习" if d.day > due else "到期复习") + f"，原定 {due}",
+                    reason + f"，原定 {due}",
                     due,
                 )
                 review_days.add(d.day)

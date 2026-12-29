@@ -9,50 +9,75 @@ from sqlalchemy import select
 from ..access import CurrentUser, DB, accessible_course
 from ..models import Attempt, Event, Grade, Practice, QuestionVersion, ReviewTask, User
 from ..practice.flags import question_states
-from .progress import INTERVALS, SHANGHAI, can_advance
+from .progress import can_advance
+from .schedule import SHANGHAI, ReviewDate, after_completion, course_exam, next_review, on_exam_set
 
 router = APIRouter(prefix="/api/reviews", tags=["review"])
 
 
-def new_task(db, user, course, topic, due, streak=0):
+def new_task(db, user, course, topic, schedule: ReviewDate, streak=0):
     task = ReviewTask(id=uuid4().hex, user_id=user, course_id=course, knowledge_point=topic,
-                      original_due=due, due=due, status="open", streak=streak)
+                      original_due=schedule.due, due=schedule.due, status="open", streak=streak,
+                      exam_state=schedule.state)
     db.add(task)
     db.flush()
     return task
 
 
 def schedule_mistake(db, user, course, topic, now):
-    due = now.astimezone(SHANGHAI).date() + timedelta(days=1)
+    schedule = next_review(now.astimezone(SHANGHAI).date(), 0, course_exam(db, user, course), completed=False)
     task = db.scalar(select(ReviewTask).where(
         ReviewTask.user_id == user, ReviewTask.course_id == course,
         ReviewTask.knowledge_point == topic, ReviewTask.status == "open",
     ))
     if task is None:
-        return new_task(db, user, course, topic, due)
-    task.due = min(task.due, due)
+        return new_task(db, user, course, topic, schedule)
+    task.due = min(task.due, schedule.due)
+    task.exam_state = schedule.state
     task.streak = 0
     return task
 
 
-def summary(task):
+def summary(task, *, exam=None, preview=None):
+    schedule = preview or ReviewDate(task.due, task.exam_state)
     result = {"taskId": task.id, "courseId": task.course_id, "knowledgePoint": task.knowledge_point,
-              "originalDue": task.original_due.isoformat(), "due": task.due.isoformat(),
+              "originalDue": task.original_due.isoformat(), "due": schedule.due.isoformat(),
               "status": task.status, "streak": task.streak}
+    if task.status == "open" and exam and schedule.due < exam:
+        result.update(examDate=exam.isoformat(), examCheck=schedule.exam_check)
     if task.status == "completed":
         result["reviewedOnly"] = task.completion_attempt is None
     return result
 
 
 @router.get("")
-def list_reviews(db: DB, user: CurrentUser, courseId: str, dueOnly: bool = False):
+def list_reviews(db: DB, user: CurrentUser, courseId: str, dueOnly: bool = False,
+                 weekStart: date | None = None, examDate: date | None = None):
     accessible_course(db, user, courseId)
+    if weekStart and (weekStart.weekday() != 0 or dueOnly):
+        raise HTTPException(422, "计划周须从周一开始，不能与仅查今日到期同时使用。")
+    if examDate and not weekStart:
+        raise HTTPException(422, "预览考前任务时请指定计划周。")
+    today = datetime.now(SHANGHAI).date()
+    saved = course_exam(db, user, courseId)
+    exam = saved or examDate
+    if exam and exam <= today:
+        exam = None
     query = select(ReviewTask).where(
         ReviewTask.user_id == user, ReviewTask.course_id == courseId, ReviewTask.status != "withdrawn",
     )
+    if weekStart:
+        # Preview a first exam without pinning it or modifying the learner's task list.
+        rows = []
+        for task in db.scalars(query.where(ReviewTask.status == "open")):
+            schedule = (on_exam_set(task.due, today, exam) if exam and not saved
+                        else ReviewDate(task.due, task.exam_state))
+            if (schedule.due - weekStart).days < 7 and (not exam or schedule.due < exam):
+                rows.append(summary(task, exam=exam, preview=schedule))
+        return sorted(rows, key=lambda row: (row["due"], row["taskId"]))
     if dueOnly:
-        query = query.where(ReviewTask.status == "open", ReviewTask.due <= datetime.now(SHANGHAI).date())
-    return [summary(task) for task in db.scalars(query.order_by(ReviewTask.due, ReviewTask.id))]
+        query = query.where(ReviewTask.status == "open", ReviewTask.due <= today)
+    return [summary(task, exam=exam) for task in db.scalars(query.order_by(ReviewTask.due, ReviewTask.id))]
 
 
 class ReviewAction(BaseModel):
@@ -77,6 +102,9 @@ def act(task_id: str, body: ReviewAction, db: DB, user: CurrentUser):
 
     if body.action == "postpone":
         due = body.due or max(task.due, today) + timedelta(days=1)
+        exam = course_exam(db, user, task.course_id)
+        if exam and today < exam and task.due < exam <= due:
+            raise HTTPException(422, "考前复习最迟可推迟到考核前一天。")
         if not today < due <= today + timedelta(days=7):
             raise HTTPException(422, "New date must be within the next seven days")
         if due < task.due:
@@ -123,9 +151,14 @@ def complete_review(db, task, now, streak):
     """Close and reschedule inside the caller's transaction, under the user's lock."""
     task.status = "completed"
     db.flush()
-    due = now.astimezone(SHANGHAI).date() + timedelta(days=INTERVALS[streak])
-    following = new_task(db, task.user_id, task.course_id, task.knowledge_point, due, streak)
+    day = now.astimezone(SHANGHAI).date()
+    exam = course_exam(db, task.user_id, task.course_id)
+    schedule = after_completion(day, streak, exam, task.exam_state, task.completion_attempt is not None)
+    following = new_task(db, task.user_id, task.course_id, task.knowledge_point, schedule, streak)
     result = summary(task)
+    payload = {**result, "nextTaskId": following.id}
+    if exam and exam > day:
+        payload["examDate"] = exam.isoformat()
     db.add(Event(user_id=task.user_id, course_id=task.course_id, occurred_at=now,
-                 kind="reviewComplete", payload={**result, "nextTaskId": following.id}))
+                 kind="reviewComplete", payload=payload))
     return result, following

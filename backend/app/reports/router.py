@@ -2,8 +2,10 @@ from datetime import date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from sqlalchemy import select
 
 from ..access import CurrentUser, DB, accessible_course
+from ..models import ReviewTask
 from ..planning.models import MAX_WEEKLY_MINUTES, ContentItem, DraftCreateRequest, PlanDraftOut, PlanRuleViolation, ReviewDemand
 from ..planning.models import PlanConflict
 from ..planning.store import PlanStore, get_store
@@ -62,11 +64,18 @@ def create_plan_draft(aggregate_id: str, baseline: DraftCreateRequest, db: DB, u
     contents = list(baseline.content_items)
     task_ids = {item.task_id for item in reviews}
     topics = {item.topic for item in contents}
+    # A report keeps the original due week. An accelerated task can now be
+    # due much earlier, or already completed since the snapshot was taken.
+    suggested = [item.task_id for item in suggestion.adjustments if item.kind == "review"]
+    current = dict(db.execute(select(ReviewTask.id, ReviewTask.due).where(
+        ReviewTask.id.in_(suggested), ReviewTask.user_id == user, ReviewTask.course_id == course.id,
+        ReviewTask.status == "open")).all()) if suggested else {}
     for item in suggestion.adjustments:
         if item.kind == "review" and item.task_id and item.original_due:
-            if item.task_id not in task_ids:
+            if item.task_id not in task_ids and item.task_id in current:
                 reviews.append(ReviewDemand(task_id=item.task_id, topic=item.topic,
-                                            due_date=item.original_due, estimated_minutes=item.minutes))
+                                            due_date=current[item.task_id], original_due_date=item.original_due,
+                                            estimated_minutes=item.minutes))
         elif item.topic not in topics:
             contents.append(ContentItem(topic=item.topic, kind="weak", estimated_minutes=item.minutes))
     payload = baseline.model_copy(update={

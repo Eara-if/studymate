@@ -127,12 +127,16 @@ export interface DueReviewTask {
   taskId: string
   knowledgePoint: string
   due: string
+  examCheck?: boolean
 }
 
-/** 读取当前课程到期的复习任务，用于带入计划草案的复习需求。 */
-export function readDueReviews(courseId: string): Promise<DueReviewTask[]> {
-  const query = new URLSearchParams({ courseId, dueOnly: 'true' })
-  return request<DueReviewTask[]>(`/api/reviews?${query.toString()}`)
+/** 包括逾期任务和所选周周日之前（含当天）到期的任务。首次填入的考核日期仅供预览。 */
+export function readWeekReviews(
+  courseId: string, weekStart: string, examDate: string | undefined, signal: AbortSignal,
+): Promise<DueReviewTask[]> {
+  const query = new URLSearchParams({ courseId, weekStart })
+  if (examDate) query.set('examDate', examDate)
+  return request<DueReviewTask[]>(`/api/reviews?${query}`, { signal })
 }
 
 export interface OccupiedTime {

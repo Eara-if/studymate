@@ -1,13 +1,10 @@
 """Review eligibility and reconstruction after an answer-key correction."""
 from datetime import date, timedelta, timezone
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 
 from ..models import Attempt, Event, Mistake, Practice, QuestionVersion, ReviewTask
-
-SHANGHAI = ZoneInfo("Asia/Shanghai")
-INTERVALS = (1, 3, 7, 14, 30)
+from .schedule import SHANGHAI, ReviewDate, after_completion, course_exam, next_review
 
 
 def recent_questions(db, user, course, now, *, exclude=None):
@@ -53,10 +50,12 @@ def rebuild_open_task(db, user, course, topic):
         Mistake.review_id.in_(tasks))).all())
     events = db.scalars(select(Event).where(
         Event.user_id == user, Event.course_id == course,
-        Event.kind.in_(("attemptGraded", "gradeRevised", "reviewComplete", "reviewPostpone")),
+        Event.kind.in_(("attemptGraded", "gradeRevised", "aiMistake", "reviewComplete",
+                        "reviewPostpone", "reviewExamAdjusted")),
     ).order_by(Event.id))
+    exam = course_exam(db, user, course)
     streaks = {}
-    due = None
+    schedules = {key: ReviewDate(task.original_due) for key, task in tasks.items()}
     for event in events:
         payload = event.payload
         instant = event.occurred_at
@@ -66,24 +65,34 @@ def rebuild_open_task(db, user, course, topic):
         if event.kind == "reviewComplete" and payload["taskId"] in tasks:
             previous = tasks[payload["taskId"]]
             streak = streaks.get(previous.id, 0)
+            independent = previous.completion_attempt is not None and previous.completion_attempt not in mistakes
             if previous.completion_attempt in mistakes:
                 streak = 0
-            elif previous.completion_attempt:
+            elif independent:
                 streak = min(4, streak + 1)
             streaks[payload["nextTaskId"]] = streak
-            if payload["nextTaskId"] == active.id:
-                due = day + timedelta(days=INTERVALS[streak])
-        elif event.kind == "reviewPostpone" and payload["taskId"] == active.id:
+            # Older completions precede the exam constraint. A later adjustment has its own event.
+            at_completion = date.fromisoformat(payload["examDate"]) if payload.get("examDate") else None
+            schedules[payload["nextTaskId"]] = after_completion(
+                day, streak, at_completion, schedules[previous.id].state, independent)
+        elif event.kind in ("reviewPostpone", "reviewExamAdjusted") and payload["taskId"] in tasks:
+            key = payload["taskId"]
             due = date.fromisoformat(payload["due"])
-        elif event.kind in ("attemptGraded", "gradeRevised"):
-            task_id = payload.get("reviewTaskId")
-            if task_id and mistakes.get(payload["attemptId"]) == task_id:
-                streaks[task_id] = 0
-                if task_id == active.id:
-                    tomorrow = day + timedelta(days=1)
-                    due = min(due, tomorrow) if due else tomorrow
+            if event.kind == "reviewExamAdjusted":
+                # The adjustment was made once when the exam was pinned. Never
+                # slide it forward, or delay an even earlier corrected mistake.
+                if due <= schedules[key].due:
+                    schedules[key] = ReviewDate(due, "check")
+            else:
+                schedules[key] = ReviewDate(due, schedules[key].state)
+        elif event.kind in ("attemptGraded", "gradeRevised", "aiMistake"):
+            key = payload.get("taskId") if event.kind == "aiMistake" else payload.get("reviewTaskId")
+            if key in tasks and (event.kind == "aiMistake" or mistakes.get(payload["attemptId"]) == key):
+                streaks[key] = 0
+                reset = next_review(day, 0, exam, completed=False)
+                schedules[key] = ReviewDate(min(schedules[key].due, reset.due), reset.state)
     active.streak = streaks.get(active.id, 0)
-    active.due = due or active.original_due
+    active.due, active.exam_state = schedules[active.id].due, schedules[active.id].state
 
 
 def has_review_reason(db, task, *, exclude=None):

@@ -2,6 +2,7 @@
 import { useCompanion } from '../companion/state'
 const companion=useCompanion()
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { shiftDate } from '../reports/dates'
 import ReviewQuestion from './ReviewQuestion.vue'
 
 const props = defineProps<{ courseId: string }>()
@@ -13,6 +14,8 @@ type Review = {
   due: string
   status: 'open' | 'ignored' | 'completed'
   reviewedOnly?: boolean
+  examDate?: string
+  examCheck?: boolean
 }
 const activeTask = ref('')
 const message = ref('')
@@ -34,7 +37,8 @@ const beijingDateFormat = new Intl.DateTimeFormat('en', {
   timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
 })
 const today = ref(beijingDate())
-const lastPostpone = computed(() => addDays(today.value, 7))
+const examDate = computed(() =>
+  reviews.value.find(r => r.status === 'open' && r.examDate && r.examDate > today.value)?.examDate)
 let request: AbortController | undefined
 
 function beijingDate() {
@@ -42,18 +46,18 @@ function beijingDate() {
   return ['year', 'month', 'day'].map((type) => parts.find((part) => part.type === type)?.value).join('-')
 }
 
-function addDays(date: string, days: number) {
-  const day = new Date(`${date}T00:00:00Z`)
-  day.setUTCDate(day.getUTCDate() + days)
-  return day.toISOString().slice(0, 10)
+function firstPostpone(due: string) {
+  return shiftDate(due > today.value ? due : today.value, 1)
 }
 
-function firstPostpone(due: string) {
-  return addDays(due > today.value ? due : today.value, 1)
+function lastPostpone(review: Review) {
+  const limit = shiftDate(today.value, 7)
+  return review.examDate && review.examDate > today.value && review.examDate <= limit
+    ? shiftDate(review.examDate, -1) : limit
 }
 
 function validPostpone(review: Review, date: string) {
-  return date >= firstPostpone(review.due) && date <= lastPostpone.value
+  return date >= firstPostpone(review.due) && date <= lastPostpone(review)
 }
 
 function beginRequest() {
@@ -95,6 +99,9 @@ async function act(taskId: string, action: 'postpone' | 'ignore' | 'complete', d
       body: JSON.stringify({ action, due }),
       signal,
     })
+    if (response.status === 422 && action === 'postpone') {
+      throw new Error('推迟日期已不可用，请重新加载后选择可用日期。')
+    }
     if (!response.ok) throw new Error('复习操作保存失败，请重试。')
     if (!signal.aborted) {
       await load()
@@ -112,7 +119,7 @@ function postpone(review: Review) {
   today.value = beijingDate()
   const due = postponeDates.value[review.taskId]
   if (!validPostpone(review, due)) {
-    error.value = '请选择比当前复习日期更晚、且在未来七天内的日期。'
+    error.value = `请选择比当前复习日期更晚、且不晚于 ${lastPostpone(review)} 的日期。`
     return
   }
   void act(review.taskId, 'postpone', due)
@@ -131,6 +138,12 @@ onBeforeUnmount(() => request?.abort())
 <template>
   <section aria-label="错题复习" :aria-busy="busy" :data-studying="!!activeTask">
     <h2 id="review-title" tabindex="-1">错题复习</h2>
+    <p v-if="examDate" class="exam-note">
+      本课程考核日期为 {{ examDate }}。
+      <template v-if="examDate === shiftDate(today, 1)">今天是考前最后一天，新错题今天回顾。</template>
+      <template v-else>复习间隔超过剩余天数一半时，会提前安排考前检验。独立答对后恢复常规间隔。</template>
+    </p>
+    <small v-if="reviews.length">常规复习间隔为 1、3、7、14、30 天，随连续答对次数增加。</small>
     <p v-if="message" class="outcome" role="status">{{ message }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-else-if="!busy && !reviews.length">暂无复习任务。</p>
@@ -138,7 +151,10 @@ onBeforeUnmount(() => request?.abort())
     <ul>
       <li v-for="review in orderedReviews" :key="review.taskId">
         <strong>{{ review.knowledgePoint === 'sample-topic' ? '导数与微分' : review.knowledgePoint }}</strong>
-        <p>复习日期 {{ review.due }}，原定 {{ review.originalDue }}</p>
+        <p>
+          <strong v-if="review.examCheck && review.status === 'open'">考前检验 · </strong>
+          复习日期 {{ review.due }}<template v-if="review.due !== review.originalDue">，原定 {{ review.originalDue }}</template>
+        </p>
         <template v-if="review.status === 'open'">
           <p>连续答对 {{ review.streak }} 次{{ review.streak === 4 ? '或以上' : '' }}</p>
           <ReviewQuestion v-if="activeTask === review.taskId" :key="review.taskId"
@@ -148,14 +164,14 @@ onBeforeUnmount(() => request?.abort())
             <button class="button-primary" :disabled="busy" @click="activeTask = review.taskId; message = ''">独立答题</button>
             <button class="text-action" :disabled="busy" @click="act(review.taskId, 'complete')">标记已回顾</button>
             <button class="text-action" :disabled="busy" @click="act(review.taskId, 'ignore')">忽略</button>
-            <div v-if="firstPostpone(review.due) <= lastPostpone" class="postpone-controls">
+            <div v-if="firstPostpone(review.due) <= lastPostpone(review)" class="postpone-controls">
               <label>
                 推迟至（北京时间）
                 <input
                   v-model="postponeDates[review.taskId]"
                   type="date"
                   :min="firstPostpone(review.due)"
-                  :max="lastPostpone"
+                  :max="lastPostpone(review)"
                   :disabled="busy"
                 />
               </label>
@@ -165,6 +181,7 @@ onBeforeUnmount(() => request?.abort())
                 @click="postpone(review)"
               >推迟</button>
             </div>
+            <p v-else-if="review.examDate && lastPostpone(review) < shiftDate(today, 7)">考核日前已没有可推迟的日期。</p>
             <p v-else>未来七天内没有可推迟的日期。</p>
           </div>
         </template>
@@ -181,6 +198,7 @@ li { border-top: 1px solid var(--color-rule); padding-block: 1rem; }
 li p { margin: .4rem 0; color: var(--color-muted); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .85rem; margin-top: 1rem; }
 .outcome { padding: 1rem; background: #e0f7ee; color: #12644c; border-radius: 12px; }
+.exam-note { margin-bottom: .4rem; line-height: 1.6; }
 
 .postpone-controls {
   display: flex;
