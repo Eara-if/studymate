@@ -99,6 +99,10 @@ def submit(body: Submission, db: DB, user: CurrentUser):
         _, following = complete_review(db, review, now, streak)
         result["nextReview"] = {"taskId": following.id, "due": following.due.isoformat(),
                                 "streak": following.streak}
+        if following.exam_state == "check":
+            result["nextReview"]["examCheck"] = True
+        if review.exam_state == "check" and following.exam_state == "passed":
+            result["nextReview"]["examPassed"] = True
     db.add(Receipt(user_id=user, submission_id=body.submissionId, digest=digest, result=result))
     db.commit()
     return result

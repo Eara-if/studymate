@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 
 from ..access import CurrentUser, DB
 from ..models import Course, PlanCheck, PlanExam, PlanDraftRow, PlanVersionRow, User
-from ..learning import diagnostics
+from ..learning import review_signals
+from ..review.schedule import adjust_open_reviews, course_exam
 from ..reports.aggregation import SHANGHAI
 from .adaptive import adaptive
 from . import scheduler
@@ -62,12 +63,7 @@ class PlanStore:
         return self.db.scalar(query.order_by(PlanVersionRow.id.desc()).limit(1))
 
     def exam_date(self, course_id):
-        saved = self.db.get(PlanExam, (self.user, course_id))
-        if saved:
-            return saved.exam_date
-        first = self.db.scalar(self._versions(course_id).order_by(PlanVersionRow.id).limit(1))
-        if first:
-            return Draft.model_validate(self._row(first.draft_id).payload).request.goal.exam_date
+        return course_exam(self.db, self.user, course_id)
 
     def _check_request(self, course_id, request):
         if self._active(course_id, request.week_start):
@@ -77,6 +73,8 @@ class PlanStore:
             raise PlanConflict(409, "E_EXAM_LOCKED", f"本课程的考核日期已设为 {exam}。")
         if not self.db.get(PlanExam, (self.user, course_id)):
             self.db.add(PlanExam(user_id=self.user, course_id=course_id, exam_date=request.goal.exam_date))
+            if not exam:
+                adjust_open_reviews(self.db, self.user, course_id, request.goal.exam_date, utc_now())
 
     def weekly_plans(self, week, exclude_course=None):
         latest = (select(func.max(PlanVersionRow.id))
@@ -118,7 +116,8 @@ class PlanStore:
             local = now.astimezone(SHANGHAI)
             cutoff = ((local.date()-request.week_start).days*1440 + local.hour*60 + local.minute
                       + int(bool(local.second or local.microsecond)))
-            result = adaptive(*args, cutoff=cutoff, mastery=diagnostics(self.db, self.user, course_id, now))
+            mastery, error_rates = review_signals(self.db, self.user, course_id, now)
+            result = adaptive(*args, cutoff=cutoff, mastery=mastery, error_rates=error_rates)
         else:
             result = scheduler.build_schedule(*args)
         return result

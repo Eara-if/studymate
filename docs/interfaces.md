@@ -7,6 +7,7 @@
 李佳桐负责，王天宇评审事务，郑涵月对接报告建议，王婧雯对接界面。任务 **SM-04**。
 
 - 草案记录考试日期、范围、每周预算、可用时段和安排理由，允许学生修改、接受或拒绝。
+- 首次保存草案时锁定本人的该课程考期，按考前规则提前仍未完成的长期复习，保留原到期日。普通计划页按所选周加载复习，周报入口仍按建议预算带入。网页使用的 `adaptive-v1` 排程先保护逾期项和仅剩一个可行日的复习，再使用紧迫度、掌握度与近期错答率排序。见[考前复习规则与对照实验](testing/adaptive/exam-review.md)。
 - 确认请求含 `planVersionId`、`expectedVersion`（草案所依据的当前生效版本）和 `submissionId`。`If-Match` 校验草案 revision。
 - 草案变更返回 412，生效计划版本变更返回 409。启用新版本、替换旧版本和写确认事件在一个事务内完成。失败时前端保留草案输入，重试沿用提交 ID。
 - 已实现的 HTTP 端点（`backend/app/planning/router.py`，字段以 `/docs` 的 OpenAPI 为准）：
@@ -37,6 +38,8 @@
 - 预览中讲义来源 `source` 保留 `title`、`page`、`text`。考点改编题的 `source` 提供 `title`、`year`、`number` 和 `url`，分别标明试卷、年份、原题号与来源链接。预览不含参考答案和解析。已作答用户通过 `GET /api/practice/attempts/{attempt_id}/feedback` 获取 `reference` 和可选的 `explanation`，跳过题目只返回空的 `reference`。
 - 独立答题使用 `GET /api/practice/preview?courseId=…&reviewTaskId=…` 选取同知识点、近 24 小时未作答的已核对客观题。没有合格题时返回空列表，允许仅标记回顾。提交在原有字段之外携带 `reviewTaskId`，事务内完成评分和复习安排，回执增加 `nextReview`，其中包含 `taskId`、`due` 和 `streak`。同一提交重试不会额外创建复习任务。
 - 已有作答可继续通过复习操作传 `attemptId`。作答需晚于任务创建和最近一次有效错题合并，方可增加连续答对次数。阅读回顾不增加次数。
+- `GET /api/reviews?courseId=…&weekStart=YYYY-MM-DD` 返回本人该课截至所选周日的未完成任务，含积压项。排除在未来考核日及之后到期的长期任务。周起点须为周一，与 `dueOnly=true` 互斥。可附 `examDate` 只读预览首次设定考期的效果，已锁定日期优先。省略周起点时原列表和仅查询今日到期的语义不变。
+- 考前任务可附 `examDate` 和 `examCheck`。作答回执的 `nextReview.examCheck=true` 表示下次是考前检验，`nextReview.examPassed=true` 表示本轮检验已独立答对。推迟仍限未来 7 天，考前任务最迟可推至考前一天，越界返回 422。首次锁定考期或迁移时，提前的任务记录 `reviewExamAdjusted`，其余未完成任务通过 `reviewExamLimit` 保存当时的日期上限，供后续改判回放。原回执和周报归属保留。
 - 纠错版本的 `root_version_id` 必须指向原题的首个版本。评分更正后按有效错题、完成及推迟事件更新未结束任务，保留历史回执与原定日期。
 - 练习准备页展示实际题量、题型和核对状态，提交结果待确认时保留答案和原提交 ID。
 

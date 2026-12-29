@@ -49,13 +49,19 @@ async function submit() {
   error.value = ''
   sending.value = pending.value = true
   try {
-    const result = await api<{ score: number; nextReview: { due: string; streak: number } }>(
+    const result = await api<{
+      score: number
+      nextReview: { due: string; streak: number; examCheck?: boolean; examPassed?: boolean }
+    }>(
       '/practice/submissions', 'POST', {
         courseId: props.courseId, reviewTaskId: props.taskId, practiceId, submissionId,
         questionVersionId: question.value.questionVersionId, answer: cleanAnswer(answer.value),
       })
     const feedback = result.score === 1 ? '回答正确' : '未全部答对，连续答对次数已清零'
-    emit('done', feedback + '。下次复习日期为 ' + result.nextReview.due + '。')
+    const next = result.nextReview
+    const schedule = next.examPassed ? '已通过本轮考前检验，恢复常规间隔。下次复习日期为 '
+      : next.examCheck ? '下次考前检验安排在 ' : '下次复习日期为 '
+    emit('done', `${feedback}。${schedule}${next.due}。`)
   } catch (cause) {
     if (cause instanceof RequestError && cause.status < 500) pending.value = false
     error.value = pending.value ? '提交结果待确认，请重试同一份答案。' : explain(cause)
@@ -71,7 +77,7 @@ async function submit() {
     <p v-if="loading">正在选题…</p>
     <template v-else-if="question">
       <QuestionInput v-model="answer" :question="question" :disabled="pending"/>
-      <small>独立答对全部内容可增加连续答对次数。答错后将安排次日复习。</small>
+      <small>独立答对全部内容可增加连续答对次数，答错后连续次数清零。</small>
       <button class="button-primary" :disabled="sending || !hasAnswer(answer)" @click="submit">
         {{ sending ? '提交中…' : pending ? '重试提交' : '提交复习答案' }}
       </button>

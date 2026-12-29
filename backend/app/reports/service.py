@@ -72,28 +72,30 @@ def read_attempts(db: Session, user: str, course: str, start: datetime,
 
 def read_reviews(db: Session, user: str, course: str, week_start: date,
                  end: date, cutoff: datetime, events: list[Event]) -> tuple[list[ReviewRecord], list[ReviewRecord]]:
-    statuses = {"reviewComplete": "completed", "reviewPostpone": "postponed", "reviewIgnore": "ignored"}
+    statuses = {"reviewComplete": "completed", "reviewPostpone": "postponed",
+                "reviewIgnore": "ignored", "reviewExamAdjusted": "pending"}
     actions = {}
     for event in sorted(events, key=lambda row: (as_utc(row.occurred_at), row.id)):
         if event.kind in statuses and as_utc(event.occurred_at) < midnight(end):
             actions[event.payload["taskId"]] = event
 
+    days_due = min(cutoff.astimezone(SHANGHAI).date(), end - DAY)
+    in_week = (ReviewTask.original_due >= week_start) & (ReviewTask.original_due < end)
+    outstanding_now = (ReviewTask.status == "open") & (ReviewTask.due <= days_due)
     tasks = db.scalars(
         select(ReviewTask).where(
             ReviewTask.user_id == user, ReviewTask.course_id == course,
-            ReviewTask.original_due < end, ReviewTask.status != "withdrawn",
-            (ReviewTask.original_due >= week_start) | (ReviewTask.status == "open"),
+            ReviewTask.status != "withdrawn", in_week | outstanding_now,
         ).order_by(ReviewTask.original_due, ReviewTask.id)
     )
     weekly, outstanding = [], []
-    days_due = min(cutoff.astimezone(SHANGHAI).date(), end - DAY)
     for task in tasks:
         action = actions.get(task.id)
         status = statuses[action.kind] if action else "pending"
         due = date.fromisoformat(action.payload["due"]) if action else task.original_due
         record = ReviewRecord(task_id=task.id, topic=topic_label(course, task.knowledge_point), original_due=task.original_due,
                               due=due, status=status, completed_by_week_end=status == "completed")
-        if task.original_due >= week_start:
+        if week_start <= task.original_due < end:
             weekly.append(record)
         if task.status == "open" and task.due <= days_due:
             outstanding.append(record)

@@ -137,6 +137,7 @@ class ReviewTask(Base):
     knowledge_point = mapped_column(String(128), nullable=False)
     original_due = mapped_column(Date, nullable=False)
     due = mapped_column(Date, nullable=False)
+    exam_state = mapped_column(String(8))  # NULL = regular, check = accelerated, passed = back to regular
     status = mapped_column(String(24), nullable=False)
     streak = mapped_column(Integer, nullable=False)
     completion_attempt = mapped_column(ForeignKey('attempts.id'), unique=True)

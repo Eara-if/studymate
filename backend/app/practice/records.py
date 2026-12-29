@@ -11,6 +11,7 @@ from ..models import Attempt, Event, Practice, QuestionVersion, ReviewTask, User
 from ..review.api import new_task
 from ..review.facts import weekly_facts
 from ..review.progress import SHANGHAI, has_review_reason
+from ..review.schedule import course_exam, next_review
 from .flags import question_states
 
 router = APIRouter(prefix="/api/practice", tags=["practice"])
@@ -105,8 +106,9 @@ def assess(attempt_id: str, body: Assessment, db: DB, user: CurrentUser):
             ReviewTask.user_id == user, ReviewTask.course_id == q.course_id,
             ReviewTask.knowledge_point == q.knowledge_point, ReviewTask.status == "open"))
         if task is None:
-            due = now.astimezone(SHANGHAI).date() + timedelta(days=1)
-            task = new_task(db, user, q.course_id, q.knowledge_point, due)
+            schedule = next_review(now.astimezone(SHANGHAI).date(), 0,
+                                   course_exam(db, user, q.course_id), completed=False)
+            task = new_task(db, user, q.course_id, q.knowledge_point, schedule)
         payload["reviewTaskId"] = task.id
     elif previous.get("reviewTaskId"):
         task = db.get(ReviewTask, previous["reviewTaskId"])

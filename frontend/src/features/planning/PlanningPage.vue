@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onActivated, nextTick, ref, watch } from 'vue'
+import { computed, onActivated, nextTick, reactive, ref, watch } from 'vue'
 
 import { api } from '../../api'
 import WeeklyCalendar from './WeeklyCalendar.vue'
@@ -7,13 +7,16 @@ import AvailabilityEditor from './AvailabilityEditor.vue'
 import WeeklyTaskEditor from './WeeklyTaskEditor.vue'
 import PlanTaskList from './PlanTaskList.vue'
 import { useCompanion } from '../companion/state'
+import { beijing } from '../companion/reminders'
+import { shanghaiMonday, shiftDate } from '../reports/dates'
 const companion = useCompanion()
 import {
   ApiFailure, readSuggestion, type Suggestion,
   confirmDraft,
   createDraft,
   readActivePlan,
-  readDueReviews,
+  readWeekReviews,
+  type DueReviewTask,
   readDraft,
   rejectDraft,
   updateDraft,
@@ -52,7 +55,7 @@ watch(courseId, async (id, _, cleanup) => {
     if(active)suggestedTopics.value=topics
   } catch { /* Manual topic entry remains available. */ }
 },{immediate:true})
-const weekStart = ref(mondayOf(new Date()))
+const weekStart = ref(shanghaiMonday())
 const refreshCalendar = ref(0)
 const examDate = ref('')
 const practiceMinutes = ref<number | ''>('')
@@ -124,7 +127,7 @@ function buildGoal(): PlanGoal {
 function validate(): string | null {
   if (!weekStart.value) return '请选择计划周的周一。'
   if (!examDate.value) return '请填写考核日期。'
-  if (examDate.value <= toISODate(new Date()) || examDate.value <= weekStart.value || availability.value.some(w => {
+  if (examDate.value <= beijing(Date.now()).slice(0, 10) || examDate.value <= weekStart.value || availability.value.some(w => {
     const day = parseISODate(weekStart.value)
     day.setDate(day.getDate() + w.weekday)
     return toISODate(day) >= examDate.value
@@ -146,7 +149,8 @@ function validate(): string | null {
   }
   for (const demand of reviewDemands.value) {
     if (!demand.topic.trim()) return '到期复习需要填写知识点名称。'
-    if (!demand.dueDate) return '到期复习需要填写原复习截止日。'
+    if (!demand.dueDate) return '请填写复习截止日。'
+    if (demand.dueDate >= examDate.value) return `请将“${demand.topic}”的复习截止日设在考核日之前。`
   }
   for (const item of contentItems.value) {
     if (!item.topic.trim()) return '学习范围需要填写知识点名称。'
@@ -276,16 +280,18 @@ async function reloadDraft() {
   }
 }
 
+let planRequest = 0
 async function loadActivePlan() {
+  const request = ++planRequest
   try {
     const course = courseId.value
     const week = weekStart.value
     const result = await readActivePlan(course, week)
-    if (course !== courseId.value || week !== weekStart.value) return
+    if (request !== planRequest || course !== courseId.value || week !== weekStart.value) return
     activePlan.value = result
     if (result.examDate) examDate.value = result.examDate
   } catch (error) {
-    setStatus('error', error instanceof Error ? error.message : '计划读取失败。')
+    if (request === planRequest) setStatus('error', error instanceof Error ? error.message : '计划读取失败。')
   }
 }
 
@@ -298,14 +304,18 @@ function addReviewDemand() {
 
 function removeReviewDemand(index: number) {
   const id = reviewDemands.value[index].taskId
-  if (imported.has(id)) excluded.add(id)
+  if (imported.has(id)) {
+    excluded.add(id)
+    reviewHint.value = '已从计划中移除该任务，错题复习记录仍保留。'
+  }
+  examChecks.value.delete(id)
   reviewDemands.value = reviewDemands.value.filter((_, current) => current !== index)
 }
 
 function patchReviewDemand(index: number, change: Partial<ReviewDemand>) {
-  reviewDemands.value = reviewDemands.value.map((item, current) =>
-    current === index ? { ...item, ...change } : item,
-  )
+  const row = reviewDemands.value[index]
+  if ('dueDate' in change && imported.has(row.taskId)) editedDates.add(row.taskId)
+  Object.assign(row, change)
 }
 
 function addContentItem() {
@@ -326,42 +336,44 @@ function patchContentItem(index: number, change: Partial<ContentItem>) {
 }
 
 const reviewHint = ref('')
-
-// Keep manual rows and explicit removals across activations of the cached form.
-let imported = new Set<string>()
+const refreshReviews = ref(0)
+const examChecks = ref(new Set<string>())
+// Keep edits by task ID even when changing the preview temporarily hides a row.
+const imported = new Map<string, ReviewDemand>()
+const editedDates = new Set<string>()
 const excluded = new Set<string>()
+let lastReviewQuery = ''
 
-async function loadDueReviews() {
-  // The weekly report endpoint already merges its budgeted suggestions.
-  if (props.reportId || busy.value || syncing.value) return
-  syncing.value = true
-  try {
-    const tasks = await readDueReviews(courseId.value)
-    const current = new Set(tasks.map(t => t.taskId))
-    const retained = reviewDemands.value.filter(row => !imported.has(row.taskId) || current.has(row.taskId))
-    const removed = reviewDemands.value.length - retained.length
-    const known = new Set(retained.map(row => row.taskId))
-    const added = tasks
-      .filter((task) => !known.has(task.taskId) && !excluded.has(task.taskId))
-      .map((task) => ({
+function syncReviews(tasks: DueReviewTask[]) {
+  const manual = reviewDemands.value.filter(row => !imported.has(row.taskId))
+  const eligible = tasks.filter(task => !excluded.has(task.taskId))
+  examChecks.value = new Set(eligible.filter(task => task.examCheck).map(task => task.taskId))
+  const rows = eligible.map(task => {
+    let row = imported.get(task.taskId)
+    if (!row) {
+      row = reactive({
         taskId: task.taskId,
         topic: courseId.value === 'sample-course' && task.knowledgePoint === 'sample-topic'
           ? '导数与微分' : task.knowledgePoint,
         originalDueDate: task.originalDue,
         dueDate: task.due,
         estimatedMinutes: 30,
-      }))
-    imported = current
-    if (added.length || removed) reviewDemands.value = [...retained, ...added]
-    reviewHint.value = tasks.length === 0
-      ? '当前没有到期复习任务。'
-      : `已从复习任务载入 ${added.length} 项到期复习，共 ${tasks.length} 项。`
-    if (removed) reviewHint.value += `已移除 ${removed} 项不再到期的自动任务。`
-  } catch {
-    reviewHint.value = '到期复习读取失败，可稍后重试或手动添加。'
-  } finally {
-    syncing.value = false
+      })
+      imported.set(task.taskId, row)
+    } else {
+      row.originalDueDate = task.originalDue
+      if (!editedDates.has(task.taskId)) row.dueDate = task.due
+    }
+    return row
+  })
+  const next = [...rows, ...manual]
+  // An unchanged refresh must not invalidate a draft that is ready to confirm.
+  if (next.length !== reviewDemands.value.length || next.some((row, i) => row !== reviewDemands.value[i])) {
+    reviewDemands.value = next
   }
+  reviewHint.value = tasks.length
+    ? `已从复习任务载入 ${rows.length} 项，范围包括逾期及所选周内到期的任务。`
+    : '当前没有到期复习任务。'
 }
 
 let loadingPlan: Promise<void> | undefined
@@ -371,9 +383,39 @@ watch([courseId, weekStart], () => {
   confirmed.value = null
   if (weekStart.value) loadingPlan = loadActivePlan()
 }, { immediate: true })
+
+watch(
+  [courseId, weekStart, examDate, () => props.reportId, () => activePlan.value?.hasActivePlan, refreshReviews],
+  async ([course, week, exam, report, hasPlan], _, cleanup) => {
+    // Reports have a separate suggestion budget. Existing plans can only be edited explicitly.
+    if (report || hasPlan !== false || !week) return
+    const request = new AbortController()
+    cleanup(() => { request.abort(); syncing.value = false })
+    syncing.value = true
+    reviewHint.value = ''
+    const preview = !activePlan.value?.examDate && exam > beijing(Date.now()).slice(0, 10)
+      && exam > week && exam <= shiftDate(week, 365) ? exam : undefined
+    const query = JSON.stringify([course, week, exam])
+    try {
+      const tasks = await readWeekReviews(course, week, preview, request.signal)
+      if (request.signal.aborted) return
+      syncReviews(tasks)
+      lastReviewQuery = query
+    } catch {
+      if (request.signal.aborted) return
+      if (lastReviewQuery !== query) syncReviews([])
+      reviewHint.value = '到期复习读取失败，可稍后重试或手动添加。'
+    } finally {
+      if (!request.signal.aborted) syncing.value = false
+    }
+  },
+)
+
 onActivated(() => {
   refreshCalendar.value++
+  if (!activePlan.value) return
   if (draft.value?.status !== 'draft') loadingPlan = loadActivePlan()
+  refreshReviews.value++
 })
 async function showProgress() {
   await loadingPlan
@@ -381,7 +423,6 @@ async function showProgress() {
   document.querySelector('.active-plan')?.scrollIntoView({ block: 'start' })
 }
 defineExpose({ showProgress })
-onActivated(loadDueReviews)
 </script>
 
 <template>
@@ -419,6 +460,9 @@ onActivated(loadDueReviews)
           </label>
 
         </div>
+        <small v-if="activePlan && !activePlan.examDate && !activePlan.hasActivePlan" class="hint">
+          首次生成草案会锁定本课程的考核日期，并提前安排需要考前检验的错题。
+        </small>
         <p v-if="problem" role="alert">{{problem}}</p>
         <div v-if="suggestion" class="status status-info">
           <strong>下周草案 · 从个人周报带入建议</strong>
@@ -510,13 +554,13 @@ onActivated(loadDueReviews)
         <p v-if="reportId" class="hint">周报建议按所选可用时段自动排入。这里仅填写额外复习任务。</p>
         <div v-else class="review-sync">
           <span v-if="syncing" role="status">正在同步到期复习…</span>
-          <button type="button" class="button-secondary" :disabled="busy || syncing" @click="loadDueReviews">刷新到期复习</button>
+          <button type="button" class="button-secondary" :disabled="busy || syncing" @click="refreshReviews++">刷新到期复习</button>
           <span class="hint" role="status">{{ reviewHint }}</span>
         </div>
-        <p v-if="!reportId && reviewDemands.length === 0" class="hint">
-          没有到期复习时，本周会优先安排学习范围内的知识点。
+        <p v-if="examChecks.size" class="hint">
+          {{ examChecks.size }} 项复习已提前至考前检验，独立答对后恢复常规间隔。
         </p>
-        <ol v-else class="rows">
+        <ol v-if="reviewDemands.length" class="rows">
           <li v-for="(demand, index) in reviewDemands" :key="demand.taskId" class="row">
             <label class="field">
               <span>知识点</span>
@@ -528,10 +572,11 @@ onActivated(loadDueReviews)
               />
             </label>
             <label class="field">
-              <span>{{ demand.originalDueDate ? '当前复习截止日' : '原复习截止日' }}</span>
+              <span>{{ examChecks.has(demand.taskId) ? '考前检验截止日' : demand.originalDueDate ? '当前复习截止日' : '原复习截止日' }}</span>
               <input
                 :value="demand.dueDate"
                 type="date"
+                :max="examDate ? shiftDate(examDate, -1) : undefined"
                 :disabled="busy"
                 @input="patchReviewDemand(index, { dueDate: ($event.target as HTMLInputElement).value })"
               />
