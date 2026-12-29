@@ -51,7 +51,7 @@ def rebuild_open_task(db, user, course, topic):
     events = db.scalars(select(Event).where(
         Event.user_id == user, Event.course_id == course,
         Event.kind.in_(("attemptGraded", "gradeRevised", "aiMistake", "reviewComplete",
-                        "reviewPostpone", "reviewExamAdjusted")),
+                        "reviewPostpone", "reviewExamAdjusted", "reviewExamLimit")),
     ).order_by(Event.id))
     exam = course_exam(db, user, course)
     streaks = {}
@@ -75,16 +75,14 @@ def rebuild_open_task(db, user, course, topic):
             at_completion = date.fromisoformat(payload["examDate"]) if payload.get("examDate") else None
             schedules[payload["nextTaskId"]] = after_completion(
                 day, streak, at_completion, schedules[previous.id].state, independent)
-        elif event.kind in ("reviewPostpone", "reviewExamAdjusted") and payload["taskId"] in tasks:
+        elif event.kind in ("reviewExamAdjusted", "reviewExamLimit") and payload["taskId"] in tasks:
             key = payload["taskId"]
-            due = date.fromisoformat(payload["due"])
-            if event.kind == "reviewExamAdjusted":
-                # The adjustment was made once when the exam was pinned. Never
-                # slide it forward, or delay an even earlier corrected mistake.
-                if due <= schedules[key].due:
-                    schedules[key] = ReviewDate(due, "check")
-            else:
-                schedules[key] = ReviewDate(due, schedules[key].state)
+            limit = date.fromisoformat(payload["due"] if event.kind == "reviewExamAdjusted" else payload["limit"])
+            if limit < schedules[key].due:
+                schedules[key] = ReviewDate(limit, "check")
+        elif event.kind == "reviewPostpone" and payload["taskId"] in tasks:
+            key = payload["taskId"]
+            schedules[key] = ReviewDate(date.fromisoformat(payload["due"]), schedules[key].state)
         elif event.kind in ("attemptGraded", "gradeRevised", "aiMistake"):
             key = payload.get("taskId") if event.kind == "aiMistake" else payload.get("reviewTaskId")
             if key in tasks and (event.kind == "aiMistake" or mistakes.get(payload["attemptId"]) == key):

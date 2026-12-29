@@ -30,17 +30,23 @@ def upgrade():
                        exams.c.exam_date, legacy.label("legacy_date"))
              .select_from(tasks.outerjoin(exams, (exams.c.user_id == tasks.c.user_id)
                                           & (exams.c.course_id == tasks.c.course_id)))
-             .where(tasks.c.status == "open", tasks.c.due > today))
+             .where(tasks.c.status == "open"))
     for row in db.execute(query).all():
         exam = row.exam_date or (date.fromisoformat(row.legacy_date) if row.legacy_date else None)
         if not exam or exam <= today:
             continue
         limit = today + timedelta(days=(exam - today).days // 2)
+        payload = {"taskId": row.id, "examDate": exam.isoformat()}
         if row.due > limit:
             db.execute(tasks.update().where(tasks.c.id == row.id).values(due=limit, exam_state="check"))
-            db.execute(events.insert().values(
-                user_id=row.user_id, course_id=row.course_id, occurred_at=now, kind="reviewExamAdjusted",
-                payload={"taskId": row.id, "due": limit.isoformat(), "examDate": exam.isoformat()}))
+            kind = "reviewExamAdjusted"
+            payload["due"] = limit.isoformat()
+        else:
+            # A later grade correction may restore a longer interval.
+            kind = "reviewExamLimit"
+            payload["limit"] = limit.isoformat()
+        db.execute(events.insert().values(
+            user_id=row.user_id, course_id=row.course_id, occurred_at=now, kind=kind, payload=payload))
 
 
 def downgrade():

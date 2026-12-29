@@ -39,7 +39,7 @@
 - 独立答题使用 `GET /api/practice/preview?courseId=…&reviewTaskId=…` 选取同知识点、近 24 小时未作答的已核对客观题。没有合格题时返回空列表，允许仅标记回顾。提交在原有字段之外携带 `reviewTaskId`，事务内完成评分和复习安排，回执增加 `nextReview`，其中包含 `taskId`、`due` 和 `streak`。同一提交重试不会额外创建复习任务。
 - 已有作答可继续通过复习操作传 `attemptId`。作答需晚于任务创建和最近一次有效错题合并，方可增加连续答对次数。阅读回顾不增加次数。
 - `GET /api/reviews?courseId=…&weekStart=YYYY-MM-DD` 返回本人该课截至所选周日的未完成任务，含积压项。排除在未来考核日及之后到期的长期任务。周起点须为周一，与 `dueOnly=true` 互斥。可附 `examDate` 只读预览首次设定考期的效果，已锁定日期优先。省略周起点时原列表和仅查询今日到期的语义不变。
-- 考前任务可附 `examDate` 和 `examCheck`。作答回执的 `nextReview.examCheck=true` 表示下次是考前检验，`nextReview.examPassed=true` 表示本轮检验已独立答对。推迟仍限未来 7 天，考前任务最迟可推至考前一天，越界返回 422。首次提前已有任务时记录 `reviewExamAdjusted`，回放保留原回执和周报归属。
+- 考前任务可附 `examDate` 和 `examCheck`。作答回执的 `nextReview.examCheck=true` 表示下次是考前检验，`nextReview.examPassed=true` 表示本轮检验已独立答对。推迟仍限未来 7 天，考前任务最迟可推至考前一天，越界返回 422。首次锁定考期或迁移时，提前的任务记录 `reviewExamAdjusted`，其余未完成任务通过 `reviewExamLimit` 保存当时的日期上限，供后续改判回放。原回执和周报归属保留。
 - 纠错版本的 `root_version_id` 必须指向原题的首个版本。评分更正后按有效错题、完成及推迟事件更新未结束任务，保留历史回执与原定日期。
 - 练习准备页展示实际题量、题型和核对状态，提交结果待确认时保留答案和原提交 ID。
 

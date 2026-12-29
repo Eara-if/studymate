@@ -185,14 +185,32 @@ def test_postpone_and_correction_replay(student):
     assert postponed["originalDue"] == early["due"] and postponed["due"] == "2027-01-02"
     wrong = answer(client, "disputed")
     assert current(client)["streak"] == 0 and not current(client)["examCheck"]
+    correct_disputed_answer(engine, wrong)
+    assert current(client) == postponed
+    assert answer(client, "right", task=key, correct=True) == result
+
+
+def correct_disputed_answer(engine, wrong):
     with Session(engine) as db, db.begin():
         db.add(QuestionVersion(id="fixed", course_id=COURSE, root_version_id="sample-v1",
                                kind="single", knowledge_point="sample-topic", verification="verified", answer="C"))
         db.flush()
         revisions.revise_grade(db, user=USER, attempt_id=wrong["attemptId"], corrected_version_id="fixed",
                                expected_revision=1, reason="synthetic key correction")
-    assert current(client) == postponed
-    assert answer(client, "right", task=key, correct=True) == result
+
+
+def test_correction_restores_limit_even_if_pinning_did_not_change_due(student):
+    client, engine = student
+    old = fourth_answer(client)
+    wrong = answer(client, "disputed")
+    assert current(client)["due"] == "2026-12-30"
+    set_exam(client)
+    assert current(client)["due"] == "2026-12-30" and not current(client)["examCheck"]
+    Clock.day += 2 * DAY
+    correct_disputed_answer(engine, wrong)
+    row = current(client)
+    assert row["originalDue"] == old["due"] == "2027-01-28"
+    assert row["due"] == "2027-01-03" and row["examCheck"] and row["streak"] == 4
 
 
 def test_eve_new_error_due_today_but_no_same_day_loop(student):

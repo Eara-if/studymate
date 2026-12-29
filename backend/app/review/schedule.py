@@ -55,10 +55,14 @@ def course_exam(db, user, course):
     return date.fromisoformat(first) if first else None
 
 
+def exam_limit(day: date, exam: date) -> date:
+    return day + timedelta(days=(exam - day).days // 2)
+
+
 def on_exam_set(due: date, day: date, exam: date) -> ReviewDate:
     """Cap a new interval or an existing task at the midpoint. Never postpone it."""
     if exam > day:
-        limit = day + timedelta(days=(exam - day).days // 2)
+        limit = exam_limit(day, exam)
         if due > limit:
             return ReviewDate(limit, "check")
     return ReviewDate(due)
@@ -70,10 +74,16 @@ def adjust_open_reviews(db, user, course, exam, now):
         return
     tasks = db.scalars(select(ReviewTask).where(
         ReviewTask.user_id == user, ReviewTask.course_id == course,
-        ReviewTask.status == "open", ReviewTask.due > day, ReviewTask.exam_state.is_(None)))
+        ReviewTask.status == "open", ReviewTask.exam_state.is_(None)))
     for task in tasks:
         adjusted = on_exam_set(task.due, day, exam)
+        payload = {"taskId": task.id, "examDate": exam.isoformat()}
         if adjusted.exam_check:
             task.due, task.exam_state = adjusted.due, adjusted.state
-            db.add(Event(user_id=user, course_id=course, occurred_at=now, kind="reviewExamAdjusted",
-                         payload={"taskId": task.id, "due": task.due.isoformat(), "examDate": exam.isoformat()}))
+            kind = "reviewExamAdjusted"
+            payload["due"] = task.due.isoformat()
+        else:
+            # Removing a mistaken grade can undo a reset and restore a longer interval.
+            kind = "reviewExamLimit"
+            payload["limit"] = exam_limit(day, exam).isoformat()
+        db.add(Event(user_id=user, course_id=course, occurred_at=now, kind=kind, payload=payload))

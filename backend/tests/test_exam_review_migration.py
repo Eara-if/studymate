@@ -36,6 +36,8 @@ def test_backfill_existing_exams(tmp_path):
                 db.execute(old.insert().values(id=user, user_id=user, course_id="course", knowledge_point="A",
                                                due=original, original_due=original, streak=4, status="open"))
             db.add(PlanExam(user_id="pinned", course_id="course", exam_date=exam))
+            db.execute(old.insert().values(id="early", user_id="pinned", course_id="course", knowledge_point="B",
+                                           due=today, original_due=original, streak=0, status="open"))
             db.add(PlanDraftRow(id="d", user_id="legacy", course_id="course",
                                 payload={"request": {"goal": {"exam_date": exam.isoformat()}}}))
             db.flush()
@@ -52,5 +54,10 @@ def test_backfill_existing_exams(tmp_path):
             assert other.due == original and other.exam_state is None
             events = db.scalars(select(Event).where(Event.kind == "reviewExamAdjusted"))
             assert sorted(e.payload["taskId"] for e in events) == ["legacy", "pinned"]
+            early = db.get(ReviewTask, "early")
+            assert early.due == today and early.exam_state is None
+            limit, = db.scalars(select(Event).where(Event.kind == "reviewExamLimit"))
+            assert limit.payload == {"taskId": "early", "examDate": exam.isoformat(),
+                                     "limit": (today + timedelta(days=5)).isoformat()}
     finally:
         engine.dispose()
