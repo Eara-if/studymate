@@ -1,0 +1,25 @@
+{
+  "experiment": "P05-A page-order shuffle",
+  "fixtureVersion": "sm09-synthetic-v1",
+  "seed": 20261225,
+  "rounds": 200,
+  "queriesPerRound": 20,
+  "metric": "Recall@6 against manually labelled expected pages",
+  "strategies": {
+    "keyword": {
+      "rounds": 200,
+      "meanRecallAt6": 0.6,
+      "minRecallAt6": 0.6,
+      "maxRecallAt6": 0.6,
+      "sampleCountPerRound": 20
+    },
+    "tiered": {
+      "rounds": 200,
+      "meanRecallAt6": 0.8505,
+      "minRecallAt6": 0.6,
+      "maxRecallAt6": 1.0,
+      "sampleCountPerRound": 20
+    }
+  },
+  "limitation": "Synthetic pages and stable tie-breaking isolate page-order sensitivity. This does not measure model answer quality or real-course generalisation."
+}

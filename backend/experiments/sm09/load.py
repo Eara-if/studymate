@@ -17,8 +17,8 @@ from sqlalchemy.orm import Session
 from app.access import current_user
 from app.ai.models import AiJob
 from app.ai.provider import DemoProvider, LEASE_DURATION, get_provider, provider_identity
-from app.ai.router import create_job, get_job
-from app.ai.service import authorize_send, change_consent, claim, queue_job, record_reply
+from app.ai.router import get_job
+from app.ai.service import authorize_send, change_consent, claim, job_view, queue_job, read_job, record_reply
 from app.ai.worker import process_one
 from app.db import database
 from app.models import Attempt, Event, Grade, Practice, PracticeItem, QuestionVersion, User
@@ -89,7 +89,10 @@ def client_factory(engine, adapter, transport):
                     if operation == "preview":
                         return preview(value, db, user)
                     if operation == "create":
-                        return create_job(value, db, user, adapter, Response()).model_dump(by_alias=True)
+                        # Keep the service transport on the same queue and read path as
+                        # the HTTP endpoint without constructing a partially bound Request.
+                        job_id = queue_job(db, user, value, adapter, now())
+                        return job_view(db, read_job(db, user, job_id)).model_dump(by_alias=True)
                     return get_job(value, db, user, Response()).model_dump(by_alias=True)
             yield request
         yield service_client
