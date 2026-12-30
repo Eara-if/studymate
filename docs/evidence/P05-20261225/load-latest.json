@@ -1,0 +1,107 @@
+{
+  "kind": "load",
+  "runId": "9c9891f5afb847e7b935932ff5cbe12b",
+  "recordedAt": "2026-12-30T16:17:38.449809+00:00",
+  "commit": "3cb71cf62881430df0449ea2f04081cdb3ed3d4a",
+  "fixtureVersion": "sm09-synthetic-v1",
+  "fixtureSha256": "ef34538acc768a27e5c5a2b4d46d238b4b2a177ca42b9197098b1fec79eb0c81",
+  "environment": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "database": "temporary SQLite",
+    "transport": "service"
+  },
+  "provider": {
+    "name": "localDemo",
+    "model": "fixed-response",
+    "promptVersion": "sm06-v3",
+    "inputRate": 1000000,
+    "outputRate": 1000000
+  },
+  "concurrentUsers": 10,
+  "seededAttempts": 1000,
+  "requestsPerUserPerOrdinaryEndpoint": 10,
+  "latency": {
+    "week": {
+      "count": 100,
+      "p95Ms": 310.88,
+      "targetMs": 2000,
+      "overTarget": 0,
+      "targetMet": true
+    },
+    "preview": {
+      "count": 100,
+      "p95Ms": 292.85,
+      "targetMs": 2000,
+      "overTarget": 0,
+      "targetMet": true
+    },
+    "explanation": {
+      "count": 10,
+      "p95Ms": 2212.35,
+      "targetMs": 10000,
+      "overTarget": 0,
+      "targetMet": true
+    }
+  },
+  "explanationCompleted": 10,
+  "explanationJobs": [
+    {
+      "jobId": "dda50e75684a4aed958034798172feca",
+      "status": "succeeded",
+      "reason": null
+    },
+    {
+      "jobId": "31fb5f94d02444eaa3bf4c6b4f52417b",
+      "status": "succeeded",
+      "reason": null
+    },
+    {
+      "jobId": "cf2d3b9a2d004333bf6c7dbd2ada7155",
+      "status": "succeeded",
+      "reason": null
+    },
+    {
+      "jobId": "d24954a5a26343148e20fe4583c5252c",
+      "status": "succeeded",
+      "reason": null
+    },
+    {
+      "jobId": "0a056ad127084d809d51cf6a514b498e",
+      "status": "succeeded",
+      "reason": null
+    },
+    {
+      "jobId": "a662af3ea7354403849d2ecd476bd07b",
+      "status": "succeeded",
+      "reason": null
+    },
+    {
+      "jobId": "7a0d3406de6e44eea3e5bd1dd06c858e",
+      "status": "succeeded",
+      "reason": null
+    },
+    {
+      "jobId": "6b8bd3be56c348f689f48227dfe1f1b3",
+      "status": "succeeded",
+      "reason": null
+    },
+    {
+      "jobId": "794e8ff8879f4a5aa86c6ac4c737de4a",
+      "status": "succeeded",
+      "reason": null
+    },
+    {
+      "jobId": "61436714a6e448e1889dbdc04a86c3f6",
+      "status": "succeeded",
+      "reason": null
+    }
+  ],
+  "workerRecovery": {
+    "separateWorkerProcess": true,
+    "persistedReply": "succeeded",
+    "sendIntentWithoutReply": "outcomeUnknown",
+    "unknownReservationRetained": true,
+    "passed": true
+  },
+  "decision": "partial"
+}
