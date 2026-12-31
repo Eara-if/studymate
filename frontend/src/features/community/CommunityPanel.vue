@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
-import Icon from '../../Icon.vue'
-import { api, explain } from '../../api'
+import Icon from '../../shared/Icon.vue'
+import { api, explain } from '../../shared/api'
 import ShareFiles from './ShareFiles.vue'
 import CircleDirectory from './CircleDirectory.vue'
 import { categories, type Circle } from './circles'

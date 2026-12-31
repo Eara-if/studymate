@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useCompanion } from '../companion/state'
-import Icon from '../../Icon.vue'
+import Icon from '../../shared/Icon.vue'
 import { questionTypes, type Card, type Material } from './types'
-import { api, explain } from '../../api'
+import { api, explain } from '../../shared/api'
 
 const props = defineProps<{ card:Card; materials:Material[]; practice:boolean; completed?:boolean }>()
 const emit = defineEmits<{ changed:[updated:Card]; answered:[card:Card] }>()

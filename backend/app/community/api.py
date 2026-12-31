@@ -8,7 +8,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, select, func, update
 
-from ..access import CurrentUser, DB
+from ..auth.access import CurrentUser, DB
 from ..models import (Circle, CircleMember, CommunityFile, CommunityProfile, CommunityReview, CommunityReviewer,
                       Contribution, Course, Discussion, Enrollment, FeedbackFlag, User)
 from .resources import parse_upload, snapshot

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onActivated, ref } from 'vue'
-import Icon from '../../Icon.vue'
+import Icon from '../../shared/Icon.vue'
 import SubjectArt from './SubjectArt.vue'
-import { api, explain } from '../../api'
+import { api, explain } from '../../shared/api'
 import MaterialImporter from '../materials/MaterialImporter.vue'
 import AiTutor from '../ai/AiTutor.vue'
 import PracticeRunner from '../practice/PracticeRunner.vue'

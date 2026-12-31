@@ -1,6 +1,6 @@
 # PR #33 · 学习计划与复习联动测试日志
 
-2026-12-19，原始版本 62b5ebd，修复版本 7bcd372。GitHub 可直接查看 [修复后逐项结果](复测.md) 和 [修复前 474 条明细](逐项明细.csv)。下载 [可筛选的测试日志](测试日志.html) 后在浏览器打开，里面保留了四张原始复现截图。失败、重试和子步骤分别记录，不能相加计算通过率。
+2026-12-19，原始版本 62b5ebd，修复版本 7bcd372。GitHub 可直接查看 [修复后逐项结果](retest.md) 和 [修复前 474 条明细](results.csv)。下载 [可筛选的测试日志](log.html) 后在浏览器打开，里面保留了四张原始复现截图。失败、重试和子步骤分别记录，不能相加计算通过率。
 
 |原始记录|风险|修复后验证|
 |---|---|---|
@@ -14,11 +14,11 @@
 
 ## 证据与复跑
 
-[专项原始结果](原始-probe.txt) · [日期模拟](原始-calendar.txt) · [排程矩阵](原始-matrix.txt) · [HTTP 回放](原始-replay.txt)。原始 HTML 中其他本机证据文件名仅作索引。未发布本机凭据、环境配置和整库文件。
+[专项原始结果](raw/probe.txt) · [日期模拟](raw/calendar.txt) · [排程矩阵](raw/matrix.txt) · [HTTP 回放](raw/replay.txt)。原始 HTML 中其他本机证据文件名仅作索引。未发布本机凭据、环境配置和整库文件。
 
-在 backend 下执行 python -m pytest -q -rs、python -m scripts.p01_matrix 和 python -m scripts.sm08_replay。前端安装锁定依赖后执行 npm run build。
+在 backend 下执行 python -m pytest -q -rs、python -m experiments.p01.matrix 和 python -m experiments.p04.replay。前端安装锁定依赖后执行 npm run build。
 
-浏览器走查在仓库根目录运行 node scripts/planning_smoke.mjs 和 node scripts/course_smoke.mjs。使用 Edge 与 Playwright，STUDY_TEST_PYTHON 指向后端虚拟环境的 Python，STUDY_SMOKE_EVIDENCE 指向仓库外的截图目录。脚本创建临时 SQLite 和合成账号，使用演示模型。
+浏览器走查在仓库根目录运行 node scripts/browser/planning-smoke.mjs 和 node scripts/browser/course-smoke.mjs。使用 Edge 与 Playwright，STUDY_TEST_PYTHON 指向后端虚拟环境的 Python，STUDY_SMOKE_EVIDENCE 指向仓库外的截图目录。脚本创建临时 SQLite 和合成账号，使用演示模型。
 
 ## 记录更正
 

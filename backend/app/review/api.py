@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from ..access import CurrentUser, DB, accessible_course
+from ..auth.access import CurrentUser, DB, accessible_course
 from ..models import Attempt, Event, Grade, Practice, QuestionVersion, ReviewTask, User
 from ..practice.flags import question_states
 from .progress import can_advance

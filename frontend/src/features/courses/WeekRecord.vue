@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import Icon from '../../Icon.vue'
-import { api, explain } from '../../api'
+import Icon from '../../shared/Icon.vue'
+import { api, explain } from '../../shared/api'
 
 interface Score { earned:number; possible:number; percent:number | null; correct:number }
 interface Week {

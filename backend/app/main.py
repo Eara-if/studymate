@@ -1,8 +1,8 @@
 from fastapi import FastAPI
 
-from .access import public_mode
+from .auth.access import public_mode
 
-from .accounts import router as accounts_router
+from .auth.accounts import router as accounts_router
 from .ai.router import router as ai_router
 from .ai.worker import lifespan
 from .community.api import router as community_router
@@ -12,7 +12,7 @@ from .courses.api import router as catalog_router
 from .planning.resources import router as plan_resources_router
 from .planning.router import router as planning_router
 from .planning.companion import router as companion_router
-from .access import router as access_router
+from .auth.access import router as access_router
 from .practice.records import router as records_router
 from .practice.preview import router as preview_router
 from .practice.api import router as practice_router

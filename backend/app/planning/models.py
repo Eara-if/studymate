@@ -1,6 +1,6 @@
 """SM-04 计划确认模块的数据模型。
 
-字段命名遵循 docs/interfaces.md：外部接口使用 camelCase，Python 侧使用 snake_case。
+字段命名遵循 docs/contracts/interfaces.md：外部接口使用 camelCase，Python 侧使用 snake_case。
 所有时间按北京时间（Asia/Shanghai）解释，本周窗口为周一至周日。
 """
 

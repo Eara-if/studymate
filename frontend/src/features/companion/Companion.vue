@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import TaskResources from '../planning/TaskResources.vue'
-import { api } from '../../api'
+import { api } from '../../shared/api'
 import { useCompanion, type Destination } from './state'
 import { beijing, reminders } from './reminders'
-import q from './sonetto.png'
-import portrait from './aislin.png'
+import q from '../../assets/companion/avatar.png'
+import portrait from '../../assets/companion/portrait.png'
 
 const props=defineProps<{user:string}>()
 const emit=defineEmits<{jump:[to:Destination]}>()

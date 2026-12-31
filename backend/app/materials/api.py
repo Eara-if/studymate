@@ -7,7 +7,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select, delete
 from sqlalchemy.orm import defer
 
-from ..access import CurrentUser, DB, accessible_course
+from ..auth.access import CurrentUser, DB, accessible_course
 from ..models import Material, MaterialVersion
 from .extract import extract
 from .parse import MAX_BYTES

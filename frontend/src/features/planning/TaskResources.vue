@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { api, explain } from '../../api'
+import { api, explain } from '../../shared/api'
 import QuestionInput from '../practice/QuestionInput.vue'
 import { cleanAnswer, emptyAnswer, hasAnswer, type Question, type Answer } from '../practice/question'
 import StudyCard from '../ai/StudyCard.vue'

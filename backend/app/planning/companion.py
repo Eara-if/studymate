@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, StrictBool
 from sqlalchemy import func, select
 
-from ..access import DB, CurrentUser, courses
+from ..auth.access import DB, CurrentUser, courses
 from ..models import CompanionVisit, Event, PlanCheck, PlanVersionRow, PlanDraftRow, ReviewTask
 from ..review.progress import SHANGHAI
 from .store import Draft, PlanStore

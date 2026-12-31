@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import Icon from '../../Icon.vue'
-import { api, explain } from '../../api'
+import Icon from '../../shared/Icon.vue'
+import { api, explain } from '../../shared/api'
 import { tags, type Circle } from './circles'
 
 const props = defineProps<{current?:Circle; syncing?:boolean}>()

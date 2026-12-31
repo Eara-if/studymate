@@ -28,6 +28,6 @@
 ## 复现与边界
 
 - 后端在 backend 运行 `python -m pytest -q -rs`，353 通过，跳过可选 FSRS 试验和独立 PostgreSQL 测试。临时库已验证升级到 0016、回滚一步、再次升级。回滚会删除本次新增的打卡和访问记录表。
-- 根目录依次执行 `npm --prefix frontend run build`、`node scripts/course_smoke.mjs` 和 `node scripts/planning_smoke.mjs`。浏览器脚本需可用的后端 Python 环境和 Playwright。使用 STUDY_SMOKE_EVIDENCE 可留存截图。
+- 根目录依次执行 `npm --prefix frontend run build`、`node scripts/browser/course-smoke.mjs` 和 `node scripts/browser/planning-smoke.mjs`。浏览器脚本需可用的后端 Python 环境和 Playwright。使用 STUDY_SMOKE_EVIDENCE 可留存截图。
 - 首轮任务标题和打卡按钮混在同一单元格，精确文本定位失败，已独立包裹标题。两张到期卡的按钮同名，已在指定卡片内定位。并发启动时遇到首页加载超时，单独重跑通过。
 - 站内提醒仅在网页可见时触发。按北京时间统计，连续学习按实际操作日期计算，单纯访问不增加天数。角色、位置、静音及当日提醒记录按浏览器和账号保存。未覆盖真机触控、跨浏览器偏好同步或系统级推送。

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onActivated, nextTick, reactive, ref, watch } from 'vue'
 
-import { api } from '../../api'
+import { api } from '../../shared/api'
 import WeeklyCalendar from './WeeklyCalendar.vue'
 import AvailabilityEditor from './AvailabilityEditor.vue'
 import WeeklyTaskEditor from './WeeklyTaskEditor.vue'

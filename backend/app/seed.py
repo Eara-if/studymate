@@ -6,10 +6,10 @@ from uuid import uuid4
 from sqlalchemy import exists, func, insert, select
 from sqlalchemy.orm import Session
 
-from .practice import ds_early, ds_recent, physics
-from .practice.tutorials import LESSONS, questions
-from .practice.bank import ITEMS, SOURCES
-from .access import token_digest
+from .practice.banks import data_structures_2009_2017 as ds_early, data_structures_2018_2026 as ds_recent, physics
+from .practice.banks.tutorials import LESSONS, questions
+from .practice.banks.calculus import ITEMS, SOURCES
+from .auth.access import token_digest
 from .db import engine
 from .models import Course, LoginSession, Material, Practice, PracticeItem, QuestionVersion, User
 

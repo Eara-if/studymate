@@ -26,7 +26,7 @@ Copy-Item .env.example .env
 & $p -m uvicorn app.main:app
 ```
 
-若已有 .env，保留本地配置并核对 DATABASE_URL。样例初始化可重复运行。另开终端，从 backend 目录执行 `$token = & .\.venv\Scripts\python.exe -m app.demo_session demo-a` 生成八小时演示会话，第二名用户为 demo-b。此命令仅供本地合成数据演示。使用 `curl.exe -b "session=$token" http://127.0.0.1:8000/api/courses` 验证身份与课程。团队正式登录入口可以复用 app.access.current_user。前端启动命令见仓库首页。
+若已有 .env，保留本地配置并核对 DATABASE_URL。样例初始化可重复运行。另开终端，从 backend 目录执行 `$token = & .\.venv\Scripts\python.exe -m app.demo_session demo-a` 生成八小时演示会话，第二名用户为 demo-b。此命令仅供本地合成数据演示。使用 `curl.exe -b "session=$token" http://127.0.0.1:8000/api/courses` 验证身份与课程。团队正式登录入口可以复用 app.auth.access.current_user。前端启动命令见仓库首页。
 
 ## 课程练习题库
 
@@ -42,7 +42,7 @@ Copy-Item .env.example .env
 ## 作答和复习联调
 
 - 升级已有数据库时，在 backend 目录运行 `python -m alembic upgrade head` 至 0010。原有版本的 `root_version_id` 为空，沿用其自身 ID。旧样例保留单空题 sample-v10，空库初始化的高等数学样例包含双空题 sample-v10-pair。
-- 多空题和独立复习的预览、提交及重试字段见 [IF03](../docs/interfaces.md#if03-作答评分和错题复习)。复习页独立答题会同时提交本题和复习任务，原有回顾操作继续可用。
+- 多空题和独立复习的预览、提交及重试字段见 [IF03](../docs/contracts/interfaces.md#if03-作答评分和错题复习)。复习页独立答题会同时提交本题和复习任务，原有回顾操作继续可用。
 - POST /api/practice/submissions 接收 IF03 字段，跳过时发送 skipped，主动重做时以新 submissionId 和 redoOf 关联原作答。样例课程 sample-course，练习 demo-a-practice，题目 sample-v1 的正确答案为 A。
 - 填空题的答案键可以是单个字符串，或按空位排列的数组。每个空位支持标准答案字符串或包含 `accepted` 等价答案列表的对象，可用 `value` 和 `tolerance` 指定数值容差。作答按空位传入字符串列表，单空也接受单个字符串。数据库保存答对空数与总空数，回执和周报事实按每题满分 1 分换算。
 - GET /api/reviews?courseId=sample-course 返回当前用户的复习任务。可用 dueOnly=true 筛选已到期任务。
@@ -56,7 +56,7 @@ Copy-Item .env.example .env
 
 - 默认支持用户名、昵称和密码注册。恢复码只显示一次，使用后换新。服务端只存摘要。已有邮箱账号继续登录。个人资料仅本人可见，学校信息为自填。
 - 在公网环境设置 `STUDYMATE_PUBLIC=1` 和 HTTPS 的 `STUDYMATE_WEB_URL`，关闭演示码登录与本机模拟邮件。没有配置 SMTP 时，隐藏邮箱注册、绑定和邮件重置。真实邮件模式的新注册和绑定只接受精确的 `@tongji.edu.cn` 域。真实发信尚未验收。
-- 计划按会话用户和课程隔离，周报建议进入下周草案，须本人确认。见[接口和验收记录](../docs/delivery/personal-plans.md)。
+- 计划按会话用户和课程隔离，周报建议进入下周草案，须本人确认。见[接口和验收记录](../docs/testing/integration/personal-plans.md)。
 
 ## 邮箱注册
 
@@ -66,4 +66,4 @@ Copy-Item .env.example .env
 - 实际发信时关闭本机模式，配置 STUDYMATE_WEB_URL（HTTPS 前端根地址）、STUDYMATE_SMTP_HOST、STUDYMATE_SMTP_FROM、STUDYMATE_SMTP_USER、STUDYMATE_SMTP_PASSWORD。使用 SMTP over TLS 465。仅在服务器私有配置中保存凭据。未配置时注册和找回会给出错误，已有账户仍能登录。
 - POST /api/accounts/links 接收 email、purpose（register 或 reset），POST /api/accounts/verify 接收 code、password，POST /api/accounts/login 接收 email、password。注册和找回链接单次有效，15 分钟过期。密码用 Argon2id 保存，重置撤销旧会话。频率限制适用于当前单进程演示环境，多进程部署前需在网关统一处理。个人中心可查看会话并退出其他会话。
 
-验证可运行 `python -m pytest -q tests/test_accounts.py`。测试使用隔离的临时目录，不会触发外部邮件。
+验证可运行 `python -m pytest -q tests/account/test_accounts.py`。测试使用隔离的临时目录，不会触发外部邮件。

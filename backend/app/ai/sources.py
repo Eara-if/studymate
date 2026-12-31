@@ -97,7 +97,7 @@ def catalog_source(db, user, course, *, lock=False):
     if not db.get(Enrollment, (user, course.id), with_for_update=lock):
         return None
 
-    from ..practice.bank import SOURCES
+    from ..practice.banks.calculus import SOURCES
     from ..seed import EXAM_BANKS
 
     if course.id == "sample-course":
@@ -111,7 +111,7 @@ def catalog_source(db, user, course, *, lock=False):
         name = f"{course.title} · 例题与解析"
     else:
         return None
-    from ..practice.tutorials import LESSONS, REFERENCES
+    from ..practice.banks.tutorials import LESSONS, REFERENCES
     for topic, text, *_ in LESSONS.get(course.id, []):
         pages[str(len(pages)+1)] = f"{topic}：{text}\n参考：{REFERENCES[course.id]}"
     version = f"catalog-{course.id}-{digest_json(pages)[:24]}"

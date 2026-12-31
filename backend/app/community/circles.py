@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
-from ..access import CurrentUser, DB
+from ..auth.access import CurrentUser, DB
 from ..models import Circle, CircleMember, CommunityProfile, Course, Discussion, FeedbackFlag
 from ..materials.extract import extract
 from ..materials.api import summary
