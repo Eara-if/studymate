@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..access import accessible_course
+from ..auth.access import accessible_course
 from ..models import Attempt, Event, Grade, Mistake, Practice, QuestionVersion, ReviewTask, User
 from ..review.api import schedule_mistake
 from ..review.progress import has_review_reason, rebuild_open_task

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { api, explain } from '../../api'
+import { api, explain } from '../../shared/api'
 import type { Question } from './question'
 
 const props = defineProps<{ question: Question; attemptId: string; canCheck?: boolean }>()

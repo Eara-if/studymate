@@ -5,7 +5,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Response
 from sqlalchemy import select
 
-from ..access import CurrentUser, DB, accessible_course
+from ..auth.access import CurrentUser, DB, accessible_course
 from ..ai.router import study
 from ..ai.sources import catalog_source
 from ..models import Material, MaterialVersion, Practice, PracticeItem, QuestionVersion, ReviewTask

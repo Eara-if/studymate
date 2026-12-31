@@ -6,7 +6,7 @@ from uuid import uuid4
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, model_validator
 
-from ..access import CurrentUser, DB, accessible_course
+from ..auth.access import CurrentUser, DB, accessible_course
 from ..models import Attempt, Event, Grade, Mistake, Practice, PracticeItem, QuestionVersion, Receipt, User
 from ..review.api import complete_review, schedule_mistake
 from ..review.progress import recent_questions

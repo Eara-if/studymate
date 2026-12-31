@@ -1,4 +1,4 @@
-/** IF01（docs/interfaces.md）的外部数据结构，字段一律 camelCase。 */
+/** IF01（docs/contracts/interfaces.md）的外部数据结构，字段一律 camelCase。 */
 
 export type ContentKind = 'weak' | 'new' | 'important' | 'difficult'
 export type TaskKind = 'review' | ContentKind | 'practice'

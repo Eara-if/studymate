@@ -1,5 +1,5 @@
 import { inject, provide, ref, type InjectionKey } from 'vue'
-import { api, explain } from '../../api'
+import { api, explain } from '../../shared/api'
 
 export interface Task {
   activity?:'learn'|'exercise'|'review'

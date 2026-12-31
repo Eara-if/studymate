@@ -10,8 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def load_tasks():
-    tasks = json.loads((ROOT / "docs/tasks.json").read_text(encoding="utf-8"))
-    task_file = (ROOT / "docs/tasks.md").read_text(encoding="utf-8")
+    tasks = json.loads((ROOT / "docs/project/tasks.json").read_text(encoding="utf-8"))
+    task_file = (ROOT / "docs/project/tasks.md").read_text(encoding="utf-8")
     seen = set()
 
     for task in tasks:
@@ -30,7 +30,7 @@ def load_tasks():
             raise ValueError(f"{task_id} has invalid or duplicate implementation steps")
         expected = [f"## {task_id} {task['title']}", *task["acceptance"]]
         if not all(line in task_file for line in expected):
-            raise ValueError(f"{task_id} differs from docs/tasks.md")
+            raise ValueError(f"{task_id} differs from docs/project/tasks.md")
         seen.add(task_id)
 
     if not tasks:

@@ -5,7 +5,7 @@ description: 用本地 UI UX Pro Max 目录为 StudyMate 的 Vue 页面选取布
 
 # StudyMate 的 UI 设计检索
 
-先阅读项目的 [前端制作流程](../../../docs/frontend-workflow.md) 和相关 Issue。明确页面的用户任务、可用数据与错误状态。页面改版可先做有针对性的风格检索，再查 Vue 或可访问性建议。做新页面时可用 --design-system 探索整体方向。以下命令从 StudyMate 根目录执行。
+先阅读项目的 [前端制作流程](../../../docs/guides/frontend-workflow.md) 和相关 Issue。明确页面的用户任务、可用数据与错误状态。页面改版可先做有针对性的风格检索，再查 Vue 或可访问性建议。做新页面时可用 --design-system 探索整体方向。以下命令从 StudyMate 根目录执行。
 
 ```powershell
 python -B .agents/skills/ui-ux-pro-max/scripts/search.py "Swiss Style editorial typography grid" --domain style

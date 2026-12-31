@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import select
 
-from ..access import CurrentUser, DB, accessible_course
+from ..auth.access import CurrentUser, DB, accessible_course
 from ..models import Event, MaterialVersion, ReviewTask, User
 from ..review.api import schedule_mistake
 from .models import AiJob, Schema, StudyMark

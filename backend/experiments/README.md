@@ -1,13 +1,13 @@
 # SM-10 离线实验记录
 
-2026-12-14，Codex 执行，开发基线为 `de43088`。数据版本 `synthetic-v2`，所有样本均由本目录的代码和课程样例生成。[SM-08 五环回放](../../docs/delivery/sm08-five-rings.md)只含两条合成作答，未达到诊断的最少题量。
+2026-12-14，Codex 执行，开发基线为 `de43088`。数据版本 `synthetic-v2`，所有样本均由本目录的代码和课程样例生成。[SM-08 五环回放](../../docs/testing/end-to-end/README.md)只含两条合成作答，未达到诊断的最少题量。
 
 在 `backend` 目录的虚拟环境中运行以下命令，可重新生成 JSON 结果和执行边界测试。
 
 ```powershell
 python -m pip install -r experiments/requirements.txt
-python -m experiments.review_poc
-python -m unittest -v experiments.test_review_poc
+python -m experiments.adaptive.review_poc
+python -m unittest -v experiments.adaptive.test_review_poc
 ```
 
 ## P02 诊断和选题
@@ -32,7 +32,7 @@ BR-10 只保留过去 30 天的最近 10 条独立、已核对客观题作答。
 
 ## P03 前置关系
 
-[前置边样例](prerequisites.csv)各列 20 个知识点，一门对应预置课程，一门对应个人课程。每条边都有合成教学依据和初始状态，共 40 条待审核边。代码实测拒绝跨课程边和环，只允许已审核边参与两层回溯。把实验边临时标为已审核时，离散数学的「商集」回溯到「等价关系」和「关系性质」。保持草稿状态时，两条边均不参与回溯。
+[前置边样例](p03/prerequisites.csv)各列 20 个知识点，一门对应预置课程，一门对应个人课程。每条边都有合成教学依据和初始状态，共 40 条待审核边。代码实测拒绝跨课程边和环，只允许已审核边参与两层回溯。把实验边临时标为已审核时，离散数学的「商集」回溯到「等价关系」和「关系性质」。保持草稿状态时，两条边均不参与回溯。
 
 实际课程验收待两位评审人独立核对各 20 个知识点。对每条边记录课程、起止知识点、教学资料版本与页码、两人的判断及各自耗时、分歧和最终结论。当前实际课程人工审核数为 0。遇到审核成本超预算时，先缩减到关键前置。学习者仍可直接练当前知识点。
 

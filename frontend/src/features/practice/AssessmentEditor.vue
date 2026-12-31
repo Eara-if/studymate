@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { api, explain } from '../../api'
+import { api, explain } from '../../shared/api'
 import { localDate, type Assessment } from './question'
 const props = defineProps<{ record:Assessment }>()
 const emit = defineEmits<{ saved:[data:Assessment]; reload:[]; review:[] }>()

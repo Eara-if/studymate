@@ -8,7 +8,7 @@ from fastapi import HTTPException
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
-from ..access import accessible_course
+from ..auth.access import accessible_course
 from ..models import Account, User
 from .budget import close_reservation, day_bounds, month_of, reserve
 from .candidates import validate_reply

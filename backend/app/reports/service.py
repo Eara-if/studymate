@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, aliased
 
-from ..access import accessible_course
+from ..auth.access import accessible_course
 from ..models import Course, Enrollment, Attempt, Event, Grade, Practice, QuestionVersion, ReviewTask, User
 from .aggregation import DAY, RECENT_WINDOW, SHANGHAI, WEEK, calculate, midnight, percent
 from .models import (

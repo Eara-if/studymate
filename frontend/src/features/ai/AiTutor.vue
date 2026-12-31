@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import Icon from '../../Icon.vue'
-import { api, explain, RequestError } from '../../api'
+import Icon from '../../shared/Icon.vue'
+import { api, explain, RequestError } from '../../shared/api'
 import StudyCard from './StudyCard.vue'
 import { questionTypes, type Card, type Material } from './types'
 

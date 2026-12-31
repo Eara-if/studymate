@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { api, explain, RequestError } from '../../api'
+import { api, explain, RequestError } from '../../shared/api'
 import StudyCard from '../ai/StudyCard.vue'
 import type { Card, Material } from '../ai/types'
 import QuestionInput from '../practice/QuestionInput.vue'

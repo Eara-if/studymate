@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from ..access import CurrentUser, DB
+from ..auth.access import CurrentUser, DB
 from ..models import Course, PlanCheck, PlanExam, PlanDraftRow, PlanVersionRow, ReviewTask, User
 from ..learning import review_signals
 from ..review.schedule import adjust_open_reviews, course_exam

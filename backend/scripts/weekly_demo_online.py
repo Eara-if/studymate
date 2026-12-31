@@ -9,11 +9,11 @@ from sqlalchemy.orm import Session
 
 
 def populate(db, password):
-    from app.accounts import hasher
+    from app.auth.accounts import hasher
     from app.models import Account, Enrollment, User, Practice
     from app.seed import ensure_practice
     from app.practice import api
-    from app.practice.tutorials import LESSONS, questions
+    from app.practice.banks.tutorials import LESSONS, questions
     from app.reports.service import capture_week, plan_suggestion, SHANGHAI
     from app.reports.router import create_plan_draft
     from app.planning.models import DraftCreateRequest, ConfirmRequest

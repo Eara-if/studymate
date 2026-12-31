@@ -9,7 +9,7 @@
 - [Part II 原始分工表（Excel）](baseline/part-ii-roles.xlsx)
 - [AI 接口 JSON](contracts/ai-interfaces.json)和 [AI 验证计划](contracts/ai-validation-plan.json)
 
-图表随 Markdown 文档一起浏览，点击图片可打开原图。四人的开发入口见[任务清单](tasks.md)。
+图表随 Markdown 文档一起浏览，点击图片可打开原图。四人的开发入口见[任务清单](project/tasks.md)。
 
 ## 运行结构
 

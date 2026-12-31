@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { api, explain } from '../../api'
-import Icon from '../../Icon.vue'
+import { api, explain } from '../../shared/api'
+import Icon from '../../shared/Icon.vue'
 import { categories, tags, type Circle } from './circles'
 import type { Card } from '../ai/types'
 

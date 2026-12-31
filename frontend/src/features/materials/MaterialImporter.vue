@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import Icon from '../../Icon.vue'
-import { api, explain } from '../../api'
+import Icon from '../../shared/Icon.vue'
+import { api, explain } from '../../shared/api'
 
 interface DocumentVersion {
   materialId: string; materialVersionId: string; revision: number; name: string

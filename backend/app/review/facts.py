@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..access import accessible_course
+from ..auth.access import accessible_course
 from ..models import Attempt, Event, Grade, Practice, ReviewTask
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")

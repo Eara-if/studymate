@@ -2,7 +2,7 @@
 import { useCompanion } from '../companion/state'
 const companion=useCompanion()
 import { computed, nextTick, onMounted, ref } from 'vue'
-import { api, explain, RequestError } from '../../api'
+import { api, explain, RequestError } from '../../shared/api'
 import QuestionInput from './QuestionInput.vue'
 import QuestionSource from './QuestionSource.vue'
 import { cleanAnswer, displayAnswer, displayReference, emptyAnswer, hasAnswer } from './question'

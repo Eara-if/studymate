@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 
-from ..access import CurrentUser, DB, accessible_course
+from ..auth.access import CurrentUser, DB, accessible_course
 from ..learning import diagnostics
 from ..review.progress import recent_questions
 from .grading import VERIFIED

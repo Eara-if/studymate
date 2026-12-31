@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { recommend } from './recommend'
-import Icon from '../../Icon.vue'
+import Icon from '../../shared/Icon.vue'
 import VerificationBadge from './VerificationBadge.vue'
 import { labels, sourceLabel, verification, type Kind, type Question } from './question'
 

@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import select
 
-from ..access import CurrentUser, DB, accessible_course
+from ..auth.access import CurrentUser, DB, accessible_course
 from ..models import ReviewTask
 from ..planning.models import MAX_WEEKLY_MINUTES, ContentItem, DraftCreateRequest, PlanDraftOut, PlanRuleViolation, ReviewDemand
 from ..planning.models import PlanConflict

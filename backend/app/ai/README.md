@@ -1,6 +1,6 @@
 # SM-06 受控 AI 任务
 
-本模块从当前学生可访问的资料版本提取片段，按 IF02 异步生成出题、解释、笔记或点评候选。个人课程支持资料问答、生成简答题和主动收藏为私人参考练习，初始核对状态为 `aiUnverified`。见[接入说明](../../../docs/ai-study.md)。
+本模块从当前学生可访问的资料版本提取片段，按 IF02 异步生成出题、解释、笔记或点评候选。个人课程支持资料问答、生成简答题和主动收藏为私人参考练习，初始核对状态为 `aiUnverified`。见[接入说明](../../../docs/guides/ai-study.md)。
 
 ## 本地联调
 
@@ -39,7 +39,7 @@ $env:STUDYMATE_AI_PROVIDER = "demo"
 3. 通过 `GET /api/ai/jobs/{jobId}` 轮询。成功后调用 `GET /api/ai/jobs/{jobId}/candidates`，检查候选和资料页码。同一请求复用原 `submissionId`；改了请求内容就用新的 ID。
 4. 用 `DELETE /api/ai/consents` 撤回同意。撤回或删除资料后，任务详情会隐藏相应候选。
 
-验证用例在 `backend/tests/test_ai.py`。Worker 支持 `--once` 执行一个任务。账单确认后可使用 `--reconcile JOB_ID --charged-micros AMOUNT` 录入实际费用，金额单位为百万分之一元。
+验证用例在 `backend/tests/ai/test_ai.py`。Worker 支持 `--once` 执行一个任务。账单确认后可使用 `--reconcile JOB_ID --charged-micros AMOUNT` 录入实际费用，金额单位为百万分之一元。
 
 ## 外部模型
 

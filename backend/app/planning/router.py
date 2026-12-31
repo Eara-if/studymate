@@ -6,7 +6,7 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 
-from ..access import DB, CurrentUser, accessible_course
+from ..auth.access import DB, CurrentUser, accessible_course
 from .models import (
     ActivePlanOut, TaskEdit,
     ConfirmRequest,
